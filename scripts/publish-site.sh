@@ -59,13 +59,16 @@ if [[ -f "$video_src" ]] && ! cmp -s "$video_src" "$site/assets/myteam-demo.mp4"
   echo "已同步宣传片：$video_src"
 fi
 
-# 更新说明：优先用 website/notes/<版本号>.md（面向用户的写法），没有就取 README 里该版本的段落。
-notes_src="$root/README.md"
+# 更新说明：优先用 website/notes/<版本号>.md（面向用户的写法），没有就取 CHANGELOG.md 里该版本的段落。
+notes_src="$root/CHANGELOG.md"
+[[ -f "$notes_src" ]] || notes_src="$root/README.md"
 [[ -f "$site/notes/$version.md" ]] && notes_src="$site/notes/$version.md"
 # 从更新说明生成，生成 release.js（页面用）和 release.json（程序用）
-python3 - "$notes_src" "$site" "$version" "$build" "$min_os" "$chip" "downloads/$file_name" "$size" "$sha" <<'PY'
+# 开源仓库的 GitHub Release 作为备用下载（CI 发布时上传同一个安装包）；设 MYTEAM_SITE_GITHUB= 可关闭
+github_repo=${MYTEAM_SITE_GITHUB-wdb-123/myteam-oss}
+python3 - "$notes_src" "$site" "$version" "$build" "$min_os" "$chip" "downloads/$file_name" "$size" "$sha" "$github_repo" <<'PY'
 import json, re, sys, datetime
-readme, site, version, build, min_os, chip, file, size, sha = sys.argv[1:]
+readme, site, version, build, min_os, chip, file, size, sha, repo = sys.argv[1:]
 title, notes, grab = '', [], False
 lines = open(readme, encoding='utf-8').read().splitlines()
 if not any(re.match(r'#+\s*Myteam\s+' + re.escape(version), l) for l in lines):
@@ -87,6 +90,10 @@ info = {
     'file': file, 'size': int(size), 'sha256': sha,
     'title': title, 'notes': notes,
 }
+if repo:
+    name = file.rsplit('/', 1)[-1]
+    info['github'] = f'https://github.com/{repo}/releases/download/v{version}/{name}'
+    info['releasePage'] = f'https://github.com/{repo}/releases/tag/v{version}'
 text = json.dumps(info, ensure_ascii=False, indent=2)
 open(f'{site}/release.json', 'w', encoding='utf-8').write(text + '\n')
 open(f'{site}/release.js', 'w', encoding='utf-8').write(

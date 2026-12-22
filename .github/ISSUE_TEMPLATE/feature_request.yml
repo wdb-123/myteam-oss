@@ -1,0 +1,15 @@
+name: 功能建议
+description: 希望 Myteam 新增或改进的地方
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 你在做什么时遇到了不便
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 希望怎么做

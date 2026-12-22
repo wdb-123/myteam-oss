@@ -10,7 +10,8 @@ export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$root/.build/clang-ca
 export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-$CLANG_MODULE_CACHE_PATH}"
 swift build --package-path "$root" -c "$configuration"
 bin=$(swift build --package-path "$root" -c "$configuration" --show-bin-path)
-if [[ "$configuration" == release ]]; then
+# CI 把性能检查作为单独一步运行（MYTEAM_SKIP_PERF=1），本机发布仍然必跑
+if [[ "$configuration" == release && "${MYTEAM_SKIP_PERF:-}" != 1 ]]; then
   MYTEAM_PERF_APP="$bin/Myteam" bash "$root/scripts/check-performance.sh"
 fi
 stage=$(mktemp -d "$root/.build/package.XXXXXXXX")

@@ -1,0 +1,10 @@
+# 不进开源仓库的路径（相对仓库根目录），scripts/sync-oss.sh 使用
+projects/
+docs/inquiry/
+docs/geo/
+.claude/
+.agents/skills/ai-search-visibility-check/
+设备运维/
+宣传片/
+Archive/
+dist/

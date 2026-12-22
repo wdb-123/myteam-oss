@@ -34,7 +34,7 @@ website/
 bash scripts/publish-site.sh
 ```
 
-更新说明默认取 README 中当前版本的段落。想写给用户看的版本，就新建 `website/notes/0.26.40.md`（版本号对应 Info.plist），存在时优先使用。
+更新说明默认取 CHANGELOG.md 中当前版本的段落。想写给用户看的版本，就新建 `website/notes/0.26.40.md`（版本号对应 Info.plist），存在时优先使用。
 
 ## 本地预览
 

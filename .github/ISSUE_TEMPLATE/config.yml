@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 下载最新版本
+    url: https://github.com/wdb-123/myteam-oss/releases/latest
+    about: 安装包和每个版本的说明
+  - name: 使用文档
+    url: https://github.com/wdb-123/myteam-oss/blob/main/docs/guide.md
+    about: 先看看文档里有没有答案

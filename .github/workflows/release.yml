@@ -1,0 +1,143 @@
+# 推送 v* tag（scripts/sync-oss.sh --release）时：
+#   1. 核对 tag 和 Support/Info.plist 的版本号一致
+#   2. 自测、构建 Myteam.app、打 DMG，生成官网下载信息
+#   3. 发布 GitHub Release（DMG + SHA-256 + CHANGELOG 里的说明）
+#   4. 配好部署密钥时，把官网和安装包部署到服务器；没配就跳过
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重新发布的 tag，例如 v0.26.40'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  build:
+    name: 构建并发布
+    # 只在开源仓库发布；私有仓库推 tag 不触发构建
+    if: github.repository == 'wdb-123/myteam-oss'
+    runs-on: macos-15
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: 核对版本号
+        id: version
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
+          build=$(plutil -extract CFBundleVersion raw Support/Info.plist)
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::tag $TAG 和 Info.plist 的版本 $version 不一致"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: 自测（check.sh --quick）
+        run: bash scripts/check.sh --quick
+
+      - name: 构建 Myteam.app 并生成官网下载包
+        env:
+          MYTEAM_SKIP_PERF: '1'
+        run: |
+          bash scripts/build-app.sh release
+          ls -l website/downloads
+
+      - name: 页面切换性能（仅供参考，不阻断发布）
+        continue-on-error: true
+        run: MYTEAM_PERF_APP="$(swift build -c release --show-bin-path)/Myteam" bash scripts/check-performance.sh
+
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${{ steps.version.outputs.version }}
+          python3 scripts/release-notes.py "$version" CHANGELOG.md > notes.txt
+          title=$(head -n 1 notes.txt)
+          dmg=$(ls website/downloads/Myteam-"$version"-*.dmg)
+          (cd "$(dirname "$dmg")" && shasum -a 256 "$(basename "$dmg")") > "$dmg.sha256"
+          {
+            tail -n +2 notes.txt
+            echo
+            echo '---'
+            echo
+            echo "**安装**：下载 DMG，把 Myteam 拖进「应用程序」。需要 Apple 芯片、macOS 14 或更高版本。当前版本未经 Apple 公证，首次打开请在「系统设置 → 隐私与安全性」点「仍要打开」。"
+            echo
+            echo "**SHA-256**：\`$(awk '{print $1}' "$dmg.sha256")\`"
+          } > body.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$dmg" "$dmg.sha256" --clobber
+            gh release edit "$TAG" --title "$title" --notes-file body.md
+          else
+            gh release create "$TAG" "$dmg" "$dmg.sha256" --title "$title" --notes-file body.md --verify-tag
+          fi
+
+      - name: 保存官网文件
+        uses: actions/upload-artifact@v4
+        with:
+          name: website
+          path: |
+            website
+            !website/server/data
+          retention-days: 30
+
+  deploy:
+    name: 部署官网
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DEPLOY_TARGET: ${{ secrets.DEPLOY_TARGET }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+    steps:
+      - name: 检查部署配置
+        id: check
+        run: |
+          if [[ -z "$DEPLOY_TARGET" || -z "$DEPLOY_SSH_KEY" || -z "$DEPLOY_KNOWN_HOSTS" ]]; then
+            echo "::notice::还没配置 DEPLOY_TARGET / DEPLOY_SSH_KEY / DEPLOY_KNOWN_HOSTS，跳过官网部署。GitHub Release 已发布。"
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == '1'
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+      - uses: actions/download-artifact@v4
+        if: steps.check.outputs.ready == '1'
+        with:
+          name: website
+          path: website
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == '1'
+        with:
+          node-version: 22
+      - name: 部署
+        if: steps.check.outputs.ready == '1'
+        env:
+          MYTEAM_DEPLOY_BATCH: '1'
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  BatchMode yes\n' > ~/.ssh/config
+          bash scripts/deploy-site.sh "$DEPLOY_TARGET" "${DEPLOY_PATH:-/srv/myteam-site}"

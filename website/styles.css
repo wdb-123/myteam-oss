@@ -190,3 +190,4 @@ details p{color:#c4d0de;margin:12px 0 0}
 .gh-link{display:inline-flex;align-items:center;gap:7px;color:var(--muted);text-decoration:none;font-size:15px;padding:6px 4px}
 .gh-link:hover{color:var(--text)}
 @media (max-width:900px){.gh-link span{display:none}.gh-link{margin-left:auto}.nav .gh-link+.account{margin-left:4px}}
+.mirror{font-size:13px;color:var(--muted);margin:8px 0 0}.mirror a{color:var(--muted)}.mirror a:hover{color:var(--text)}

@@ -1,0 +1,48 @@
+# 每次推送到 main 和每个 Pull Request：官网服务端测试 + 应用构建与自测
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    name: 官网与服务端
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 服务端测试
+        run: node --test website/server/server.test.mjs
+      - name: 脚本语法
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+
+  app:
+    name: 应用构建与自测
+    # macOS 机器只在开源仓库免费；私有仓库只跑上面的 Linux 检查
+    if: github.repository == 'wdb-123/myteam-oss'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}
+          restore-keys: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-
+      - name: Swift 版本
+        run: swift --version
+      - name: 自测（check.sh --quick）
+        run: bash scripts/check.sh --quick

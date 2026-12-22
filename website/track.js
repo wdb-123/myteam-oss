@@ -95,7 +95,7 @@
       if (!a) return;
       var rel = window.MYTEAM_RELEASE || {};
       if (a.hasAttribute('data-track')) {
-        var real = /downloads\//.test(a.getAttribute('href') || '');
+        var real = /downloads\/|\/releases\/download\//.test(a.getAttribute('href') || '');
         track(real ? 'download_click' : 'cta_click', { id: a.getAttribute('data-track'), version: rel.version || '', file: real ? a.getAttribute('href') : '' });
       } else if (a.hasAttribute('data-cta')) {
         track('cta_click', { id: a.getAttribute('data-cta') });

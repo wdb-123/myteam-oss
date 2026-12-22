@@ -32,6 +32,12 @@
       hash.hidden = false;
     }
 
+    if (rel.github) {
+      document.getElementById('dl-github').href = rel.github;
+      document.getElementById('dl-release-page').href = rel.releasePage || rel.github;
+      document.getElementById('dl-mirror').hidden = false;
+    }
+
     var meta = document.querySelector('[data-release-meta]');
     if (meta) meta.textContent = '最新版本 ' + rel.version + ' · macOS ' + (rel.minimumSystem || '14.0') + '+ · ' + (rel.chip || 'Apple 芯片');
     var foot = document.getElementById('footer-version');

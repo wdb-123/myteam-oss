@@ -90,6 +90,8 @@ bash scripts/deploy-site.sh 你@服务器
 
 `deploy-site.sh` 先跑服务端测试，再用 rsync 同步 `website/`（不碰服务器上的 `server/data/`），然后重启服务并检查 `/api/health`。
 
+也可以交给 CI：发版打 tag 后，开源仓库的 Release 工作流会构建安装包、发 GitHub Release 并自动部署官网。需要配置的部署密钥和服务器权限见 [docs/RELEASING.md](../../docs/RELEASING.md#官网自动部署)。
+
 ### 环境变量
 
 | 变量 | 说明 |
