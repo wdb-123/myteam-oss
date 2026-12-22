@@ -6,7 +6,7 @@
 #   bash bootstrap.sh myteam.example.com   # 有域名后再跑一次，自动申请 HTTPS 证书
 #
 # 支持 Ubuntu / Debian / OpenCloudOS / TencentOS / CentOS / Rocky（x86_64 或 arm64，需要 systemd）。
-# 可以重复运行：已有的密钥、数据库和备份不会被覆盖。
+# 可以重复运行：已有的密钥、数据库和备份不会被覆盖。开始前会显示主机名并要求输入 yes 确认。
 #
 # 做的事：
 #   1. 安装 Node 22（官方二进制，校验 SHA-256）和 Caddy（官方二进制，校验 SHA-512）
@@ -37,6 +37,14 @@ case $(uname -m) in
   aarch64|arm64) node_arch=arm64; caddy_arch=arm64 ;;
   *) die "不支持的 CPU 架构：$(uname -m)" ;;
 esac
+# 确认是在要做官网的那台服务器上（避免在自己电脑或别的机器上误装）
+if [[ "${MYTEAM_YES:-}" != 1 ]]; then
+  here_ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+  printf '\n即将把这台机器配置成 Myteam 官网服务器：\n  主机名 %s\n  内网 IP %s\n会安装 Node、Caddy，创建 myteam / deploy 账号并占用 80、443 端口。\n' "$(hostname)" "${here_ip:-未知}"
+  [[ -t 0 ]] || die '没有终端可以确认。确定要在这台机器上安装，请用 MYTEAM_YES=1 bash bootstrap.sh'
+  read -r -p '确认在这台服务器上安装？输入 yes 继续：' answer
+  [[ "$answer" == yes ]] || die '已取消，没有做任何改动'
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
