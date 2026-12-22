@@ -1,0 +1,15 @@
+{
+  "id": "supplier-collect",
+  "name": "多平台找供应商",
+  "duty": "采购",
+  "purpose": "按规格在选定平台查找供应商和公开价格，保留来源与日期。",
+  "stage": "planned",
+  "effects": [
+    "collect"
+  ],
+  "triggers": [],
+  "needs": [
+    "先选 1 个采购平台",
+    "优先用官方接口，确认平台条款允许"
+  ]
+}

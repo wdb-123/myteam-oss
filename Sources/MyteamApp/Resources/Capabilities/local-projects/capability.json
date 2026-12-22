@@ -1,0 +1,11 @@
+{
+  "id": "local-projects",
+  "name": "查找本地项目",
+  "duty": "全员",
+  "purpose": "结合各 Agent 对话与本地工程、交付资料，查找近期项目并核对版本来源。",
+  "stage": "ready",
+  "effects": ["analyse"],
+  "triggers": ["查找本地项目", "本地项目", "本机项目", "本地的项目", "正在做的项目", "在做的项目", "/projects"],
+  "needs": [],
+  "example": "帮我找出全部本地的项目"
+}

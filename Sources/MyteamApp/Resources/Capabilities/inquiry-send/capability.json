@@ -1,0 +1,15 @@
+{
+  "id": "inquiry-send",
+  "name": "发送询盘和催交期",
+  "duty": "采购",
+  "purpose": "你批准后向供应商询价，跟踪报价和交期变化。",
+  "stage": "planned",
+  "effects": [
+    "contact"
+  ],
+  "triggers": [],
+  "needs": [
+    "联系渠道和账号",
+    "审批规则"
+  ]
+}

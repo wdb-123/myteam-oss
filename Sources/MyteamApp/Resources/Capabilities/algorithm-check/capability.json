@@ -1,0 +1,15 @@
+{
+  "id": "algorithm-check",
+  "name": "算法对照验证",
+  "duty": "算法研究",
+  "purpose": "在相同输入和评估条件下验证算法收益。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对算法交付"
+  ],
+  "needs": [],
+  "example": "核对算法交付，请核对以下资料。"
+}

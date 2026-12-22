@@ -1,0 +1,12 @@
+# /etc/systemd/system/myteam-site-backup.timer
+# 每天凌晨 3:30 备份；机器当时关机的话，开机后补做。
+[Unit]
+Description=Daily backup of Myteam website database
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

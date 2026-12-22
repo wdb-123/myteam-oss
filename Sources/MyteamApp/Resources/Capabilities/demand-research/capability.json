@@ -1,0 +1,26 @@
+{
+  "id": "demand-research",
+  "name": "需求和付费调研",
+  "duty": "产品",
+  "purpose": "从公开讨论里找真实需求、竞品和付费意愿，每条结论都附原文链接。",
+  "stage": "ready",
+  "effects": [
+    "collect",
+    "analyse"
+  ],
+  "triggers": [
+    "调研",
+    "需求挖掘",
+    "挖掘需求",
+    "竞品",
+    "付费意愿",
+    "有人愿意付费",
+    "用户反馈"
+  ],
+  "connector": "public-search",
+  "needs": [
+    "想了解的产品或问题",
+    "每次查找前由你批准来源和关键词"
+  ],
+  "example": "调研付费意愿。产品和目标客户："
+}

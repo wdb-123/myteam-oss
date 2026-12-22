@@ -1,0 +1,15 @@
+{
+  "id": "market-validation",
+  "name": "渠道效果验证",
+  "duty": "市场",
+  "purpose": "检验目标客群是否可触达，明确何时停止投入。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对获客渠道"
+  ],
+  "needs": [],
+  "example": "核对获客渠道，请核对以下资料。"
+}

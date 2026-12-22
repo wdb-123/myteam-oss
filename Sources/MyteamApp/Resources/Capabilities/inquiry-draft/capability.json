@@ -1,0 +1,18 @@
+{
+  "id": "inquiry-draft",
+  "name": "询价单起草",
+  "duty": "采购",
+  "purpose": "把需求变成规格清楚、各供应商可以直接报价的询价单。",
+  "stage": "ready",
+  "effects": [
+    "draft"
+  ],
+  "triggers": [
+    "询价",
+    "询盘"
+  ],
+  "needs": [
+    "要买什么、数量、期望到货时间"
+  ],
+  "example": "起草询价单。物料、数量和到货时间："
+}

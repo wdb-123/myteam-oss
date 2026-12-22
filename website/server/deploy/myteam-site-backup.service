@@ -1,0 +1,18 @@
+# /etc/systemd/system/myteam-site-backup.service
+# 由 myteam-site-backup.timer 每天触发一次。
+[Unit]
+Description=Back up Myteam website database
+
+[Service]
+Type=oneshot
+User=myteam
+Group=myteam
+WorkingDirectory=/srv/myteam-site
+EnvironmentFile=/etc/myteam-site.env
+ExecStart=/usr/bin/node server/backup.mjs
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/myteam-site/server/data
+UMask=0077

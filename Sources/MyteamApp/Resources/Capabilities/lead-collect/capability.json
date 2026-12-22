@@ -1,0 +1,15 @@
+{
+  "id": "lead-collect",
+  "name": "多平台线索采集",
+  "duty": "销售",
+  "purpose": "从选定平台收集公开的需求和企业信息，去重后进入客户页。",
+  "stage": "planned",
+  "effects": [
+    "collect"
+  ],
+  "triggers": [],
+  "needs": [
+    "先选 1 个平台",
+    "优先用官方接口，确认平台条款允许"
+  ]
+}

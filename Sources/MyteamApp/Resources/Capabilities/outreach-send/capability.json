@@ -1,0 +1,16 @@
+{
+  "id": "outreach-send",
+  "name": "客户触达",
+  "duty": "销售",
+  "purpose": "你批准后发送消息，记录回复并提醒跟进。",
+  "stage": "planned",
+  "effects": [
+    "contact"
+  ],
+  "triggers": [],
+  "needs": [
+    "发送渠道和账号",
+    "逐条或按批审批的规则",
+    "退订和频率限制"
+  ]
+}

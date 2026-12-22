@@ -1,0 +1,193 @@
+import MyteamNavigation
+import SwiftUI
+import MyteamCore
+
+/// The transparent navigation fixture must never accept the user's keyboard
+/// input. The composer can still become first responder inside its window.
+private final class NavigationBenchmarkWindow: NSWindow {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Measure navigation through the real SwiftUI hierarchy. Use a disposable SQLite backup only.
+@MainActor enum PageBenchmark {
+    /// A clean machine and a developer machine exercise the same local workload.
+    /// Workspace.submit/finish record events only. No model, login or outbound request.
+    private static func seed(_ url: URL) throws {
+        precondition(ChatReply.preview("短回复") == nil)
+        precondition(ChatReply.preview(String(repeating: "长", count: 901))?.count == 381)
+        precondition(ChatReply.preview(String(repeating: "行\n", count: 20)) != nil)
+        let demo = DemoStore()
+        demo.snapshotOperations(summary: "性能测试")
+        demo.snapshotProject(running: false)
+        var archive = Archive()
+        archive.live = true
+        archive.projects = demo.workspace
+        archive.business = demo.business
+        archive.customers = demo.customers
+        archive.business?.secretaryTurns = (0..<8).map { index in
+            var turn = SecretaryTurn("整理第 \(index) 次讨论", model: demo.secretaryModel)
+            turn.response.result = String(repeating: "### 讨论要点\n\n请与负责人核对日期、交付范围和后续计划。\n\n", count: 180)
+            return turn
+        }
+        let team = archive.projects.active
+        precondition(team.count >= 6)
+        for index in 0..<192 {
+            let role = team[index % team.count]
+            let request = "请核对第 \(index) 份交付记录" + (index == 191 ? String(repeating: "长文档内容", count: 800) : "")
+            let tasks = archive.projects.submit(request, to: role)
+            precondition(tasks.count == 1)
+            let count = index == 191 ? 400 : (index % 3 == 0 ? 36 : 2)
+            let body = (1...count).map { "## 交付 \(index) · \($0)\n\n**检查结果** 本地演示记录已核对。" }.joined(separator: "\n\n")
+            archive.projects.finish(tasks[0], summary: body)
+        }
+        try TeamDatabase(url: url).save(archive)
+    }
+
+    static func run(copy: URL) {
+        let options = ProcessInfo.processInfo.environment
+        let fixture = options["MYTEAM_PERF_SEED"] == "1"
+        guard copy.resolvingSymlinksInPath().path != DemoStore.localFile.resolvingSymlinksInPath().path,
+              FileManager.default.fileExists(atPath: copy.path) != fixture else { exit(2) }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        if fixture {
+            do { try seed(copy) } catch { print("FAIL: cannot seed benchmark"); exit(2) }
+        }
+        let store = DemoStore(storage: copy)
+        guard store.live, store.savingError == nil else { exit(2) }
+        store.classic = options["MYTEAM_SIMPLE"] == nil
+        store.loadCatalog()
+        store.openChat(nil)
+        let draft = "性能测试草稿，不发送"
+        store.draft = draft
+        let members = store.active
+        let rounds = max(3, min(30, Int(options["MYTEAM_ROUNDS"] ?? "") ?? 6))
+        let limits = options["MYTEAM_PERF_GATE"] == "1"
+        let window = NavigationBenchmarkWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: WorkbenchWindow(store: store).environment(\.colorScheme, .light).environment(\.scenePhase, .active))
+        window.ignoresMouseEvents = true
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "Page benchmark")
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            @MainActor func editor(in view: NSView) -> MessageView? {
+                if let editor = view as? MessageView { return editor }
+                for child in view.subviews {
+                    if let found = editor(in: child) { return found }
+                }
+                return nil
+            }
+            guard let original = editor(in: window.contentView!) else { preconditionFailure("missing chat input") }
+            var samples: [String: [Double]] = [:]
+            var stalls: [String: Double] = [:]
+            @MainActor func measure(_ name: String, returning: Bool = false, recipient: Role? = nil, _ change: () -> Void) async {
+                let start = ContinuousClock.now
+                change()
+                // Let SwiftUI commit the state change and flush the AppKit hierarchy.
+                try? await Task.sleep(for: .milliseconds(3))
+                window.layoutIfNeeded()
+                window.displayIfNeeded()
+                let dt = start.duration(to: .now).components
+                samples[name, default: []].append(Double(dt.seconds) * 1000 + Double(dt.attoseconds) / 1e15)
+                if returning {
+                    // Report the failed invariant without logging any chat or draft text.
+                    let checks = [
+                        ("desk", store.onDesk), ("chat", store.showingChat),
+                        ("recipient", store.groupFilter == recipient), ("draft", store.draft == draft),
+                        ("editable", original.isEditable), ("same editor", editor(in: window.contentView!) === original),
+                        ("editor text", original.string == draft), ("isolated keyboard", !window.isKeyWindow)
+                    ]
+                    for (key, valid) in checks where !valid {
+                        FileHandle.standardError.write(Data("FAIL: \(name) round \(samples[name]?.count ?? 0) changed \(key)\n".utf8))
+                        exit(1)
+                    }
+                } else {
+                    precondition(!original.isEditable, "hidden chat input still editable")
+                }
+                // Include the delayed history pass and detect stalls after the first layout.
+                let deadline = ContinuousClock.now + .milliseconds(90)
+                repeat {
+                    let before = ContinuousClock.now
+                    try? await Task.sleep(for: .milliseconds(5))
+                    let delta = before.duration(to: .now).components
+                    let wait = Double(delta.seconds) * 1000 + Double(delta.attoseconds) / 1e15 - 5
+                    stalls[name] = max(stalls[name] ?? 0, wait)
+                } while ContinuousClock.now < deadline
+            }
+            for _ in 0..<rounds {
+                for (i, role) in members.enumerated() {
+                    await measure("chat-\(i)", returning: true, recipient: role) { store.openChat(role) }
+                }
+                await measure("member-group", returning: true) { store.openChat(nil) }
+                await measure("secretary", returning: true, recipient: .secretary) { store.openChat(.secretary) }
+                await measure("group", returning: true) { store.openChat(nil) }
+                await measure("notifications", returning: true) { store.classicRails.notificationsOpen.toggle() }
+                await measure("focus", returning: true) { store.classicRails.focused = true }
+                await measure("unfocus", returning: true) { store.classicRails.focused = false }
+                await measure("left-rail", returning: true) { store.classicRails.toggle(left: true) }
+                await measure("right-rail", returning: true) { store.classicRails.toggle(left: false) }
+                await measure("restore-rails", returning: true) {
+                    store.classicRails.leftCollapsed = false
+                    store.classicRails.rightCollapsed = false
+                }
+                await measure("memory") { store.infoTab = "access"; store.navigate(to: .memory) }
+                for tab in ["knowledge", "notes", "library", "access", "resources", "devices", "talks", "runs"] {
+                    await measure(tab) { store.infoTab = tab }
+                    precondition(store.activePage == .memory && store.infoTab == tab)
+                    if tab == "library" {
+                        await measure("return-library", returning: true) { store.returnToChat() }
+                        await measure("reopen-library") { store.navigate(to: .memory) }
+                        precondition(store.activePage == .memory && store.infoTab == tab)
+                    }
+                }
+                await measure("desk", returning: true) { store.returnToChat() }
+                await measure("board") { store.openBoard() }
+                await measure("return-board", returning: true) { store.returnToChat() }
+                await measure("desktop") { store.openDesktop() }
+                precondition(store.activePage == .desktops)
+                await measure("return-desktop", returning: true) { store.returnToChat() }
+                for page in [Page.projects, .customers, .books] {
+                    await measure(page.rawValue) { store.navigate(to: page) }
+                }
+                if let studio = Page(rawValue: "studio") {
+                    await measure("studio") { store.navigate(to: studio) }
+                }
+                await measure("return", returning: true) { store.returnToChat() }
+            }
+            print("events=\(store.workspace.events.count) catalog=\(store.catalog.count) runs=\(store.workspace.runs.count)")
+            var failures = 0
+            for key in samples.keys.sorted() {
+                let times = samples[key]!
+                let warm = times.dropFirst().sorted()
+                let median = (warm[(warm.count - 1) / 2] + warm[warm.count / 2]) / 2
+                let p95 = warm[Int(ceil(Double(warm.count) * 0.95)) - 1]
+                let late = stalls[key] ?? 0
+                let worst = max(times.max()!, late)
+                let slow = worst > 250 || median > 100
+                if slow { failures += 1 }
+                print(key, String(format: "first %.1f repeat-median %.1f p95 %.1f max %.1f stall %.1f ms", times[0], median, p95, times.max()!, late), slow ? "SLOW" : "OK")
+            }
+            let rails = store.classicRails
+            rails.measuring = true
+            rails.focused = true
+            try? await Task.sleep(for: .milliseconds(250))
+            precondition(rails.measuredCenterWidth == 920, "focus width")
+            store.openDesktop()
+            try? await Task.sleep(for: .milliseconds(250))
+            precondition(!original.isEditable && rails.measuredCenterWidth > 920, "focused desktop")
+            store.returnToChat()
+            try? await Task.sleep(for: .milliseconds(250))
+            precondition(original.isEditable && editor(in: window.contentView!) === original && rails.measuredCenterWidth == 920)
+            rails.focused = false
+            try? await Task.sleep(for: .milliseconds(250))
+            precondition(abs(rails.measuredCenterWidth - rails.centerWidth(window.contentView!.bounds.width - 20)) < 1, "restore rails")
+            ProcessInfo.processInfo.endActivity(awake)
+            window.orderOut(nil)
+            print("scenarios=\(samples.count) rounds=\(rounds) slow=\(failures)")
+            exit(limits && failures > 0 ? 1 : 0)
+        }
+        app.run()
+    }
+}

@@ -1,0 +1,302 @@
+// 官网数据库：账号、验证码、会话、埋点事件。独立的 SQLite 文件，不碰 Myteam 业务数据库。
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'web',
+  created_at INTEGER NOT NULL,
+  last_login_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS login_codes (
+  id INTEGER PRIMARY KEY,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  consumed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS login_codes_email ON login_codes(email, created_at);
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  client TEXT NOT NULL,
+  device TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY,
+  ts INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  client TEXT NOT NULL DEFAULT 'web',
+  anon_id TEXT NOT NULL DEFAULT '',
+  session_id TEXT NOT NULL DEFAULT '',
+  user_id INTEGER,
+  path TEXT NOT NULL DEFAULT '',
+  referrer TEXT NOT NULL DEFAULT '',
+  app_version TEXT NOT NULL DEFAULT '',
+  ua TEXT NOT NULL DEFAULT '',
+  props TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS events_day_name ON events(day, name);
+CREATE INDEX IF NOT EXISTS events_name_ts ON events(name, ts);
+`;
+
+// 表结构版本：只能往后追加，已发布的迁移不要改。版本号存在 PRAGMA user_version。
+const MIGRATIONS = [
+  SCHEMA,
+  // 2：按时间清理事件、按用户删除会话
+  `CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
+   CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+   CREATE INDEX IF NOT EXISTS events_user ON events(user_id);`,
+];
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+function migrate(db) {
+  const current = db.prepare('PRAGMA user_version').get().user_version;
+  if (current > MIGRATIONS.length) {
+    throw new Error(`数据库版本 ${current} 比当前程序支持的 ${MIGRATIONS.length} 新，请先升级官网服务，不要用旧版打开。`);
+  }
+  for (let v = current; v < MIGRATIONS.length; v++) {
+    db.exec('BEGIN');
+    try {
+      db.exec(MIGRATIONS[v]);
+      db.exec(`PRAGMA user_version = ${v + 1}`);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+}
+
+const now = () => Date.now();
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+// 统计按北京时间切日
+const dayOf = (ts) => new Date(ts + 8 * 3600_000).toISOString().slice(0, 10);
+
+export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
+  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+  migrate(db);
+
+  const codeHash = (email, code) => crypto.createHmac('sha256', secret).update(`${email}:${code}`).digest('hex');
+  const q = (sql) => db.prepare(sql);
+
+  const st = {
+    lastCode: q('SELECT created_at FROM login_codes WHERE email = ? ORDER BY created_at DESC LIMIT 1'),
+    codesSince: q('SELECT COUNT(*) n FROM login_codes WHERE email = ? AND created_at > ?'),
+    insertCode: q('INSERT INTO login_codes (email, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)'),
+    latestCode: q('SELECT * FROM login_codes WHERE email = ? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1'),
+    bumpAttempt: q('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?'),
+    consume: q('UPDATE login_codes SET consumed_at = ? WHERE email = ? AND consumed_at IS NULL'),
+    userByEmail: q('SELECT * FROM users WHERE email = ?'),
+    insertUser: q('INSERT INTO users (email, name, source, created_at, last_login_at) VALUES (?, ?, ?, ?, ?)'),
+    touchUser: q("UPDATE users SET last_login_at = ?, name = CASE WHEN name = '' THEN ? ELSE name END WHERE id = ?"),
+    setName: q('UPDATE users SET name = ? WHERE id = ?'),
+    insertSession: q('INSERT INTO sessions (token_hash, user_id, client, device, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    sessionUser: q(`SELECT u.*, s.id AS sid, s.last_seen_at AS seen FROM sessions s JOIN users u ON u.id = s.user_id
+                    WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`),
+    seen: q('UPDATE sessions SET last_seen_at = ? WHERE id = ?'),
+    revoke: q('UPDATE sessions SET revoked_at = ? WHERE token_hash = ?'),
+    insertEvent: q(`INSERT INTO events (ts, day, name, client, anon_id, session_id, user_id, path, referrer, app_version, ua, props)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    purgeCodes: q('DELETE FROM login_codes WHERE created_at < ?'),
+    purgeSessions: q('DELETE FROM sessions WHERE expires_at < ? OR (revoked_at IS NOT NULL AND revoked_at < ?)'),
+    purgeEvents: q('DELETE FROM events WHERE ts < ?'),
+    userById: q('SELECT * FROM users WHERE id = ?'),
+    dropSessions: q('DELETE FROM sessions WHERE user_id = ?'),
+    dropCodes: q('DELETE FROM login_codes WHERE email = ?'),
+    anonymize: q("UPDATE events SET user_id = NULL WHERE user_id = ?"),
+    dropUser: q('DELETE FROM users WHERE id = ?'),
+  };
+
+  /** 日常清理：一天前的验证码、过期或已退出一个月的会话、超过保留期的事件 */
+  function maintain() {
+    const t = now();
+    return {
+      codes: Number(st.purgeCodes.run(t - 86400_000).changes),
+      sessions: Number(st.purgeSessions.run(t - 30 * 86400_000, t - 30 * 86400_000).changes),
+      events: retentionDays > 0 ? Number(st.purgeEvents.run(t - retentionDays * 86400_000).changes) : 0,
+    };
+  }
+  maintain();
+  setInterval(maintain, 6 * 3600_000).unref();
+
+  return {
+    db,
+
+    /** 距离可以再发验证码还要等几秒；0 表示可以发 */
+    codeCooldown(email, gapSec, perHour) {
+      const t = now();
+      const last = st.lastCode.get(email);
+      if (last && t - last.created_at < gapSec * 1000) return Math.ceil((gapSec * 1000 - (t - last.created_at)) / 1000);
+      if (st.codesSince.get(email, t - 3600_000).n >= perHour) return 600;
+      return 0;
+    },
+
+    saveCode(email, code, ttlSec) {
+      const t = now();
+      st.insertCode.run(email, codeHash(email, code), t, t + ttlSec * 1000);
+    },
+
+    /** 校验验证码：只认最新一条，最多错 5 次 */
+    consumeCode(email, code) {
+      const row = st.latestCode.get(email);
+      if (!row) return { ok: false, reason: 'wrong' };
+      if (row.expires_at < now()) return { ok: false, reason: 'expired' };
+      if (row.attempts >= 5) return { ok: false, reason: 'too_many' };
+      st.bumpAttempt.run(row.id);
+      const a = Buffer.from(row.code_hash), b = Buffer.from(codeHash(email, code));
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return { ok: false, reason: row.attempts + 1 >= 5 ? 'too_many' : 'wrong' };
+      }
+      st.consume.run(now(), email);
+      return { ok: true };
+    },
+
+    /** 首次验证即注册 */
+    upsertUser(email, name, source) {
+      const t = now();
+      const existing = st.userByEmail.get(email);
+      if (existing) {
+        st.touchUser.run(t, name || '', existing.id);
+        return { user: st.userByEmail.get(email), isNew: false };
+      }
+      st.insertUser.run(email, name || '', source, t, t);
+      return { user: st.userByEmail.get(email), isNew: true };
+    },
+
+    updateName(userId, name) { st.setName.run(name, userId); },
+
+    maintain,
+
+    /** 注销账号：删除账号、会话和验证码；历史事件保留但去掉与账号的关联 */
+    deleteUser(userId) {
+      const user = st.userById.get(userId);
+      if (!user) return false;
+      db.exec('BEGIN');
+      try {
+        st.dropSessions.run(userId);
+        st.dropCodes.run(user.email);
+        st.anonymize.run(userId);
+        st.dropUser.run(userId);
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+      return true;
+    },
+
+    /** 一致性快照备份，写到新文件（目标已存在时失败） */
+    backup(dest) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      db.prepare('VACUUM INTO ?').run(dest);
+    },
+
+    close() { db.close(); },
+
+    createSession(token, userId, client, device, days) {
+      const t = now();
+      st.insertSession.run(sha(token), userId, client, device || '', t, t + days * 86400_000, t);
+    },
+
+    userForSession(token) {
+      if (!token || token.length > 200) return null;
+      const t = now();
+      const row = st.sessionUser.get(sha(token), t);
+      if (!row) return null;
+      if (t - row.seen > 3600_000) st.seen.run(t, row.sid);
+      return row;
+    },
+
+    revokeSession(token) { st.revoke.run(now(), sha(token)); },
+
+    addEvent(e) {
+      const t = now();
+      st.insertEvent.run(t, dayOf(t), e.name, e.client || 'web', e.anon_id || '', e.session_id || '', e.user_id ?? null,
+        e.path || '', e.referrer || '', e.app_version || '', e.ua || '', JSON.stringify(e.props || {}));
+    },
+
+    stats(days) {
+      const since = now() - days * 86400_000;
+      const all = (sql, ...a) => db.prepare(sql).all(since, ...a);
+      const one = (sql, ...a) => db.prepare(sql).get(since, ...a);
+
+      const daily = all(`
+        SELECT day,
+          SUM(name = 'page_view') AS pv,
+          COUNT(DISTINCT CASE WHEN name = 'page_view' THEN anon_id END) AS uv,
+          SUM(name = 'download_click') AS download_clicks,
+          SUM(name = 'download_file') AS downloads,
+          SUM(name = 'account_signup') AS signups,
+          SUM(name = 'account_login') AS logins,
+          COUNT(DISTINCT CASE WHEN name = 'app_launch' THEN anon_id END) AS app_active
+        FROM events WHERE ts > ? GROUP BY day ORDER BY day`);
+
+      const distinct = (name) => one(`SELECT COUNT(DISTINCT anon_id) n FROM events WHERE ts > ? AND name = ? AND anon_id <> ''`, name).n;
+      const count = (name) => one('SELECT COUNT(*) n FROM events WHERE ts > ? AND name = ?', name).n;
+
+      const totals = {
+        visitors: distinct('page_view'),
+        pageViews: count('page_view'),
+        downloadClicks: count('download_click'),
+        downloads: count('download_file'),
+        signups: count('account_signup'),
+        logins: count('account_login'),
+        appInstalls: distinct('app_launch'),
+        users: db.prepare('SELECT COUNT(*) n FROM users').get().n,
+      };
+
+      // 官网转化漏斗（按匿名访客去重）
+      const funnel = [
+        ['访问官网', 'page_view'], ['看了演示', 'video_watch'], ['看到下载区', 'section_view_download'],
+        ['点了下载', 'download_click'], ['注册/登录', 'auth_success'],
+      ].map(([label, name]) => {
+        if (name === 'section_view_download') {
+          return { label, n: one(`SELECT COUNT(DISTINCT anon_id) n FROM events WHERE ts > ? AND name = 'section_view'
+                                  AND json_extract(props, '$.id') = 'download'`).n };
+        }
+        return { label, n: distinct(name) };
+      });
+
+      const steps = all(`SELECT CAST(json_extract(props, '$.index') AS INTEGER) AS idx, json_extract(props, '$.title') AS title,
+                           COUNT(DISTINCT anon_id) AS n
+                         FROM events WHERE ts > ? AND name = 'story_step' GROUP BY idx ORDER BY idx`);
+
+      const referrers = all(`SELECT CASE WHEN referrer = '' THEN '直接访问' ELSE referrer END AS ref, COUNT(DISTINCT anon_id) n
+                             FROM events WHERE ts > ? AND name = 'page_view' GROUP BY ref ORDER BY n DESC LIMIT 10`);
+
+      const campaigns = all(`SELECT json_extract(props, '$.utm_source') AS source, json_extract(props, '$.utm_campaign') AS campaign,
+                               COUNT(DISTINCT anon_id) n
+                             FROM events WHERE ts > ? AND name = 'page_view' AND json_extract(props, '$.utm_source') IS NOT NULL
+                             GROUP BY source, campaign ORDER BY n DESC LIMIT 10`);
+
+      const files = all(`SELECT json_extract(props, '$.file') AS file, COUNT(*) n FROM events
+                         WHERE ts > ? AND name = 'download_file' GROUP BY file ORDER BY n DESC LIMIT 10`);
+
+      const appVersions = all(`SELECT app_version AS version, COUNT(DISTINCT anon_id) n FROM events
+                               WHERE ts > ? AND name = 'app_launch' GROUP BY app_version ORDER BY n DESC LIMIT 10`);
+
+      const topEvents = all(`SELECT name, client, COUNT(*) n FROM events WHERE ts > ? GROUP BY name, client ORDER BY n DESC LIMIT 30`);
+
+      const recentUsers = db.prepare(`SELECT email, name, source, created_at, last_login_at FROM users
+                                      ORDER BY created_at DESC LIMIT 20`).all();
+
+      return { days, generatedAt: now(), totals, daily, funnel, steps, referrers, campaigns, files, appVersions, topEvents, recentUsers };
+    },
+  };
+}

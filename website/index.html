@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Myteam｜Mac 上的 AI 团队工作台，统一调度 Codex、Cursor 和 Claude Code</title>
+<meta name="description" content="Myteam 是面向个人和小团队的 macOS AI 团队工作台。为不同岗位配置 Codex、Cursor 或 Claude Code，在群聊里提出需求，AI 秘书分派任务，同一屏查看进度、验收和推广。">
+<meta name="theme-color" content="#0a1018">
+<meta property="og:title" content="Myteam｜Mac 上的 AI 团队工作台">
+<meta property="og:description" content="用顶尖的 AI 员工，为你创造价值。在一个群聊里调度 Codex、Cursor 和 Claude Code。">
+<meta property="og:image" content="assets/myteam-icon.png">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/myteam-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Myteam","operatingSystem":"macOS 14 或更高版本（Apple 芯片）","applicationCategory":"BusinessApplication","license":"https://www.gnu.org/licenses/agpl-3.0.html","codeRepository":"https://github.com/wdb-123/myteam-oss","description":"在 macOS 上按岗位配置 Codex、Cursor 或 Claude Code，在团队群聊分派任务、跟踪进度、验收结果并安排推广。"}
+</script>
+<script src="release.js"></script>
+<script src="track.js"></script>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#top"><img src="assets/myteam-icon.png" alt="" width="32" height="32">Myteam</a>
+  <nav>
+    <a href="#flow">工作流程</a>
+    <a href="#features">能力</a>
+    <a href="#download">下载</a>
+    <a href="#faq">常见问题</a>
+  </nav>
+  <a class="gh-link" href="https://github.com/wdb-123/myteam-oss" target="_blank" rel="noopener" data-track="github" aria-label="GitHub 源代码" title="GitHub 源代码"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
+  <div class="account" id="account" hidden>
+    <button class="btn btn-small btn-ghost" id="login-btn" type="button">登录 / 注册</button>
+    <div class="account-menu" id="account-menu" hidden>
+      <button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false"></button>
+      <div class="menu" id="menu" hidden>
+        <p class="menu-email" id="menu-email"></p>
+        <p class="menu-tip">在 Myteam 应用「设置 → 账号」用同一邮箱登录</p>
+        <button type="button" id="logout-btn">退出登录</button>
+        <button type="button" class="danger-link" id="delete-btn">注销账号…</button>
+      </div>
+    </div>
+  </div>
+  <a class="btn btn-small" href="#download" data-download data-track="nav">下载</a>
+</header>
+
+<div class="glow" aria-hidden="true"></div>
+<main id="top">
+  <!-- 滚动播放：左侧文字随滚动切换章节，右侧竖版演示片跟着跳到对应片段 -->
+  <section class="story" id="flow">
+    <div class="hero">
+      <p class="eyebrow"><span class="dot"></span>macOS AI 团队工作台</p>
+      <h1><span>用顶尖的 AI 员工，</span><br><em><span>为你创造价值。</span></em></h1>
+      <p class="lead">在一个群聊里调度 Codex、Cursor 和 Claude Code。为每个岗位选好工具，说出需求，AI 秘书分派任务，你在同一屏查看进度和结果。</p>
+      <div class="cta">
+        <a class="btn btn-lg" href="#download" data-download data-track="hero"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>下载 Mac 版</a>
+        <a class="btn btn-ghost btn-lg" href="#step-02" data-cta="hero_flow">看一次团队分工 ↓</a>
+      </div>
+      <ul class="tools" aria-label="支持的 AI 工具">
+        <li>Codex</li><li>Cursor</li><li>Claude Code · Cage</li>
+      </ul>
+      <p class="meta" data-release-meta>macOS 14+ · Apple 芯片</p>
+    </div>
+
+    <div class="story-media">
+      <div class="phone">
+        <video id="demo" src="assets/myteam-demo.mp4" muted loop playsinline autoplay preload="metadata" aria-label="Myteam 产品演示：从群聊发需求到验收推广"></video>
+        <button class="sound" id="sound" type="button" aria-pressed="false">开声音</button>
+      </div>
+      <ol class="chapters" id="chapters">
+        <li data-at="14.5">发需求</li>
+        <li data-at="17">分任务</li>
+        <li data-at="21">交接</li>
+        <li data-at="28.2">验收</li>
+        <li data-at="32">推广</li>
+      </ol>
+      <div class="progress"><span id="progress"></span></div>
+    </div>
+
+    <div class="story-steps">
+      <article class="step" data-at="0">
+        <span class="num">00</span>
+        <h2>三个 AI 同时开工，<em>最忙的却是你？</em></h2>
+        <p>ChatGPT 写方案，Claude Code 做开发，Cursor 审修改。记忆不互通，需求复制来、粘贴去，窗口来回切，你成了人肉路由器。</p>
+      </article>
+      <article class="step" data-at="9">
+        <span class="num">01</span>
+        <h2>三个 AI 的额度，<em>一屏看清</em></h2>
+        <p>账号被封、额度耗尽、又得重来？「AI 状态」集中显示 Codex、Cursor 和 Claude · Cage 的剩余额度与重置时间，换人干活前先看一眼。</p>
+      </article>
+      <article class="step" data-at="11.6">
+        <span class="num">02</span>
+        <h2>一个工作台，<em>一支团队</em></h2>
+        <p>产品、市场、研发、测试、数据……每个岗位都是一位 AI 员工，各自绑定项目目录和擅长的工具。左边是在岗员工，中间是团队群聊。</p>
+      </article>
+      <article class="step" id="step-02" data-at="14.5">
+        <span class="num">03</span>
+        <h2>在群里说<em>「改版官网」</em></h2>
+        <p>像在工作群里一样说一句「改版官网，帮我分工」。数据工程师的周报、产品总监的建议都在上面，需求和上下文不用再复制粘贴。</p>
+      </article>
+      <article class="step" data-at="17">
+        <span class="num">04</span>
+        <h2>秘书分派<em>三项任务</em></h2>
+        <p>秘书按岗位拆好分工：产品总监规划首页结构，市场总监写首屏文案，CTO 开发并测试新版首页。也可以直接 @ 指定成员，三件事同时开工。</p>
+      </article>
+      <article class="step" data-at="21">
+        <span class="num">05</span>
+        <h2>换个 AI，<em>接着干</em></h2>
+        <p>决策、约定、进度写进共享的项目记忆。从 Codex 换到 Cursor 或 Claude Code，也知道「首页只保留一个免费试用按钮」这类约定。</p>
+      </article>
+      <article class="step" data-at="23.8">
+        <span class="num">06</span>
+        <h2>岗位分工，<em>你来定</em></h2>
+        <p>产品定方向，市场写文案，研发做首页。员工的职责、工具和读写权限都由你配置，谁能看什么、能改哪里一目了然。</p>
+      </article>
+      <article class="step" data-at="26.2">
+        <span class="num">07</span>
+        <h2>团队的<em>工作电脑</em></h2>
+        <p>给研发、设计、测试分配独立工作站。通过 Cage 虚拟环境运行，改动写回你授权的目录，不碰其他文件。</p>
+      </article>
+      <article class="step" data-at="28.2">
+        <span class="num">08</span>
+        <h2>从需求<em>到验收</em></h2>
+        <p>项目页记录计划完成时间、预算和执行人。谁负责、谁交付、谁验收，项目里看得清；需要修改，直接追问负责人。</p>
+      </article>
+      <article class="step" data-at="32">
+        <span class="num">09</span>
+        <h2>验收通过，<em>安排推广</em></h2>
+        <p>小红书、公众号、视频号三个版本分别改稿、排好发布时间。排期只做提醒，发布前由你确认。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <h2 class="section-title">不是又一个聊天框，<em>是一支能交付的团队</em></h2>
+    <div class="grid">
+      <div class="card"><h3>多工具统一调度</h3><p>Codex、Cursor、Claude Code（经 Cage）按岗位分配。额度和登录状态集中查看，不自动切换账号或开启付费。</p></div>
+      <div class="card"><h3>群聊分工</h3><p>一句话交给秘书拆分，或 @ 多位成员分别派发、共同评审。执行过程和回复都留在群聊。</p></div>
+      <div class="card"><h3>跨工具接着聊</h3><p>用 <code>/branch</code> 选中任一已收录对话，换员工、换工具继续，带入的文字发送前可预览。</p></div>
+      <div class="card"><h3>团队记忆与权限</h3><p>公共知识、岗位记忆、共享资料分层授权。员工按需查证并注明来源，停用和负责人限制始终生效。</p></div>
+      <div class="card"><h3>本机优先</h3><p>团队数据、索引和关键词匹配都在你的 Mac 上完成。只有任务需要的内容会交给你选的模型。</p></div>
+      <div class="card"><h3>用量与收益</h3><p>按员工查看任务、记忆命中和 Token 用量，团队经营结余和每个人的贡献在工作台一屏呈现。</p></div>
+    </div>
+  </section>
+
+  <section class="download" id="download">
+    <div class="download-card">
+      <img src="assets/myteam-icon.png" alt="Myteam 图标" width="96" height="96">
+      <div class="download-info">
+        <h2>下载 Myteam</h2>
+        <p class="version" id="dl-version">正在准备首个公开版本</p>
+        <p class="sub" id="dl-sub">macOS 14 或更高版本 · Apple 芯片（M 系列）</p>
+        <div class="cta">
+          <a class="btn" id="dl-button" href="#download" aria-disabled="true" data-track="download_section">即将开放下载</a>
+        </div>
+        <p class="hash" id="dl-hash" hidden></p>
+        <p class="account-hint" id="account-hint" hidden></p>
+      </div>
+    </div>
+
+    <div class="install">
+      <div>
+        <h3>安装</h3>
+        <ol>
+          <li>打开下载的安装包，把 Myteam 拖到「应用程序」。</li>
+          <li>首次打开如提示「无法验证开发者」，前往「系统设置 → 隐私与安全性」，在底部点「仍要打开」。</li>
+          <li>在「电脑」页检查 Codex、Cursor 或 Cage 的登录状态，给员工选好工具即可开工。</li>
+        </ol>
+      </div>
+      <div>
+        <h3>使用前准备</h3>
+        <ul>
+          <li>在本机安装并登录你要用的工具：Codex CLI、Cursor 或 Claude Code（通过 Cage）。</li>
+          <li>需要编辑项目时，在员工设置中绑定目录并授权「工作区读写」。</li>
+          <li>更新时下载新版覆盖即可。新版升级数据库后，旧版无法再打开同一份数据。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="notes" id="dl-notes" hidden>
+      <h3 id="dl-notes-title">本次更新</h3>
+      <div id="dl-notes-body"></div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <h2 class="section-title">常见问题</h2>
+    <details>
+      <summary>Mac 上怎么把三个 AI 编程工具放在同一个工作台？</summary>
+      <p>在 Myteam 中为成员指定工作目录和 AI 工具。例如研发用 Codex，产品用 Claude Code，另一位成员用 Cursor。使用前需要在本机安装相应工具并完成登录。</p>
+    </details>
+    <details>
+      <summary>小团队怎么让多个 AI 按岗位分工？</summary>
+      <p>把职责和交付要求写进成员配置。需要统筹时在群聊提出目标，让秘书拆分；需要某个成员单独处理时直接 @ 负责人。任务和回复都能回到工作台查看。</p>
+    </details>
+    <details>
+      <summary>我的数据会上传吗？</summary>
+      <p>团队数据库和对话索引保存在本机，扫描本身不调用模型。员工执行任务时，任务说明和它调取的内容会发给你为该员工选的模型。登录 Myteam 账号后，应用每次启动只发送版本号、系统版本这类使用统计，不含任何聊天和项目内容，可在「设置 → 账号」关闭。详见<a href="privacy.html">隐私说明</a>。</p>
+    </details>
+    <details>
+      <summary>Myteam 开源吗？</summary>
+      <p>开源。源代码在 <a href="https://github.com/wdb-123/myteam-oss" target="_blank" rel="noopener" data-track="github">GitHub</a>，采用 AGPL-3.0 许可：可以自由使用、修改和分发；修改后再分发或作为网络服务提供时，需要同样公开源代码。欢迎提 Issue 和 Pull Request。</p>
+    </details>
+    <details>
+      <summary>支持 Intel Mac 吗？</summary>
+      <p>当前安装包只支持 Apple 芯片（M 系列）且需要 macOS 14 或更高版本。</p>
+    </details>
+    <details>
+      <summary>为什么首次打开会提示无法验证开发者？</summary>
+      <p>当前版本尚未经过 Apple 公证。确认安装包来自本站后，在「系统设置 → 隐私与安全性」点「仍要打开」。页面上提供了 SHA-256 校验值，可用 <code>shasum -a 256 文件名</code> 核对。</p>
+    </details>
+  </section>
+</main>
+
+<footer class="footer">
+  <span><img src="assets/myteam-icon.png" alt="" width="20" height="20"> Myteam · Mac 上的 AI 团队工作台</span>
+  <span><a href="https://github.com/wdb-123/myteam-oss" target="_blank" rel="noopener" data-track="github">GitHub 源代码</a> · <a href="privacy.html">隐私说明</a><span id="footer-version"></span></span>
+</footer>
+
+<dialog class="auth" id="auth" aria-labelledby="auth-title">
+  <form method="dialog" class="auth-close"><button aria-label="关闭">×</button></form>
+  <img src="assets/myteam-icon.png" alt="" width="48" height="48">
+  <h2 id="auth-title">登录 Myteam</h2>
+  <p class="auth-sub">输入邮箱获取验证码。第一次使用会自动注册，官网和 Mac 应用共用这个账号。</p>
+  <form id="auth-email" class="auth-form">
+    <label>邮箱<input type="email" name="email" autocomplete="email" required placeholder="you@example.com"></label>
+    <label>怎么称呼你（选填）<input type="text" name="name" maxlength="40" autocomplete="nickname" placeholder="例如：Don"></label>
+    <button class="btn" type="submit">获取验证码</button>
+  </form>
+  <form id="auth-code" class="auth-form" hidden>
+    <p class="auth-to">验证码已发到 <strong id="auth-to"></strong></p>
+    <label>6 位验证码<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required placeholder="000000"></label>
+    <button class="btn" type="submit">登录</button>
+    <div class="auth-links"><button type="button" id="auth-back">换个邮箱</button><button type="button" id="auth-resend" disabled>重新发送</button></div>
+  </form>
+  <p class="auth-msg" id="auth-msg" role="status"></p>
+  <p class="auth-legal">继续即表示你同意我们按<a href="privacy.html" target="_blank">隐私说明</a>处理你的邮箱。</p>
+</dialog>
+
+<dialog class="auth" id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog" class="auth-close"><button aria-label="关闭">×</button></form>
+  <h2 id="delete-title">注销 Myteam 账号</h2>
+  <p class="auth-sub">注销后账号、登录状态会立即删除，Mac 应用也会退出登录。已有的匿名访问统计会保留，但不再和你的邮箱关联。这一步无法撤销。</p>
+  <form id="delete-form" class="auth-form">
+    <label><span>输入 <strong id="delete-email"></strong> 确认</span><input type="email" name="confirm" autocomplete="off" required></label>
+    <button class="btn btn-danger" type="submit">永久注销</button>
+  </form>
+  <p class="auth-msg" id="delete-msg" role="status"></p>
+</dialog>
+
+<script src="account.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

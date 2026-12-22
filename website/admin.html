@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>数据看板｜Myteam</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="stylesheet" href="styles.css">
+<style>
+body{font-size:15px}
+.wrap{width:min(1180px,100% - 40px);margin:0 auto;padding:28px 0 80px}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.top h1{font-size:24px;margin:0}
+.top .sp{flex:1}
+select,input{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);font:inherit}
+button.b{padding:9px 16px;border-radius:10px;border:0;background:var(--mint);color:#062018;font:inherit;font-weight:700;cursor:pointer}
+button.g{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.login{max-width:380px;margin:12vh auto;text-align:center;display:flex;flex-direction:column;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi b{display:block;font-size:28px;line-height:1.2;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:12px;overflow:auto}
+.grid2 .panel{margin-top:0}
+.panel h2{font-size:16px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid #1d2b3c;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.bar{display:flex;align-items:center;gap:10px;margin:7px 0}
+.bar .l{width:120px;flex:none;color:#c4d0de;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .t{flex:1;height:22px;background:#17253a;border-radius:6px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--mint);border-radius:6px;min-width:2px}
+.bar .n{width:110px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.chart{display:flex;align-items:flex-end;gap:3px;height:140px;padding-top:8px}
+.chart div{flex:1;background:#2a5f52;border-radius:3px 3px 0 0;min-height:1px;position:relative}
+.chart div:hover{background:var(--mint)}
+.muted{color:var(--muted)}
+.err{color:#ffb4a8}
+@media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <form class="login" id="login" hidden>
+    <h1>Myteam 数据看板</h1>
+    <p class="muted">输入服务端配置的 ADMIN_TOKEN</p>
+    <input type="password" id="token" autocomplete="current-password" required placeholder="口令">
+    <button class="b" type="submit">查看</button>
+    <p class="err" id="login-err"></p>
+  </form>
+
+  <div id="board" hidden>
+    <div class="top">
+      <h1>Myteam 数据看板</h1>
+      <span class="muted" id="gen"></span>
+      <span class="sp"></span>
+      <select id="days"><option value="7">近 7 天</option><option value="30" selected>近 30 天</option><option value="90">近 90 天</option><option value="365">近一年</option></select>
+      <button class="b g" id="refresh" type="button">刷新</button>
+      <button class="b g" id="signout" type="button">退出</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="panel"><h2>每日访客</h2><div class="chart" id="chart"></div></div>
+    <div class="grid2">
+      <div class="panel"><h2>官网转化漏斗（按访客去重）</h2><div id="funnel"></div></div>
+      <div class="panel"><h2>演示段落到达（按访客去重）</h2><div id="steps"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>来源网站</h2><div id="refs"></div></div>
+      <div class="panel"><h2>推广链接（utm）</h2><div id="camps"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel"><h2>安装包下载</h2><div id="files"></div></div>
+      <div class="panel"><h2>应用活跃版本（按安装去重）</h2><div id="versions"></div></div>
+    </div>
+    <div class="panel"><h2>每日明细</h2><table id="daily"></table></div>
+    <div class="grid2">
+      <div class="panel"><h2>最近注册</h2><table id="users"></table></div>
+      <div class="panel"><h2>事件总览</h2><table id="events"></table></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'mt_admin_token';
+  var esc = function (s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+  var fmt = function (n) { return Number(n || 0).toLocaleString('zh-CN'); };
+  var time = function (ts) { return ts ? new Date(ts).toLocaleString('zh-CN', { hour12: false }) : '—'; };
+
+  function bars(el, rows, label, value, extra) {
+    if (!rows.length) { el.innerHTML = '<p class="muted">暂无数据</p>'; return; }
+    var max = Math.max.apply(null, rows.map(value)) || 1;
+    el.innerHTML = rows.map(function (r, i) {
+      var v = value(r);
+      return '<div class="bar"><span class="l" title="' + esc(label(r)) + '">' + esc(label(r)) + '</span><span class="t"><i style="width:' +
+        (v / max * 100).toFixed(1) + '%"></i></span><span class="n">' + fmt(v) + (extra ? extra(r, i) : '') + '</span></div>';
+    }).join('');
+  }
+  function table(el, head, rows) {
+    el.innerHTML = '<tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr>' +
+      (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('')
+        : '<tr><td class="muted" colspan="' + head.length + '">暂无数据</td></tr>');
+  }
+
+  function render(d) {
+    var t = d.totals;
+    $('gen').textContent = '更新于 ' + time(d.generatedAt);
+    $('kpis').innerHTML = [
+      ['访客', t.visitors], ['浏览量', t.pageViews], ['点击下载', t.downloadClicks], ['实际下载', t.downloads],
+      ['新注册', t.signups], ['登录次数', t.logins], ['应用活跃安装', t.appInstalls], ['账号总数', t.users],
+    ].map(function (k) { return '<div class="kpi"><b>' + fmt(k[1]) + '</b><span>' + k[0] + '</span></div>'; }).join('');
+
+    var max = Math.max.apply(null, d.daily.map(function (r) { return r.uv; }).concat(1));
+    $('chart').innerHTML = d.daily.length ? d.daily.map(function (r) {
+      return '<div style="height:' + (r.uv / max * 100).toFixed(1) + '%" title="' + esc(r.day + '：访客 ' + r.uv + '，下载 ' + r.downloads + '，注册 ' + r.signups) + '"></div>';
+    }).join('') : '<p class="muted">暂无数据</p>';
+
+    var top = d.funnel[0] ? d.funnel[0].n : 0;
+    bars($('funnel'), d.funnel, function (r) { return r.label; }, function (r) { return r.n; },
+      function (r) { return top ? '　' + Math.round(r.n / top * 100) + '%' : ''; });
+    bars($('steps'), d.steps, function (r) { return String(r.idx).padStart(2, '0') + ' ' + (r.title || ''); }, function (r) { return r.n; });
+    bars($('refs'), d.referrers, function (r) { return r.ref; }, function (r) { return r.n; });
+    bars($('camps'), d.campaigns, function (r) { return r.source + (r.campaign ? ' / ' + r.campaign : ''); }, function (r) { return r.n; });
+    bars($('files'), d.files, function (r) { return r.file; }, function (r) { return r.n; });
+    bars($('versions'), d.appVersions, function (r) { return r.version || '未知'; }, function (r) { return r.n; });
+
+    table($('daily'), ['日期', '访客', '浏览', '点下载', '下载', '注册', '登录', '应用活跃'],
+      d.daily.slice().reverse().map(function (r) { return [r.day, r.uv, r.pv, r.download_clicks, r.downloads, r.signups, r.logins, r.app_active]; }));
+    table($('users'), ['邮箱', '称呼', '来源', '注册时间', '最近登录'],
+      d.recentUsers.map(function (u) { return [u.email, u.name, u.source === 'app' ? '应用' : '官网', time(u.created_at), time(u.last_login_at)]; }));
+    table($('events'), ['事件', '端', '次数'], d.topEvents.map(function (e) { return [e.name, e.client === 'app' ? '应用' : '官网', e.n]; }));
+  }
+
+  function load() {
+    var token = sessionStorage.getItem(KEY);
+    if (!token) { $('board').hidden = true; $('login').hidden = false; $('token').focus(); return; }
+    fetch('/api/admin/stats?days=' + $('days').value, { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 401) { sessionStorage.removeItem(KEY); $('login-err').textContent = '口令不对'; throw new Error('401'); }
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
+      .then(function (d) { $('login').hidden = true; $('board').hidden = false; render(d); })
+      .catch(function (e) { if (e.message !== '401') $('login-err').textContent = '读取失败：' + e.message; load.failed = true; if (!sessionStorage.getItem(KEY)) { $('board').hidden = true; $('login').hidden = false; } });
+  }
+
+  $('login').addEventListener('submit', function (e) {
+    e.preventDefault(); $('login-err').textContent = '';
+    sessionStorage.setItem(KEY, $('token').value.trim()); load();
+  });
+  $('days').addEventListener('change', load);
+  $('refresh').addEventListener('click', load);
+  $('signout').addEventListener('click', function () { sessionStorage.removeItem(KEY); $('token').value = ''; load(); });
+  load();
+})();
+</script>
+</body>
+</html>

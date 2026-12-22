@@ -1,0 +1,20 @@
+{
+  "id": "hardware-review",
+  "name": "硬件方案审查",
+  "duty": "研发",
+  "purpose": "检查 BOM、选型和接口资料，列出风险、替代料和待测项。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "BOM",
+    "硬件方案",
+    "元器件",
+    "硬件选型"
+  ],
+  "needs": [
+    "BOM（CSV）或文字型 PDF 规格书"
+  ],
+  "example": "审查硬件方案，资料见附件："
+}

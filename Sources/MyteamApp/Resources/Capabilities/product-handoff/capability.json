@@ -1,0 +1,15 @@
+{
+  "id": "product-handoff",
+  "name": "产品交付与验收",
+  "duty": "产品",
+  "purpose": "让产品计划、立项书和验收使用同一组可检验的标准。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对产品交付"
+  ],
+  "needs": [],
+  "example": "核对产品交付，请核对以下资料。"
+}

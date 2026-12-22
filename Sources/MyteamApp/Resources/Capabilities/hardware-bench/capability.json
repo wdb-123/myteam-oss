@@ -1,0 +1,15 @@
+{
+  "id": "hardware-bench",
+  "name": "硬件调试和烧录",
+  "duty": "研发",
+  "purpose": "连接开发板烧录、读取日志和测量数据。",
+  "stage": "planned",
+  "effects": [
+    "device"
+  ],
+  "triggers": [],
+  "needs": [
+    "具体的板子和调试工具",
+    "哪些操作必须你在场"
+  ]
+}

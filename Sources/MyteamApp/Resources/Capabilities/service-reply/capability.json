@@ -1,0 +1,19 @@
+{
+  "id": "service-reply",
+  "name": "售后话术",
+  "duty": "销售",
+  "purpose": "把客户问题写成可以直接回复的话术，并判断是使用问题、Bug 还是需求。",
+  "stage": "ready",
+  "effects": [
+    "draft"
+  ],
+  "triggers": [
+    "售后话术",
+    "售后问题",
+    "客户投诉"
+  ],
+  "needs": [
+    "客户原话和使用的产品"
+  ],
+  "example": "写售后话术。客户原话："
+}

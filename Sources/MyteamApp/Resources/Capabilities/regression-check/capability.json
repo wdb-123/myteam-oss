@@ -1,0 +1,15 @@
+{
+  "id": "regression-check",
+  "name": "回归测试设计",
+  "duty": "研发",
+  "purpose": "检查改动是否破坏已有功能。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "设计回归用例"
+  ],
+  "needs": [],
+  "example": "设计回归用例，请核对以下资料。"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "sales-pricing",
+  "name": "定价与成交验证",
+  "duty": "销售",
+  "purpose": "用真实选择和拒付记录检查价格。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对成交假设"
+  ],
+  "needs": [],
+  "example": "核对成交假设，请核对以下资料。"
+}

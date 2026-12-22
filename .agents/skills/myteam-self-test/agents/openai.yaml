@@ -1,0 +1,4 @@
+interface:
+  display_name: "Myteam 开发自测"
+  short_description: "按改动范围检查工作台功能、双布局切换性能和输入滚动，输出验收清单"
+  default_prompt: "使用 $myteam-self-test 根据当前 Myteam 改动选择测试项，执行后列出实测结果、失败与待人工核对项。"

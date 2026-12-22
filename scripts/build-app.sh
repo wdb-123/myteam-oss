@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+configuration=${1:-release}
+if [[ "$configuration" != debug && "$configuration" != release ]]; then
+  echo 'Usage: bash scripts/build-app.sh [release|debug]' >&2
+  exit 2
+fi
+export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$root/.build/clang-cache}"
+export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-$CLANG_MODULE_CACHE_PATH}"
+swift build --package-path "$root" -c "$configuration"
+bin=$(swift build --package-path "$root" -c "$configuration" --show-bin-path)
+if [[ "$configuration" == release ]]; then
+  MYTEAM_PERF_APP="$bin/Myteam" bash "$root/scripts/check-performance.sh"
+fi
+stage=$(mktemp -d "$root/.build/package.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+app="$stage/Myteam.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+install -m 755 "$bin/Myteam" "$app/Contents/MacOS/Myteam"
+install -m 755 "$bin/myteam-memory" "$app/Contents/MacOS/myteam-memory"
+install -m 644 "$root/Support/Info.plist" "$app/Contents/Info.plist"
+install -m 644 "$root/Support/Myteam.icns" "$app/Contents/Resources/Myteam.icns"
+# A SwiftPM incremental build can retain resources removed from Package.swift.
+# Copy only the bundle entries that still have a source in this checkout.
+resources="$app/Contents/Resources/Myteam_MyteamApp.bundle"
+mkdir -p "$resources"
+for entry in "$root"/Sources/MyteamApp/Resources/*; do
+  name=${entry##*/}
+  ditto "$bin/Myteam_MyteamApp.bundle/$name" "$resources/$name"
+done
+codesign --force --sign - "$app/Contents/MacOS/myteam-memory"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+if [[ "$configuration" == release ]]; then
+  bash "$root/scripts/install-app.sh" "$app"
+  # 官网下载包跟随 release 更新；失败不影响应用发布
+  bash "$root/scripts/publish-site.sh" "$root/dist/Myteam.app" >&2 ||
+    echo '官网下载包未更新，可稍后执行 bash scripts/publish-site.sh' >&2
+else
+  debug="$root/.build/Myteam-debug.app"
+  source "$root/scripts/app-bundle.sh"
+  mode=create
+  if [[ -e "$debug" || -L "$debug" ]]; then
+    verify_myteam "$debug" && bundle_idle "$debug" || exit 1
+    mode=swap
+  fi
+  exchange_bundle "$app" "$debug" "$mode"
+  echo "$debug"
+fi

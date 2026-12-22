@@ -1,0 +1,15 @@
+{
+  "id": "ops-handoff",
+  "name": "部署与恢复验证",
+  "duty": "平台运维",
+  "purpose": "核对环境、健康检查和回滚依据。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对部署交付"
+  ],
+  "needs": [],
+  "example": "核对部署交付，请核对以下资料。"
+}

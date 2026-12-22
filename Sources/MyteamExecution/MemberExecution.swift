@@ -1,0 +1,191 @@
+import Foundation
+import MyteamCore
+
+/// Short-lived state for a single run. Relay attempts reuse the same report
+/// so a backup engine never dispatches completed subordinate work twice.
+@MainActor final class MemberExecution {
+    let host: any ExecutionHost
+    let coordinator: RunCoordinator
+    var workspace: Workspace { host.workspace }
+    var business: Business { host.business }
+    var projects: [Initiative] { business.initiatives ?? [] }
+    var handoffReport: String?
+    var lastFiles: [String]?
+
+    init(host: any ExecutionHost, coordinator: RunCoordinator) {
+        self.host = host
+        self.coordinator = coordinator
+    }
+
+    func execute(_ run: Run, as role: Role, started: Date) async throws -> AgentAnswer {
+        var task = run.assignment
+        // The lid still puts a laptop to sleep; idling no longer does while someone works.
+        let awake = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .suddenTerminationDisabled], reason: "成员正在执行任务")
+        defer { ProcessInfo.processInfo.endActivity(awake) }
+        let lineup = workspace.lineup(for: task)
+        let own = task.modelChoice?.engine ?? workspace.roles[role]?.engine ?? .codex
+        let preferred = task.web == true ? lineup.first { coordinator.locate($0) != nil } ?? own : own
+        let attachments = try (task.attachments ?? []).map { try host.attachedFile($0) }
+        var tried: Set<Engine> = []
+        guard coordinator.locate(preferred) != nil, var (engine, tool) = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
+            throw ClientError(task.web == true ? "没有找到能联网查资料的 Codex 或 Claude Code。" : "未找到项目目录或 \(preferred.rawValue) CLI。")
+        }
+        if engine != preferred { try host.recordHandoff(run, from: preferred, to: engine, because: "额度已用完", started: nil, files: nil) }
+        while true {
+            try Task.checkCancellation()
+            coordinator.working[role] = engine
+            tried.insert(engine)
+            if let branch = task.branch {
+                let (message, thread) = try workspace.branchExecution(for: task, allowArchive: AgentClient.supportsBranchArchive(engine))
+                if message.references?.contains(where: { $0.id.hasPrefix("branch:") }) == true {
+                    await host.waitForSaves()
+                    try Task.checkCancellation()
+                    guard workspace.roles[role]?.current?.id == run.id else { throw ClientError("分支未保存，已取消执行。") }
+                }
+                guard engine == branch.choice.engine, let seat = workspace.roles[role]?.chatSeat(task.modelChoice) else {
+                    throw ClientError("分支的接手工具已变更。")
+                }
+                let directory = branch.directory
+                let trusted = host.isTrusted(directory)
+                if engine == .cursor, host.usesLocalFile, !trusted {
+                    throw ClientError("请先在连接设置中允许 Cursor 访问该项目。")
+                }
+                let before = seat.access == .workspaceWrite ? await FileSnapshot.capture(directory) : nil
+                let reply = try await AgentClient(engine: engine, executable: tool, trusted: trusted)
+                    .run(message, directory: directory, thread: thread, access: seat.access, files: attachments,
+                         handbook: seat.handbook, referenceDatabase: host.referenceDatabase,
+                         model: branch.choice.id, progress: coordinator.watch(run, host: host))
+                if let before, let after = await FileSnapshot.capture(directory) { lastFiles = before.changes(to: after) }
+                return AgentAnswer(isolated: true, engine: engine, reply: reply, sync: nil,
+                                   origin: nil, memory: nil, files: lastFiles)
+            }
+            if let (item, trial, work, delegated) = try trialContext(run) {
+                return try await executeTrial(run, item: item, trial: trial, work: work, delegated: delegated, engine: engine, tool: tool)
+            }
+            let project = projects.first { $0.steps.contains { $0.run == run.id } }
+            let parent = project == nil ? workspace.projectParent(of: run, in: projects) : nil
+            if project == nil, parent == nil, workspace.reviewMethod(for: task) != nil, task.readOnly == true {
+                let client = AgentClient(engine: engine, executable: tool)
+                let result = try await client.reviewSkills(task, in: workspace, history: business.skillRuns ?? [], projects: projects)
+                let record = SkillRun(run: run, methods: workspace.capabilities(for: task), engine: engine,
+                                      usage: result.usage, comparison: result.comparison, review: true)
+                return AgentAnswer(engine: engine, reply: AgentReply(text: result.text, thread: UUID()),
+                              sync: nil, origin: nil, memory: nil, files: nil, skillRun: record)
+            }
+            let finished = handoffReport
+            if let finished { task = run.assignment.adding("你的下属已经做完，不要再派活，直接核对并汇总：\n" + finished) }
+            let alone = task.readOnly == true
+            let step = project?.steps.first { $0.run == run.id }?.work
+            let skillStep: Initiative.Work? = parent == nil ? step : .build
+            let reviewing = step != nil && step != .build && step != .operations
+            let team = finished == nil && !alone && !reviewing ? workspace.hands(of: role).filter {
+                step != .build || $0 != workspace.projectMember(for: .operations, in: project)
+            } : []
+            guard let seat = workspace.roles[task.role]?.chatSeat(task.modelChoice).seat(on: engine) else { throw ClientError("员工记录已变更。") }
+            await host.resolveSource(seat)
+            let context = try host.context(for: seat)
+            if engine == .cursor, host.usesLocalFile, !host.isTrusted(context.directory) {
+                throw ClientError("Cursor 还没得到你的允许，不能进入这个项目文件夹。请点「AI 状态」→「连接设置」，勾选后确认，再重试。")
+            }
+            var sync: CodexDelta?
+            if !alone, let source = context.source, let branch = context.thread {
+                coordinator.syncStatus[role] = "正在同步"
+                sync = try await CodexHistory.delta(source:source.id,branch:branch,checkpoint:seat.syncedTurn)
+                coordinator.syncStatus[role] = "已带入 \(sync?.messages.count ?? 0) 条"
+            }
+            let access = alone || reviewing ? EmployeeAccess.readOnly : seat.access
+            let before = access == .workspaceWrite ? await FileSnapshot.capture(context.directory) : nil
+            /// Files moved while this tool ran. Another writer in the same folder may be included.
+            func changedFiles() async -> [String]? {
+                guard let before, let after = await FileSnapshot.capture(context.directory) else { return nil }
+                return before.changes(to: after)
+            }
+            let demand = task.memoryDemand
+            if demand != .continuation { host.receiveNotes() }
+            let memory = demand == .continuation ? nil : workspace.memoryBrief(for: role, on: engine, skipping: task.skipped ?? [],
+                includeOpen: context.thread == nil || demand == .history || alone)
+            // Only regular work can discover history. A branch, personal routine or
+            // explicitly scoped task must never inherit extra conversation excerpts.
+            let discover = demand != .continuation && !alone && !reviewing && (task.skipped ?? []).isEmpty && (task.references ?? []).isEmpty &&
+                business.level(.talks, for: role.duty) != .none
+            if discover {
+                if demand == .history {
+                    await host.keepConversations(atMostEvery: 2)
+                    try Task.checkCancellation()
+                }
+                await host.waitForSaves()
+                try Task.checkCancellation()
+            }
+            let company = try host.companyBackground(for: role, task: task)
+            var origin: OriginHistory?
+            if !alone, let link = workspace.origin(for: role, on: engine) {
+                coordinator.syncStatus[role] = "正在带入原对话"
+                // Losing it silently would leave the member with half a memory, so the task stops instead.
+                do { origin = try await CodexHistory.origin(link.source, after: link.checkpoint) }
+                catch { throw ClientError("没能读到 \(role.shortName) 关联的 Codex 原对话，\(engine.rawValue) 接手会缺少之前的内容，所以没有继续。请检查 Codex 会话，或在员工窗口重新关联。") }
+            }
+            do {
+                let leads = role.duty == "研发" && !alone && !reviewing
+                let methods = workspace.capabilities(for: task, projectWork: skillStep, canWrite: access == .workspaceWrite)
+                if let skillStep { task = task.adding(skillStep.riskCheck) }
+                var multipleCalls = false
+                var reply = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
+                    .run(task, directory: context.directory, thread: alone ? nil : context.thread, source: alone ? nil : context.source, access: access,
+                         files: attachments, sync: sync, memory: memory,
+                         handoff: alone ? nil : workspace.handoff(for: role, on: engine, continuing: task, origin: origin),
+                         capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) }, handbook: workspace.roles[role]?.handbook,
+                         company: company, records: Governance.instruction(for: role, business: business),
+                         lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
+                         referenceDatabase: host.referenceDatabase, discoverConversations: discover,
+                         model: task.modelChoice?.id,
+                         progress: coordinator.watch(run, host: host))
+                if !team.isEmpty, let plan = Delegation(reply: reply.text, team: team) {
+                    multipleCalls = true
+                    reply = try await manage(plan, for: run, team: team, reply: reply, engine: engine, tool: tool, context: context, access: seat.access)
+                } else if leads, let squad = Squad(reply: reply.text) {
+                    multipleCalls = true
+                    reply = try await lead(squad, for: task, reply: reply, engine: engine, tool: tool, context: context, access: seat.access, progress: coordinator.watch(run, host: host))
+                }
+                if (step == .proposal || step == .research), ProjectTrial.needsReview(reply.text) {
+                    multipleCalls = true
+                    reply = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
+                        .run(Assignment(role: role, instruction: ProjectTrial.resolve + "\n使用本地资料完成正文，立项由系统单独确认。"),
+                             directory: context.directory, thread: reply.thread, access: .readOnly,
+                             model: task.modelChoice?.id, progress: coordinator.watch(run, host: host))
+                }
+                // A final reply alone would undercount a delegated or retried task.
+                let usage = multipleCalls || tried.count > 1 || finished != nil ? nil : reply.usage
+                let item = methods.isEmpty && skillStep == nil ? nil : SkillRun(run: run, methods: methods, engine: engine, usage: usage,
+                    projectID: (project ?? parent)?.id, work: skillStep)
+                return AgentAnswer(engine: engine, reply: reply, sync: sync, origin: origin, memory: memory,
+                              files: await changedFiles(), skillRun: item,
+                              measured: !multipleCalls && tried.count == 1 && finished == nil && !alone && !reviewing)
+            } catch let quota as QuotaExhausted {
+                coordinator.markExhausted(quota)
+                let files = await changedFiles()
+                if let choice = task.modelChoice {
+                    lastFiles = files
+                    throw ClientError("\(choice.label) 额度不足。可在输入框换一个模型后重试。")
+                }
+                guard let next = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
+                    lastFiles = files
+                    throw ClientError(lineup.count > 1
+                        ? "\(tried.map(\.rawValue).sorted().joined(separator: "、")) 额度已用完，没有其他可用的备用引擎。请检查备用引擎是否已登录，或等额度恢复后填回任务。"
+                        : "\(engine.rawValue) 额度已用完。在员工「编辑」里设置备用引擎并授权，以后会自动接手。")
+                }
+                try Task.checkCancellation()
+                try host.recordHandoff(run, from: engine, to: next.0, because: "额度已用完", started: started, files: files)
+                (engine, tool) = next
+            } catch let stall as Stalled where alone {
+                // Read-only work can start over with another tool without leaving anything half done.
+                guard let next = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else { throw stall }
+                try Task.checkCancellation()
+                try host.recordHandoff(run, from: engine, to: next.0, because: "没有回应", started: started, files: nil)
+                (engine, tool) = next
+            } catch {
+                lastFiles = await changedFiles()
+                throw error
+            }
+        }
+    }
+}

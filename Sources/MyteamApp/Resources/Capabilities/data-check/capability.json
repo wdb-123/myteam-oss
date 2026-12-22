@@ -1,0 +1,15 @@
+{
+  "id": "data-check",
+  "name": "数据质量核验",
+  "duty": "数据工程",
+  "purpose": "验证输入、转换和输出是否能对账。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "核对数据交付"
+  ],
+  "needs": [],
+  "example": "核对数据交付，请核对以下资料。"
+}

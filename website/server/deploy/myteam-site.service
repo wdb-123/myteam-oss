@@ -1,0 +1,33 @@
+# /etc/systemd/system/myteam-site.service
+# 官网服务：崩溃或重启后自动拉起。只监听 127.0.0.1，由 Caddy / Nginx 对外提供 HTTPS。
+[Unit]
+Description=Myteam website (accounts, analytics, downloads)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=myteam
+Group=myteam
+WorkingDirectory=/srv/myteam-site
+EnvironmentFile=/etc/myteam-site.env
+ExecStart=/usr/bin/node server/server.mjs
+Restart=always
+RestartSec=3
+
+# 加固：只允许写数据目录
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/srv/myteam-site/server/data
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

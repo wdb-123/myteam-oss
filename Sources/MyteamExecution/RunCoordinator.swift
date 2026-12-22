@@ -1,0 +1,208 @@
+import Foundation
+import Observation
+import MyteamCore
+
+/// One per workbench. Tasks retain their host only while running. All member,
+/// secretary and helper work draws from the same concurrency budget.
+@MainActor @Observable
+package final class RunCoordinator {
+    private struct Briefing {
+        let id: UUID
+        let perform: @MainActor (UUID) async -> Void
+    }
+    private var briefings: [Briefing] = []
+    package var secretaryQueue: [UUID] { briefings.map(\.id) }
+    @ObservationIgnored package private(set) var secretaryJob: Task<Void, Never>?
+
+    /// The running ID stays at the front until its result has been applied.
+    /// A cancelled job releases its slot before the next one starts.
+    package func enqueueSecretary(_ id: UUID, perform: @escaping @MainActor (UUID) async -> Void) {
+        guard !secretaryQueue.contains(id) else { return }
+        briefings.append(Briefing(id: id, perform: perform))
+        if secretaryJob == nil { runSecretary() }
+    }
+
+    private func runSecretary() {
+        guard let job = briefings.first else { return }
+        secretaryJob = Task {
+            await job.perform(job.id)
+            secretarySteps = []
+            briefings.removeFirst()
+            secretaryJob = nil
+            runSecretary()
+        }
+    }
+
+    package private(set) var secretarySteps: [AgentStep] = []
+
+    func secretaryProgress(_ text: String) {
+        secretarySteps.append(AgentStep(.say, text))
+    }
+
+    func watchSecretary(_ id: UUID) -> @Sendable ([AgentStep]) -> Void {
+        { [weak self] found in
+            Task { @MainActor in
+                guard let self, self.secretaryQueue.first == id else { return }
+                // Private replies can contain a structured scheduling proposal.
+                // Keep that payload out of the transient progress display.
+                let safe = found.filter { step in
+                    guard step.kind == .say else { return true }
+                    let text = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return !text.hasPrefix("{") && !text.hasPrefix("```") && !text.contains(#""reply""#)
+                }
+                self.secretarySteps = Array((self.secretarySteps + safe).suffix(200))
+            }
+        }
+    }
+
+    private let runner: any RoleRunner
+    @ObservationIgnored private var tasks: [Role: Task<Void, Never>] = [:]
+    @ObservationIgnored private var single: [UUID: String] = [:]
+    @ObservationIgnored var occupied: Set<Role> = []
+    @ObservationIgnored var extra = 0
+    package private(set) var stopping: Set<UUID> = []
+    package private(set) var waiting: Set<Role> = []
+    package private(set) var steps: [Role: [AgentStep]] = [:]
+    package private(set) var exhausted: [Engine: Date] = [:]
+    package internal(set) var working: [Role: Engine] = [:]
+    package var squads: [Role: [String]] = [:]
+    package var syncStatus: [Role: String] = [:]
+    /// Replaced by the offline verifier so that it never launches a real CLI.
+    @ObservationIgnored package var locate: (Engine) -> URL? = { $0.installed }
+    @ObservationIgnored package var signedIn: (Engine) async -> Bool = { await $0.status() == "已登录" }
+
+    package init(runner: any RoleRunner) { self.runner = runner }
+
+    func watch(_ run: Run, host: any ExecutionHost) -> @Sendable ([AgentStep]) -> Void {
+        let (role, id) = (run.assignment.role, run.id)
+        return { [weak self, weak host] found in
+            Task { @MainActor in
+                guard let self, host?.workspace.roles[role]?.current?.id == id else { return }
+                self.steps[role] = Array(((self.steps[role] ?? []) + found).suffix(200))
+            }
+        }
+    }
+
+    package func updateQuota(_ quota: CodexUsage?) {
+        if let windows = quota?.windows, !windows.isEmpty {
+            let empty = windows.filter { $0.usedPercent >= 100 }
+            if empty.isEmpty { exhausted[.codex] = nil }
+            else if isExhausted(.codex), let reset = empty.compactMap(\.resetsAt).max() {
+                exhausted[.codex] = Date(timeIntervalSince1970: reset)
+            }
+        }
+    }
+
+    /// Accounts are shared by all members, so one exhausted run spares the others a failed attempt.
+    func markExhausted(_ quota: QuotaExhausted) {
+        exhausted[quota.engine] = quota.resets ?? Date().addingTimeInterval(1800)
+    }
+
+    package func isExhausted(_ engine: Engine) -> Bool { exhausted[engine].map { $0 > Date() } ?? false }
+
+    /// First usable tool. Known-empty accounts are skipped, unless nothing else is left to try.
+    func nextEngine(_ lineup: [Engine], tried: Set<Engine>, preferred: Engine) async -> (Engine, URL)? {
+        for skipEmpty in [true, false] {
+            for engine in lineup where !tried.contains(engine) && !(skipEmpty && isExhausted(engine)) {
+                guard let tool = locate(engine) else { continue }
+                if engine != preferred {
+                    guard await signedIn(engine) else { continue }
+                }
+                return (engine, tool)
+            }
+        }
+        return nil
+    }
+
+    /// Each member is a full AI tool that may also compile code. The value is
+    /// configurable in UserDefaults under `parallelMemberLimit`.
+    static let parallelLimitKey = "parallelMemberLimit"
+    package static var parallelLimit: Int {
+        let requested = UserDefaults.standard.object(forKey: parallelLimitKey) as? Int
+        return ParallelWorkConfiguration.normalized(requested)
+    }
+    package static func setParallelLimit(_ value: Int) {
+        UserDefaults.standard.set(ParallelWorkConfiguration.normalized(value), forKey: parallelLimitKey)
+    }
+
+    package func takeSlot(_ role: Role) async throws {
+        defer { waiting.remove(role) }
+        while occupied.count + extra >= Self.parallelLimit || (role == .secretary && occupied.contains(role)) {
+            waiting.insert(role)
+            try await Task.sleep(for: .milliseconds(400))
+        }
+        try Task.checkCancellation()
+        occupied.insert(role)
+    }
+
+    package func releaseSecretarySlot() { occupied.remove(.secretary) }
+
+    package func cancel(_ role: Role) { tasks[role]?.cancel() }
+
+    package func cancelAll() async {
+        let secretary = secretaryJob
+        if briefings.count > 1 { briefings.removeLast(briefings.count - 1) }
+        secretary?.cancel()
+        let active = Array(tasks.values)
+        for task in active { task.cancel() }
+        for task in active { await task.value }
+        await secretary?.value
+    }
+
+    package func halt(_ run: UUID, by role: Role, note: String, host: any ExecutionHost) async {
+        guard !stopping.contains(run) else { return }
+        switch host.workspace.progress(of: run, by: role) {
+        case .queued:
+            host.withdraw(run, from: role, reason: "已撤回，还没有开始执行。" + note)
+        case .running:
+            guard let task = tasks[role] else { return }
+            stopping.insert(run)
+            single[run] = note
+            task.cancel()
+            await task.value
+            single[run] = nil
+            stopping.remove(run)
+        case nil: return
+        }
+    }
+
+    package func start(_ runs: [Run], host: any ExecutionHost) {
+        for run in runs {
+            let role = run.assignment.role
+            let linked = host.workspace.roles[role]?.linkedSource != nil
+            tasks[role] = Task { @MainActor in
+                var started = Date()
+                var seated = false
+                let execution = MemberExecution(host: host, coordinator: self)
+                let result: RunResult
+                do {
+                    try Task.checkCancellation()
+                    if host.live {
+                        try await takeSlot(role)
+                        seated = true
+                        started = Date()
+                        let answer = try await execution.execute(run, as: role, started: started)
+                        try Task.checkCancellation()
+                        result = .reply(answer)
+                    } else {
+                        let text = try await runner.run(run)
+                        try Task.checkCancellation()
+                        result = .simulation(text)
+                    }
+                    if linked { syncStatus[role] = "发送时同步" }
+                } catch {
+                    if linked { syncStatus[role] = "下次重试同步" }
+                    result = .failure(message: error.localizedDescription, cancelled: Task.isCancelled,
+                                      stopNote: single[run.id], engine: working[role] ?? run.assignment.modelChoice?.engine,
+                                      files: execution.lastFiles)
+                }
+                // Release before completion: the next queued run may start synchronously.
+                tasks[role] = nil
+                if seated { occupied.remove(role) }
+                working[role] = nil
+                steps[role] = nil
+                host.complete(run, started: started, result: result)
+            }
+        }
+    }
+}

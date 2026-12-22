@@ -1,0 +1,15 @@
+{
+  "id": "engineering-delivery",
+  "name": "研发交付核验",
+  "duty": "研发",
+  "purpose": "从技术评审到交付，保留别人能复核的测试证据。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "研发交付核验"
+  ],
+  "needs": [],
+  "example": "研发交付核验，请核对以下资料。"
+}

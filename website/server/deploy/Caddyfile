@@ -1,0 +1,33 @@
+# /etc/caddy/Caddyfile —— 推荐：Caddy 会自动申请和续期 HTTPS 证书。
+# 把 myteam.example.com 换成你的域名，域名 DNS 指向这台服务器后 reload 即可。
+
+myteam.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# 宣传片和图片直接由 Caddy 发，不占 Node 进程（支持 Range，可拖动进度）
+	@static path /assets/*
+	handle @static {
+		root * /srv/myteam-site
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# 其余（页面、接口、安装包下载计数）交给 Node
+	handle {
+		reverse_proxy 127.0.0.1:8765 {
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+}
+
+# 可选：www 跳转到主域名
+www.myteam.example.com {
+	redir https://myteam.example.com{uri} permanent
+}

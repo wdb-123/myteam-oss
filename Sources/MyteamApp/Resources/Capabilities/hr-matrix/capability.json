@@ -1,0 +1,15 @@
+{
+  "id": "hr-matrix",
+  "name": "项目岗位技能盘点",
+  "duty": "HR",
+  "purpose": "按项目分工识别技能缺口，跟踪质量、用量与收益。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "盘点岗位技能"
+  ],
+  "needs": [],
+  "example": "盘点岗位技能，请核对以下资料。"
+}

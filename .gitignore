@@ -1,0 +1,51 @@
+.build/
+dist/
+.DS_Store
+.swiftpm/
+DerivedData/
+xcuserdata/
+
+# Local agent state and credentials
+.env
+.env.*
+.codex/
+.cursor/
+.ssh/
+.netrc
+.npmrc
+auth.json
+credentials*.json
+*secrets*.json
+*.token
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+id_rsa*
+id_ed25519*
+
+# Workspace data, history, logs and database snapshots
+workspace-v*.json
+*.sqlite*
+*.db
+*.db-*
+*.jsonl
+*.log
+*.bak
+*.zip
+*.app/
+
+# Local media exports, one-off mockups and SQLite test files
+/宣传片/
+/myteam-v1*.png
+/dummy
+/dummy-shm
+/dummy-wal
+/dummy-journal
+
+# Website build outputs (installers and the promo video copied in by scripts/publish-site.sh)
+/website/downloads/
+/website/assets/*.mp4
+/website/server/data/
