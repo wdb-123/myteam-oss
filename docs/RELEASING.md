@@ -50,6 +50,8 @@ CI 不跑 `check.sh --all` 的界面压力测试（需要已登录的图形桌�
 
 ## 官网自动部署
 
+服务器第一次初始化用 `website/server/deploy/bootstrap.sh`：在服务器上以 root 运行，装好 Node、Caddy、服务、备份和部署账号，并打印下面这些 Secret 的值。
+
 Release 工作流的最后一步把 `website/`（含新的 DMG 和下载信息）部署到你的服务器。在开源仓库
 Settings → Secrets and variables → Actions 添加：
 
@@ -59,6 +61,7 @@ Settings → Secrets and variables → Actions 添加：
 | `DEPLOY_PATH` | 可选，默认 `/srv/myteam-site` |
 | `DEPLOY_SSH_KEY` | 专门给 CI 用的 SSH 私钥（`ssh-keygen -t ed25519 -f myteam-deploy`，公钥加到服务器部署账号的 `authorized_keys`） |
 | `DEPLOY_KNOWN_HOSTS` | 在自己电脑上运行 `ssh-keyscan 服务器地址` 的输出 |
+| `DEPLOY_PORT` | 可选，SSH 端口不是 22 时填 |
 
 服务器上允许部署账号免密码重启服务（只放行这一条命令）：
 
