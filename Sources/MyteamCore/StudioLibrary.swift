@@ -34,7 +34,7 @@ public struct StudioDay: Equatable, Codable, Sendable {
 }
 
 public struct StudioAsset: Identifiable, Equatable, Codable, Sendable {
-    public enum Kind: String, Codable, Sendable { case video = "视频", image = "图片", reference = "参考", film = "成片" }
+    public enum Kind: String, Codable, Sendable { case video = "视频", image = "图片", reference = "参考", film = "成片", voice = "配音" }
     public let id: UUID
     public let kind: Kind
     public let name: String
@@ -65,10 +65,10 @@ public struct StudioLibrary: Sendable {
                 let attr = try file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
                 guard attr.isRegularFile == true, attr.isSymbolicLink != true, (attr.fileSize ?? 0) > 0,
                       let type = UTType(filenameExtension:file.pathExtension),
-                      type.conforms(to:.image) || type.conforms(to:.movie),
+                      kind == .voice ? type.conforms(to:.audio) : (type.conforms(to:.image) || type.conforms(to:.movie)),
                       kind != .film || type.conforms(to:.mpeg4Movie),
                       kind != .reference || type.conforms(to:.movie)
-                else { throw ClientError("请选择本机图片或视频文件；成片须为 MP4，参考片须为视频。") }
+                else { throw ClientError("请选择本机图片或视频文件；成片须为 MP4，参考片须为视频，配音须为音频。") }
                 let asset = StudioAsset(kind:kind ?? (type.conforms(to:.image) ? .image : .video),name:file.lastPathComponent,owner:owner)
                 let destination = try prepare(asset)
                 try FileManager.default.copyItem(at:file,to:destination)

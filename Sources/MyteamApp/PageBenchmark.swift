@@ -25,6 +25,13 @@ private final class NavigationBenchmarkWindow: NSWindow {
         archive.projects = demo.workspace
         archive.business = demo.business
         archive.customers = demo.customers
+        var radar = Radar()
+        radar.keywords = ["求推荐 CRM", "客户管理工具"]
+        radar.leads = (0..<60).map { index in
+            Lead(link: "https://www.zhihu.com/question/\(index)", name: "公开昵称 \(index)", excerpt: String(repeating: "有没有好用的客户管理工具？", count: 1 + index % 4),
+                 score: 30 + index % 70, reason: "在找同类工具", company: index % 9 == 0, contact: index % 9 == 0 ? "https://example.com/contact" : nil)
+        }
+        archive.business?.radar = radar
         archive.business?.secretaryTurns = (0..<8).map { index in
             var turn = SecretaryTurn("整理第 \(index) 次讨论", model: demo.secretaryModel)
             turn.response.result = String(repeating: "### 讨论要点\n\n请与负责人核对日期、交付范围和后续计划。\n\n", count: 180)
@@ -156,6 +163,12 @@ private final class NavigationBenchmarkWindow: NSWindow {
                 await measure("desktop-after-devices") { store.openDesktop() }
                 precondition(store.activePage == .desktops && !store.navigation.showingDevices)
                 await measure("return-desktop-after-devices", returning: true) { store.returnToChat() }
+                // The radar is a switch inside the customers page.
+                await measure("radar") { store.showRadar() }
+                precondition(store.activePage == .customers && store.navigation.showingRadar)
+                await measure("return-radar", returning: true) { store.returnToChat() }
+                await measure("customers-after-radar") { store.navigation.showingRadar = false; store.navigate(to: .customers) }
+                precondition(store.activePage == .customers && !store.navigation.showingRadar)
                 for page in [Page.projects, .customers, .books] {
                     await measure(page.rawValue) { store.navigate(to: page) }
                 }

@@ -7,15 +7,16 @@ import MyteamVideo
 import AVFoundation
 
 private extension StudioSession.Tab {
-    var icon:String {
+    /// Name inside its area's small switch.
+    var short: String {
         switch self {
-        case .edit: "wand.and.stars"
-        case .library: "square.stack"
-        case .channels: "calendar.badge.clock"
-        case .send: "paperplane"
-        case .data: "checklist"
-        case .daily: "chart.bar"
-        case .accounts: "person.crop.circle"
+        case .edit: "制作"
+        case .library: "素材库"
+        case .send: "发布"
+        case .channels: "排期"
+        case .data: "累计"
+        case .daily: "今日"
+        case .accounts: "账号"
         }
     }
 }
@@ -23,7 +24,7 @@ private extension StudioSession.Tab {
 struct MarketingStudio: View {
     typealias Tab = StudioSession.Tab
     @State private var studio: StudioSession
-    @State private var channelPane: ChannelDesk.Pane = .plans
+    @State private var accountPane: StudioAccountsPanel.Pane?
     @State private var planEditor: ChannelPlan?
     @State private var planConfirmation: ChannelPlan?
     @State private var player: AVPlayer?
@@ -48,22 +49,6 @@ struct MarketingStudio: View {
         studio.store.activePage == .studio && !inDetail && (studio.tab == .accounts || studio.tab == .send)
     }
 
-    private var footer: some View {
-    HStack {
-        if studio.busy { ProgressView().controlSize(.small) }
-        Text(studio.status.isEmpty ? footnote : studio.status).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
-        Spacer()
-        if studio.tab == .edit {
-            Button("保存") { _ = studio.saveIfNeeded() }.buttonStyle(SoftButton())
-            if studio.video != nil { Button("去发布 →") { if studio.saveIfNeeded() { studio.tab = .send } }.buttonStyle(SoftButton(strong:true)) }
-        }
-        if studio.tab == .send {
-            Button("确认分发 · \(studio.selection.chosen.count) 个平台") { if studio.saveIfNeeded() { confirm = true } }
-                .buttonStyle(SoftButton(strong:true)).disabled(!studio.canDistribute || studio.selection.chosen.isEmpty || studio.video == nil || !studio.titled || studio.overseas.loading)
-        }
-    }.frame(minHeight:34)
-    }
-
     var body: some View {
         followed
             .alert("确认对外发布《\(studio.draft.title)》？",isPresented:$confirm) {
@@ -76,7 +61,7 @@ struct MarketingStudio: View {
 
     private var layout: some View {
         VStack(alignment:.leading,spacing:12) {
-            header
+            StudioHeader(studio: studio, accountPane: $accountPane).disabled(inDetail)
             GeometryReader { area in
                 let minWidth: CGFloat = studio.tab == .channels ? 454 : 620
                 ScrollView(area.size.width < minWidth ? [.horizontal,.vertical] : .vertical) {
@@ -86,7 +71,7 @@ struct MarketingStudio: View {
                 }.id(studio.tab).id(inDetail)
             }
             Divider()
-            footer
+            StudioFooter(studio: studio, footnote: footnote, confirm: $confirm)
         }.font(.system(size:13)).foregroundStyle(Palette.ink)
             .disabled(studio.busy)
     }
@@ -95,26 +80,12 @@ struct MarketingStudio: View {
         layout
             .onAppear { studio.reloadFilm(); preview(studio.video) }
             .onChange(of: studio.video) { _, url in preview(url) }
-            .task(id: showsAccounts || studio.showAuth) {
-                if showsAccounts || studio.showAuth { await studio.refreshAccountInventory() }
-            }
-            .task(id: showsAccounts) {
-                guard showsAccounts, studio.store.usesLocalFile else { return }
-                await studio.overseas.restore()
-            }
+            .modifier(StudioAccountSync(studio: studio, visible: showsAccounts, confirming: confirm))
+            .task(id: promoKey) { await studio.keepPromoFresh() }
     }
 
     private var followed: some View {
         watched
-            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
-                guard showsAccounts, studio.store.usesLocalFile, !studio.busy, !confirm else { return }
-                Task { await studio.refreshAccountInventory() }
-                guard studio.overseas.saved, !studio.overseas.loading, studio.overseas.choices.isEmpty else { return }
-                Task { await studio.overseas.restore() }
-            }
-            .onChange(of:studio.overseas.current) { old, new in
-                studio.selection.reconcile(old, new)
-            }
             .onDisappear { leavePage() }
             .onChange(of:studio.store.activePage == .studio) { _, visible in
                 if !visible { leavePage() }
@@ -126,6 +97,7 @@ struct MarketingStudio: View {
                 }
                 player?.pause()
                 if value != .accounts { studio.key = "" }
+                if previous == .accounts { accountPane = nil }
             }
     }
 
@@ -138,6 +110,12 @@ struct MarketingStudio: View {
         lines.append(contentsOf: targets)
         lines.append("按平台默认可见性发布，可能公开。海外素材经 Upload-Post 传输，可能消耗其额度。仅发布拥有权限的内容。")
         return lines.joined(separator: "\n")
+    }
+
+    private var promoKey: String {
+        // Do not read workspace roles here: a retained studio would re-render on every team change.
+        // Folder changes are picked up by the one-minute rescan, or at once after 关联文件夹.
+        (studio.draft.project?.uuidString ?? "") + "#" + String(studio.store.activePage == .studio)
     }
 
     private var inDetail: Bool {
@@ -163,11 +141,11 @@ struct MarketingStudio: View {
             switch studio.tab {
             case .edit: StudioVideoPanel(studio: studio, player: player)
             case .library: StudioAssetsPanel(studio: studio)
-            case .channels: StudioChannelPanel(studio: studio, pane: $channelPane, edit: $planEditor, confirm: $planConfirmation)
-            case .send: StudioDistributionPanel(studio: studio, channelPane: $channelPane)
+            case .channels: StudioChannelPanel(studio: studio, edit: $planEditor, confirm: $planConfirmation)
+            case .send: StudioDistributionPanel(studio: studio)
             case .data: StudioMetricsPanel(studio: studio, lead: $lead)
             case .daily: StudioDailyPanel(studio: studio, lead: $lead)
-            case .accounts: StudioAccountsPanel(studio: studio, showsAccounts: showsAccounts, channelPane: $channelPane)
+            case .accounts: StudioAccountsPanel(studio: studio, showsAccounts: showsAccounts, pane: $accountPane)
             }
         }
     }
@@ -176,43 +154,114 @@ struct MarketingStudio: View {
         switch studio.tab {
         case .edit: return studio.settings.cloud && studio.member != nil ? "只向市场 AI 发送创意和画面标签，原片留在本机。" : "本机分析画面，参考视频不会出现在成片里。"
         case .channels: return "平台草稿和交接不计入发布量。确认作品链接后再登记数据。"
-        case .library: return "文件保存在本机。点「使用」可将已有素材加入当前创作。"
+        case .library: return "项目宣传素材只引用原文件，用到剪辑时才复制进本机素材库。每分钟自动收录新文件。"
         case .send: return "确认前不会上传。已提交的平台不会重复发送。"
         case .accounts: return "网页登录用于手动发布，代发需另行授权。"
         case .daily: return "只填当天新增值。日报不重复计入作品累计数据或客户档案。"
-        case .data: return "此处是作品累计数据。当天新增请到运营日报填写。"
+        case .data: return "此处是作品累计数据。当天新增请到「今日」填写。"
         }
     }
-    private var header: some View {
-        VStack(spacing:12) {
-            HStack(spacing:8) {
-                if let member = studio.member { Portrait(role:member,edge:30).help(member.shortName) }
-                Text("宣发中心").font(.headline).fixedSize()
-                Picker("当前项目",selection:$studio.draft.project) {
-                    Text("独立宣发").tag(UUID?.none)
-                    ForEach(studio.store.projects) { Text($0.title).tag(Optional($0.id)) }
-                }.labelsHidden().frame(maxWidth:150,alignment:.leading).disabled(studio.frozen)
-                Spacer(minLength:0)
-                Menu {
-                    ForEach(studio.store.business.campaigns ?? []) { item in
-                        Button(item.title + " · " + String(item.id.uuidString.prefix(5))) { studio.switchTo(item) }
-                    }
-                } label: { Label("历史作品",systemImage:"clock.arrow.circlepath") }
-                    .menuStyle(.borderlessButton).fixedSize().disabled((studio.store.business.campaigns ?? []).isEmpty)
-                Button { studio.switchTo(Campaign(project:studio.draft.project)) } label: {
-                    Label("新建作品",systemImage:"plus")
-                }.buttonStyle(SoftButton(strong:true))
+}
+
+/// Pages on the left; the work's project, history and 新建 on the right.
+/// No ViewThatFits here: inside this row it cost ~100 ms per layout.
+private struct StudioHeader: View {
+    @Bindable var studio: StudioSession
+    @Binding var accountPane: StudioAccountsPanel.Pane?
+
+    private var projectName: String {
+        studio.store.projects.first { $0.id == studio.draft.project }?.title ?? "未选项目"
+    }
+
+    var body: some View {
+        HStack(spacing:10) {
+            Picker("宣发模块",selection:Binding(get:{ studio.area },set:{ accountPane = nil; studio.select($0) })) {
+                ForEach(StudioSession.Area.allCases,id:\.self) { area in Text(area.rawValue).tag(area) }
+            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            if studio.area.tabs.count > 1 {
+                Picker("页面",selection:Binding(get:{ studio.tab },set:{ studio.select($0) })) {
+                    ForEach(studio.area.tabs,id:\.self) { page in Text(page.short).tag(page) }
+                }.pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
             }
-            ViewThatFits(in: .horizontal) {
-                Picker("宣发模块",selection:Binding(get:{studio.tab},set:{ studio.select($0) })) {
-                    ForEach(Tab.allCases,id:\.self) { page in Text(page.rawValue).tag(page) }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                Picker("宣发模块",selection:Binding(get:{studio.tab},set:{ studio.select($0) })) {
-                    ForEach(Tab.allCases,id:\.self) { page in
-                        Label(page.rawValue,systemImage:page.icon).tag(page)
-                    }
+            Spacer(minLength:8)
+            projectMenu
+            history
+            Button { studio.switchTo(Campaign(project:studio.draft.project)) } label: {
+                Label("新建",systemImage:"plus")
+            }.buttonStyle(SoftButton(strong:true)).help("新建作品")
+        }
+    }
+
+    private var projectMenu: some View {
+        Menu {
+            Picker("所属项目",selection:$studio.draft.project) {
+                Text("不关联项目").tag(UUID?.none)
+                ForEach(studio.store.projects) { Text($0.title).tag(Optional($0.id)) }
+            }.pickerStyle(.inline)
+        } label: { Label(projectName,systemImage:"folder") }
+            .menuStyle(.borderlessButton).fixedSize().frame(maxWidth:160,alignment:.trailing)
+            .disabled(studio.frozen).help("作品所属项目，决定扫描哪些宣传素材")
+    }
+
+    @ViewBuilder private var history: some View {
+        let works = studio.store.business.campaigns ?? []
+        if !works.isEmpty {
+            Menu {
+                ForEach(works) { item in
+                    Button(item.title + " · " + String(item.id.uuidString.prefix(5))) { studio.switchTo(item) }
                 }
-            }.frame(maxWidth:.infinity,alignment:.leading)
-        }.disabled(inDetail)
+            } label: { Image(systemName:"clock.arrow.circlepath") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("历史作品")
+        }
+    }
+}
+
+/// Status line and the one main action of the current page.
+private struct StudioFooter: View {
+    @Bindable var studio: StudioSession
+    let footnote: String
+    @Binding var confirm: Bool
+
+    var body: some View {
+        HStack {
+            if studio.busy { ProgressView().controlSize(.small) }
+            Text(studio.status.isEmpty ? footnote : studio.status).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
+            Spacer()
+            if studio.tab == .edit {
+                if studio.dirty { Button("保存") { _ = studio.saveIfNeeded() }.buttonStyle(SoftButton()) }
+                if studio.video != nil { Button("去发布 →") { if studio.saveIfNeeded() { studio.tab = .send } }.buttonStyle(SoftButton(strong:true)) }
+            }
+            if studio.tab == .send {
+                Button("确认分发 · \(studio.selection.chosen.count) 个平台") { if studio.saveIfNeeded() { confirm = true } }
+                    .buttonStyle(SoftButton(strong:true)).disabled(!studio.canDistribute || studio.selection.chosen.isEmpty || studio.video == nil || !studio.titled || studio.overseas.loading)
+            }
+        }.frame(minHeight:34)
+    }
+}
+
+/// Keep platform accounts current while 发布 or 账号 is showing.
+private struct StudioAccountSync: ViewModifier {
+    let studio: StudioSession
+    let visible: Bool
+    let confirming: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: visible || studio.showAuth) {
+                if visible || studio.showAuth { await studio.refreshAccountInventory() }
+            }
+            .task(id: visible) {
+                guard visible, studio.store.usesLocalFile else { return }
+                await studio.overseas.restore()
+            }
+            .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
+                guard visible, studio.store.usesLocalFile, !studio.busy, !confirming else { return }
+                Task { await studio.refreshAccountInventory() }
+                guard studio.overseas.saved, !studio.overseas.loading, studio.overseas.choices.isEmpty else { return }
+                Task { await studio.overseas.restore() }
+            }
+            .onChange(of:studio.overseas.current) { old, new in
+                studio.selection.reconcile(old, new)
+            }
     }
 }

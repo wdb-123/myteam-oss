@@ -48,7 +48,7 @@ private struct StudioKeychain: StudioKeyStorage {
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else {
             if !interactive {
-                throw ClientError("无法自动读取钥匙串，请在「平台账号」点「刷新」并允许访问。")
+                throw ClientError("无法自动读取钥匙串，请在宣发中心「账号」页点「刷新」并允许访问。")
             }
             throw ClientError("请先连接 \(p.rawValue) 并允许访问钥匙串。")
         }

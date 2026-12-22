@@ -17,7 +17,10 @@ if !references.isEmpty, let meter = value("--meter") {
 let interface = MemoryInterface(engine: engine, database: (value("--database") ?? ProcessInfo.processInfo.environment["MYTEAM_REFERENCE_DATABASE"]).map { URL(fileURLWithPath: $0) } ?? MemoryInterface.teamFile,
                                 quiet: ProcessInfo.processInfo.environment[MemoryInterface.memberFlag] != nil || referenceJSON != nil,
                                 references: Set(references),
-                                history: value("--home").map { ToolHistory(home: URL(fileURLWithPath: $0)) } ?? .shared)
+                                history: value("--home").map { ToolHistory(home: URL(fileURLWithPath: $0)) } ?? .shared,
+                                // A member's lookup snapshot. Cursor starts this program itself, so it arrives in the environment.
+                                recall: (value("--recall") ?? ProcessInfo.processInfo.environment[MemberRecall.variable]).map { URL(fileURLWithPath: $0) },
+                                proposals: (value("--proposals") ?? ProcessInfo.processInfo.environment[MemberRecall.proposalVariable]).map { URL(fileURLWithPath: $0) })
 while let line = readLine() {
     if let reply = interface.answer(line) { FileHandle.standardOutput.write(Data((reply + "\n").utf8)) }
 }

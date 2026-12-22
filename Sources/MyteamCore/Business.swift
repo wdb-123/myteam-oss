@@ -128,9 +128,9 @@ public struct Todo: Identifiable, Equatable, Codable, Sendable {
     /// Left by a daily task, with the file it wrote.
     public var routine: UUID?
     public var file: String?
-    public init(_ text: String, created: Date = Date(), due: Date? = nil) {
+    public init(_ text: String, created: Date = Date(), due: Date? = nil, calendar: Calendar = .current) {
         id = UUID(); self.created = created; self.text = text
-        self.due = due.map { Calendar.current.startOfDay(for: $0) }
+        self.due = due.map { calendar.startOfDay(for: $0) }
     }
 
     public func isDue(on date: Date, calendar: Calendar = .current) -> Bool {
@@ -164,6 +164,8 @@ public struct Business: Equatable, Codable, Sendable {
     public var initiatives: [Initiative]?
     public var projectFiles: [ProductFile]?
     public var ignoredProjects: [String]?
+    /// Extra folders the studio scans for promo material, keyed by project id ("" for standalone work).
+    public var studioFolders: [String: [String]]?
     /// Campaigns and receipts only. Platform credentials live in the Mac keychain.
     public var campaigns: [Campaign]?
     /// Optional for the same reason.
@@ -171,6 +173,8 @@ public struct Business: Equatable, Codable, Sendable {
     /// Private messages are not workspace events or shared knowledge.
     public var secretaryTurns: [SecretaryTurn]?
     public var routines: [Routine]?
+    /// Public posts that look like leads. Optional, so older records still open.
+    public var radar: Radar?
     package var memoryRuns: [MemoryRun]?
     public internal(set) var skillRuns: [SkillRun]?
     public internal(set) var resultFeedback: [ResultFeedback]?

@@ -103,6 +103,12 @@ public struct Campaign: Identifiable, Codable, Equatable, Sendable {
     public var selectedFilm: UUID?
     public var sourceIDs: [UUID]?
     public var referenceID: UUID?
+    /// Narration that replaces the clips' own sound in the next cut.
+    public var voiceID: UUID?
+    /// The narration's own subtitles (.srt), when the project has them.
+    public var narrationSRT: String?
+    /// The last cut's shots in film order; the storyboard strip shows these.
+    public var shots: [StudioShot]?
     public var studioDuration: Int?
     public var portrait: Bool?
     public var project: UUID?

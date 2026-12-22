@@ -43,7 +43,8 @@ package enum RunResult {
             let filed = answer.isolated ? nil : archive.fileReply(answer.reply.text, from: run)
             next = archive.projects.finish(run, summary: answer.reply.text, on: answer.engine, thread: answer.reply.thread,
                                            sync: answer.sync, origin: answer.origin, memory: answer.memory, started: started,
-                                           files: answer.files, filed: filed, isolated: answer.isolated)
+                                           files: answer.files, filed: filed, isolated: answer.isolated,
+                                           proposals: answer.reply.proposals)
             if var book = archive.business, book.routines?.contains(where: { $0.run == run.id }) == true {
                 archive.projects.settle(run, reply: answer.reply.text, problem: nil, in: &book)
                 archive.business = book

@@ -68,6 +68,8 @@ struct RecordRequest: Equatable, Sendable {
     static let fence = "myteam-record"
     static let limit = 20
     let data: DataSet
+    /// A public post for the customer radar, not yet a customer.
+    var lead = false
     private(set) var fields: [String: String] = [:]
 
     static func parse(_ inner: String) -> [RecordRequest] {
@@ -78,8 +80,8 @@ struct RecordRequest: Equatable, Sendable {
             let label = entry[..<colon].trimmingCharacters(in: .whitespaces)
             let value = entry[entry.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             if label == "登记" {
-                guard found.count < limit, let data: DataSet = value == "客户" ? .customers : value == "反馈" ? .issues : nil else { break }
-                found.append(RecordRequest(data: data))
+                guard found.count < limit, let data: DataSet = value == "客户" || value == "线索" ? .customers : value == "反馈" ? .issues : nil else { break }
+                found.append(RecordRequest(data: data, lead: value == "线索"))
             } else if !found.isEmpty, let text = MemoryNotes.clean(value), !["未知", "无", "……"].contains(text) {
                 found[found.count - 1].fields[label] = text
             }
@@ -183,10 +185,18 @@ public enum Governance {
     /// What the user typed is never overwritten: empty fields are filled, the rest becomes a dated note.
     public static func file(_ reply: String, by role: Role, customers: inout [Customer], business: inout Business) -> String? {
         let parts = MemoryNotes.split(reply)
-        var added: [String] = [], updated: [String] = [], issues = 0, refused = Set<String>()
+        var added: [String] = [], updated: [String] = [], issues = 0, leads = 0, drafts = 0, refused = Set<String>()
         for item in parts.records {
             guard business.level(item.data, for: role.duty) == .write else { refused.insert(item.data.rawValue); continue }
             let fields = item.fields
+            if item.lead {
+                var radar = business.radar ?? Radar()
+                let result = radar.file(fields)
+                if result.added { leads += 1 }
+                if result.drafted { drafts += 1 }
+                if radar != (business.radar ?? Radar()) { business.radar = radar }
+                continue
+            }
             if item.data == .issues {
                 guard let text = fields["内容"], !business.issues.contains(where: { $0.closed == nil && $0.text == text }) else { continue }
                 var issue = Issue()
@@ -221,6 +231,8 @@ public enum Governance {
         if !added.isEmpty { lines.append("客户系统新增 \(list(added))") }
         if !updated.isEmpty { lines.append("更新了客户 \(list(Array(Set(updated)).sorted()))") }
         if issues > 0 { lines.append("登记了 \(issues) 条客户反馈") }
+        if leads > 0 { lines.append("客户雷达新增 \(leads) 条线索") }
+        if drafts > 0 { lines.append("起草了 \(drafts) 条回复，请到客户雷达查看后自己发出") }
         if !refused.isEmpty { lines.append("没有登记\(refused.sorted().joined(separator: "、"))：本岗位没有登记权限，可在「公司信息」里调整") }
         return lines.isEmpty ? nil : lines.joined(separator: "；") + "。"
     }

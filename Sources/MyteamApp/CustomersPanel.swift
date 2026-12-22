@@ -9,6 +9,22 @@ struct CustomersPanel: View {
     @State private var removing = false
 
     var body: some View {
+        let radar = store.navigation.showingRadar
+        VStack(spacing: 10) {
+            let waiting = store.radar.open.count
+            Picker("客户", selection: Binding(get: { store.navigation.showingRadar }, set: { store.navigation.showingRadar = $0 })) {
+                Text("客户").tag(false)
+                Text(waiting > 0 ? "雷达 \(waiting)" : "雷达").tag(true)
+            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            if radar {
+                RadarPanel(store: store) { id in selected = id; note = ""; store.navigation.showingRadar = false }
+            } else {
+                customersBody
+            }
+        }
+    }
+
+    @ViewBuilder private var customersBody: some View {
         let customers = store.customers
         let counts = customers.reduce(into: [Customer.Stage: Int]()) { $0[$1.stage, default: 0] += 1 }
         let current = customers.first { $0.id == selected } ?? customers.first

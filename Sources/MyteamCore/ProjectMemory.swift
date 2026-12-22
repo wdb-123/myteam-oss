@@ -279,8 +279,35 @@ enum MemoryRelevance {
     private static let common: Set<String> = ["一下", "这个", "那个", "我们", "你们", "帮我", "可以", "需要", "什么", "怎么", "如何", "进行",
                                               "一个", "现在", "然后", "还是", "就是", "没有", "已经", "看看", "一起", "问题", "the", "and", "for", "with"]
 
+    /// Words people use for the same thing. A memory written one way is found when asked the other way.
+    /// Built in and offline, so lookups never depend on a model or the network.
+    static let synonyms: [[String]] = [
+        ["发布", "上线", "发版", "部署", "release", "deploy"],
+        ["缺陷", "故障", "报错", "错误", "bug", "异常"],
+        ["接口", "api", "endpoint"],
+        ["测试", "自测", "回归", "验证", "test"],
+        ["界面", "页面", "布局"],
+        ["数据库", "sqlite", "database"],
+        ["价格", "报价", "定价", "售价", "price"],
+        ["合同", "协议", "contract"],
+        ["截止", "期限", "交期", "deadline"],
+        ["会议", "开会", "例会", "meeting"],
+        ["文档", "手册", "docs"],
+        ["性能", "卡顿", "速度", "performance"],
+        ["登录", "登陆", "login"],
+        ["预算", "成本", "费用", "budget", "cost"],
+        ["客户", "顾客", "买家", "customer"],
+    ].map { group in group.map { $0.lowercased() } }
+    private static let groups: [(members: [Set<String>], all: Set<String>)] = synonyms.map { group in
+        let members = group.map { words($0) }
+        return (members, members.reduce(into: Set<String>()) { $0.formUnion($1) })
+    }
+
     static func terms(_ text: String) -> Terms {
-        Terms(words: words(String(text.prefix(4_000))), topics: Set(TeamResource.Topic.matches(text)))
+        var found = words(String(text.prefix(4_000)))
+        let asked = found
+        for group in groups where group.members.contains(where: { !$0.isEmpty && $0.isSubset(of: asked) }) { found.formUnion(group.all) }
+        return Terms(words: found, topics: Set(TeamResource.Topic.matches(text)))
     }
 
     static func words(_ text: String) -> Set<String> {
@@ -302,10 +329,12 @@ enum MemoryRelevance {
     }
 
     /// Zero means unrelated. A shared topic is worth more than a few shared words.
-    static func score(_ text: String, _ terms: Terms) -> Int {
+    /// Pushed memories need two shared words, so one common word never sends a note along;
+    /// a member's own lookup is a deliberate question and counts a single word.
+    static func score(_ text: String, _ terms: Terms, minimum: Int = 2) -> Int {
         guard !terms.words.isEmpty || !terms.topics.isEmpty else { return 0 }
         let shared = words(text).intersection(terms.words).count
         let topical = terms.topics.isDisjoint(with: TeamResource.Topic.matches(text)) ? 0 : 3
-        return topical + (shared >= 2 ? shared : 0)
+        return topical + (shared >= minimum ? shared : 0)
     }
 }

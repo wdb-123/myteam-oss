@@ -6,6 +6,7 @@ extension StudioSession {
     var film: StudioAsset? { materials.film }
     var inputs: [StudioAsset] { materials.inputs }
     var reference: StudioAsset? { materials.reference }
+    var voice: StudioAsset? { materials.voice }
 
     func reloadFilm() {
         video = film.map { library.url($0) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }

@@ -13,7 +13,7 @@ struct StudioDailyPanel: View {
         return VStack(alignment:.leading,spacing:14) {
             HStack {
                 DatePicker("登记日期",selection:$studio.day,in:...Date(),displayedComponents:.date).fixedSize()
-                Button("今天") { studio.day = Date() }
+                if !Calendar.current.isDateInToday(studio.day) { Button("今天") { studio.day = Date() }.buttonStyle(.link) }
                 Spacer()
                 Text("已填 \(rows.count) 条").foregroundStyle(Palette.fine)
                 Button("登记新作品") { studio.registering = true }.buttonStyle(SoftButton())
@@ -43,8 +43,9 @@ struct StudioDailyPanel: View {
                                 .foregroundStyle(Palette.fine).font(.callout)
                         }
                         Spacer()
-                        Button("记客户") { lead = .init(project:work.project,platform:entry.outlet.title,origin:entry.id,day:studio.day) }
                         Button(row == nil ? "录入" : "修改") { studio.dailyRecord = entry }.buttonStyle(SoftButton(strong:row == nil))
+                        Menu { Button("记客户") { lead = .init(project:work.project,platform:entry.outlet.title,origin:entry.id,day:studio.day) } }
+                            label: { Image(systemName:"ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     }.padding(12).background(Palette.page,in:RoundedRectangle(cornerRadius:10))
                 }
             }

@@ -17,10 +17,11 @@ package struct CampaignAssets {
     }
     package var reference:StudioAsset? { assets.first { $0.id == draft.referenceID } }
     package var film:StudioAsset? { assets.first { $0.id == draft.selectedFilm } }
+    package var voice:StudioAsset? { assets.first { $0.id == draft.voiceID } }
 
     package func filtered(_ filter: String, in catalog: [StudioAsset]) -> [StudioAsset] {
         catalog.filter { item in
-            filter == "全部" || filter == item.kind.rawValue || (filter == "原素材" && [.video,.image].contains(item.kind))
+            filter == "全部" || filter == item.kind.rawValue || (filter == "原素材" && [.video,.image,.voice].contains(item.kind))
         }
     }
 
@@ -35,6 +36,7 @@ package struct CampaignAssets {
                 next.selectedFilm = item.id
                 if !titled { next.title = (item.name as NSString).deletingPathExtension }
             case .reference: next.referenceID = item.id
+            case .voice: next.voiceID = item.id
             default:
                 var ids = next.sourceIDs ?? []
                 if !ids.contains(item.id) { ids.append(item.id) }
@@ -48,7 +50,11 @@ package struct CampaignAssets {
 
     package func removing(_ item: StudioAsset) -> Campaign {
         var draft = draft
-        if item.kind == .reference { draft.referenceID = nil } else { draft.sourceIDs?.removeAll { $0 == item.id } }
+        switch item.kind {
+        case .reference: draft.referenceID = nil
+        case .voice: draft.voiceID = nil; draft.narrationSRT = nil
+        default: draft.sourceIDs?.removeAll { $0 == item.id }
+        }
         return draft
     }
 }

@@ -63,7 +63,7 @@ import MyteamCore
     expect(noticeBook.todos?.isEmpty == true && noticeBook.routineNotices?.count == 1, "legacy routine todo migrates to a notice")
     let restoredNoticeBook = try? JSONDecoder().decode(Business.self, from: JSONEncoder().encode(noticeBook))
     expect(restoredNoticeBook?.routineNotices == noticeBook.routineNotices, "routine notices survive restart")
-    let dated = Todo("客户回访", created: at(16, 8), due: at(20, 15))
+    let dated = Todo("客户回访", created: at(16, 8), due: at(20, 15), calendar: calendar)
     expect(dated.isDue(on: at(20, 9), calendar: calendar) && !dated.isDue(on: at(21, 9), calendar: calendar), "todo belongs to its selected calendar day")
     let keptDate = try? JSONDecoder().decode(Todo.self, from: JSONEncoder().encode(dated))
     expect(keptDate?.due == dated.due, "todo due date survives restart")

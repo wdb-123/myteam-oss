@@ -141,6 +141,8 @@ struct AIStatusPanel: View {
                 Divider()
                 row(engine)
             }
+            Divider()
+            TeamEngineSwitch(store: store)
             let missing = store.membersWithoutBackup
             if !missing.isEmpty {
                 Divider()

@@ -8,6 +8,8 @@ import Observation
 package final class EmployeeDirectory {
     package var editing: EmployeeForm?
     package var editingSecretary = false
+    /// Tools before the last team-wide switch, until the app quits.
+    package var lastTeamSwitch: [String: EngineAssignment]?
     @ObservationIgnored package var hiring: Decision?
     @ObservationIgnored private var rosterCache: (tail: UUID?, ids: [String])?
 

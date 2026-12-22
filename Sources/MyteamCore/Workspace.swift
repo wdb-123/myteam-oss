@@ -571,6 +571,19 @@ public struct Workspace: Sendable, Codable {
                               instruction: run.assignment.instruction, files: files))
     }
 
+    /// Memories a member suggested through the memory interface. Unlike its memory block they wait for the user,
+    /// because the tool call can be driven by whatever the member read during the task.
+    private mutating func hold(_ proposals: [MemberProposal], from run: Run, as state: RoleState) {
+        let role = run.assignment.role
+        guard let directory = state.directory else { return }
+        for item in proposals.prefix(MemberRecall.proposalLimit)
+        where !memories.contains(where: { !$0.hidden && $0.project == directory && $0.kind == item.kind && $0.text == item.text }) {
+            memories.append(ProjectMemory(seq: (memories.last?.seq ?? 0) + 1, project: directory, kind: item.kind, text: item.text,
+                                          employeeID: role.id, employee: role.title, engine: state.engine, thread: state.thread,
+                                          run: run.id, created: Date(), pending: true))
+        }
+    }
+
     private mutating func store(_ notes: [MemoryNotes.Note], from run: Run, as state: RoleState) {
         let role = run.assignment.role
         guard let directory = state.directory else { return }
@@ -1052,7 +1065,8 @@ public struct Workspace: Sendable, Codable {
 
     @discardableResult
     public mutating func finish(_ run: Run, summary: String, on engine: Engine? = nil, thread: UUID? = nil, sync: CodexDelta? = nil, origin: OriginHistory? = nil,
-                                memory: MemoryBrief? = nil, started: Date? = nil, files: [String]? = nil, filed: String? = nil, isolated: Bool = false) -> Run? {
+                                memory: MemoryBrief? = nil, started: Date? = nil, files: [String]? = nil, filed: String? = nil, isolated: Bool = false,
+                                proposals: [MemberProposal] = []) -> Run? {
         let role = run.assignment.role
         guard let member = roles[role], member.current?.id == run.id else { return nil }
         roles[role]?.retry = nil
@@ -1075,6 +1089,7 @@ public struct Workspace: Sendable, Codable {
             let editing = isolated || edit != nil || run.assignment.transfers != nil
             let notes = editing ? nil : parts.notes
             if !isolated { store(notes ?? MemoryNotes.fallback(task: run.assignment.instruction, reply: text), from: run, as: seat) }
+            if !isolated && !editing { hold(proposals, from: run, as: seat) }
             // A daily task has its own conversation, so web pages never enter the one that may change files.
             roles[role] = isolated || run.assignment.readOnly == true ? member : seat.seat(on: member.engine)
             roles[role]?.retry = nil

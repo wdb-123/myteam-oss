@@ -38,7 +38,7 @@ package struct VideoSettings {
         item.brief = draft.brief
         item.title = draft.title + " 副本"
         item.caption = draft.caption; item.assets = draft.assets ?? []; item.sourceIDs = draft.sourceIDs
-        item.referenceID = draft.referenceID; item.selectedFilm = draft.selectedFilm
+        item.referenceID = draft.referenceID; item.selectedFilm = draft.selectedFilm; item.voiceID = draft.voiceID; item.narrationSRT = draft.narrationSRT
         return item
     }
 
@@ -55,18 +55,22 @@ package struct VideoSettings {
         }
     }
 
-    package func render(draft: Campaign, inputs: [StudioAsset], reference: StudioAsset?,
-                        library: StudioLibrary, member: Role?, engine: Engine?) async throws -> (Campaign, StudioAsset) {
+    /// `keepOrder` re-cuts in the user's own shot order: no AI planning, title and copy untouched.
+    package func render(draft: Campaign, inputs: [StudioAsset], reference: StudioAsset?, voice: StudioAsset? = nil,
+                        library: StudioLibrary, member: Role?, engine: Engine?, keepOrder: Bool = false) async throws -> (Campaign, StudioAsset) {
         var draft = draft
         let brief = (draft.brief ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let output = StudioAsset(kind:.film,name:"\(String(draft.title.prefix(32))) · \(duration)s.mp4",owner:draft.id)
         let url = try library.prepare(output)
         let result = try await StudioDirector.render(brief:brief,sources:inputs,reference:reference,library:library,
-            seconds:duration,vertical:vertical,to:url,planner:try planner(member: member, engine: engine))
-        if cloud && member != nil {
+            seconds:duration,vertical:vertical,to:url,planner:keepOrder ? nil : try planner(member: member, engine: engine),
+            voice:voice,notes:draft.script,subtitles:draft.narrationSRT)
+        draft.shots = result.shots
+        if cloud && member != nil && !keepOrder {
             draft.title = result.title
             draft.caption = result.caption
-            draft.script = result.cards.joined(separator:"\n")
+            // A script the user brought in from the project stays; the AI cards only fill an empty one.
+            if draft.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft.script = result.cards.joined(separator:"\n") }
         }
         return (draft, output)
     }

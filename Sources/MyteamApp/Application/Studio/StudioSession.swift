@@ -19,6 +19,26 @@ final class StudioSession {
     enum Tab: String, CaseIterable {
         case edit = "视频创作", library = "素材与成片", channels = "渠道运营", send = "多平台发布", data = "发布记录", daily = "运营日报", accounts = "平台账号"
     }
+    /// What the header shows: four areas; an area with two pages gets a small switch.
+    enum Area: String, CaseIterable {
+        case create = "创作", publish = "发布", data = "数据", accounts = "账号"
+        var tabs: [Tab] {
+            switch self {
+            case .create: [.edit, .library]
+            case .publish: [.send, .channels]
+            case .data: [.data, .daily]
+            case .accounts: [.accounts]
+            }
+        }
+        var icon: String {
+            switch self {
+            case .create: "wand.and.stars"
+            case .publish: "paperplane"
+            case .data: "chart.bar"
+            case .accounts: "person.crop.circle"
+            }
+        }
+    }
 
     let store: DemoStore
     private let target: StudioTarget
@@ -45,6 +65,12 @@ final class StudioSession {
     var key = ""
     var profile = ""
     var video: URL?
+    /// Promo material found in the project folders; referenced, not copied.
+    var promo: [PromoWork] = []
+    var promoScanned = false
+    var promoSignature = 0
+    var promoSource: [String] = []
+    var promoScannedAt: Date?
 
     init(store: DemoStore, target: StudioTarget, start: Tab, library: StudioLibrary = StudioLibrary()) {
         self.store = store
@@ -67,6 +93,20 @@ final class StudioSession {
         key = ""
         profile = ""
         if !busy, !saveIfNeeded() { store.warning = status }
+    }
+
+    var area: Area { Area.allCases.first { $0.tabs.contains(tab) } ?? .create }
+
+    func select(_ area: Area) {
+        guard self.area != area, let first = area.tabs.first else { return }
+        select(first)
+    }
+
+    /// Unsaved edits; the save button only appears then.
+    var dirty: Bool {
+        let saved = store.business.campaigns?.first { $0.id == draft.id }
+        if saved == nil { return titled || !brief.isEmpty || !draft.caption.isEmpty || !draft.script.isEmpty }
+        return draft != saved || settings.duration != (draft.studioDuration ?? 30) || settings.vertical != (draft.portrait ?? true)
     }
 
     func select(_ page: Tab) {

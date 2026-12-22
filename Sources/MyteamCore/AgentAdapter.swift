@@ -20,6 +20,8 @@ struct AgentRequest: Sendable {
     var referenceCommand: URL? = nil
     var referenceArguments: [String] = []
     var referenceConfig: URL? = nil
+    /// The member may look up shared memory and suggest new memories through the same interface.
+    var recall = false
 }
 
 public typealias LoginState = (label: String, noteKey: String?)
@@ -306,6 +308,7 @@ struct ClaudeAdapter: AgentAdapter {
         if let config = request.referenceConfig {
             args += ["--mcp-config", config.path]
             allowed.append("mcp__myteam__myteam_conversation")
+            if request.recall { allowed += ["mcp__myteam__myteam_recall", "mcp__myteam__myteam_propose"] }
         }
         if !allowed.isEmpty { args += ["--allowedTools", allowed.joined(separator: ",")] }
         if let thread = request.thread { args += ["--resume", thread.uuidString.lowercased()] }

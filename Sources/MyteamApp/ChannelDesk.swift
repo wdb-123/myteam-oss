@@ -2,8 +2,6 @@ import SwiftUI
 import MyteamCore
 
 struct ChannelDesk: View {
-    enum Pane: String, CaseIterable { case plans = "发布计划", official = "公众号授权", accounts = "扫码账号", cloud = "AiToEarn" }
-    let visible: Bool
     let campaign: Campaign
     let replies: [String]
     let campaigns: [Campaign]
@@ -14,7 +12,6 @@ struct ChannelDesk: View {
     let verify: (ReleaseRecord) -> Void
     let ask: () -> Void
     let choose: () -> Void
-    @Binding var pane: Pane
     @Binding var edit: ChannelPlan?
     @Binding var confirm: ChannelPlan?
     @State private var remove: ChannelPlan?
@@ -57,19 +54,8 @@ struct ChannelDesk: View {
                 }
             }.card()
         } else {
-            HStack {
-                Picker("渠道运营",selection:$pane) {
-                    ForEach(Pane.allCases,id:\.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).frame(maxWidth:370,alignment:.leading)
-                Spacer()
-            }
             if !message.isEmpty { Text(message).foregroundStyle(alertOrange) }
-            switch pane {
-            case .plans: plans
-            case .official: WeChatAccountPanel(visible:visible)
-            case .accounts: LocalSessions()
-            case .cloud: CloudChannels()
-            }
+            plans
         }
     }
 
@@ -306,7 +292,7 @@ private struct PlanEditor: View {
     }
 }
 
-private struct LocalSessions: View {
+struct LocalSessions: View {
     @State private var outlet = Outlet.rednote
     @State private var alias = ""
     @State private var accounts: [String] = []
@@ -397,7 +383,7 @@ private struct LocalSessions: View {
     }
 }
 
-private struct CloudChannels: View {
+struct CloudChannels: View {
     @State private var site = AiToEarn.Site.china
     @State private var result = ""
     @State private var status = ""

@@ -352,6 +352,7 @@ extension LaunchMyteam {
         await verifyRelay(dir)
         await verifyStops(dir)
         await verifyTeam(dir)
+        await verifyTeamSwitch(dir)
         await verifyProject(dir)
         #if DEBUG
         await verifyTrial(dir)

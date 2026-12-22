@@ -13,12 +13,13 @@ struct PlatformIcon:View {
 struct StudioThumbnail:View {
     let file:URL
     let isImage:Bool
+    var height:CGFloat = 110
     @State private var frame:CGImage?
     var body:some View {
         ZStack {
             if let frame { Image(decorative:frame,scale:1).resizable().scaledToFit() }
             else { Image(systemName:"photo.on.rectangle.angled").foregroundStyle(.white) }
-        }.frame(maxWidth:.infinity).frame(height:110).background(Color.black.opacity(0.82),in:RoundedRectangle(cornerRadius:8))
+        }.frame(maxWidth:.infinity).frame(height:height).background(Color.black.opacity(0.82),in:RoundedRectangle(cornerRadius:8))
             .clipShape(RoundedRectangle(cornerRadius:8))
             .task(id:file) {
                 if isImage { frame = await Task.detached { [file] in try? StudioSlide.photo(file) }.value }

@@ -104,10 +104,12 @@ import MyteamCore
             if demand != .continuation { host.receiveNotes() }
             let memory = demand == .continuation ? nil : workspace.memoryBrief(for: role, on: engine, skipping: task.skipped ?? [],
                 includeOpen: context.thread == nil || demand == .history || alone)
-            // Only regular work can discover history. A branch, personal routine or
+            // Read-only work and reviews may look history up too. A greeting, a branch or an
             // explicitly scoped task must never inherit extra conversation excerpts.
-            let discover = demand != .continuation && !alone && !reviewing && (task.skipped ?? []).isEmpty && (task.references ?? []).isEmpty &&
+            let discover = demand != .continuation && task.looksUp && (task.skipped ?? []).isEmpty && (task.references ?? []).isEmpty &&
                 business.level(.talks, for: role.duty) != .none
+            // Shared memory the member may look up on its own, judged now with the same rule as every list.
+            let recall = workspace.recall(for: task, business: business)
             if discover {
                 if demand == .history {
                     await host.keepConversations(atMostEvery: 2)
@@ -136,7 +138,7 @@ import MyteamCore
                          capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) }, handbook: workspace.roles[role]?.handbook,
                          company: company, records: Governance.instruction(for: role, business: business),
                          lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
-                         referenceDatabase: host.referenceDatabase, discoverConversations: discover,
+                         referenceDatabase: host.referenceDatabase, discoverConversations: discover, recall: recall,
                          model: task.modelChoice?.id,
                          progress: coordinator.watch(run, host: host))
                 if !team.isEmpty, let plan = Delegation(reply: reply.text, team: team) {

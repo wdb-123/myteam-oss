@@ -5,17 +5,32 @@ import MyteamAccounts
 struct StudioAccountsPanel: View {
     @Bindable var studio: StudioSession
     let showsAccounts: Bool
-    @Binding var channelPane: ChannelDesk.Pane
+    /// Less used channels open inside 账号, with a way back.
+    enum Pane: String { case official = "公众号授权", accounts = "扫码账号", cloud = "AiToEarn" }
+    @Binding var pane: Pane?
 
     var body: some View {
+        if let pane { detail(pane) } else { overview }
+    }
+
+    @ViewBuilder private func detail(_ item: Pane) -> some View {
         HStack {
-            VStack(alignment:.leading,spacing:4) {
-                Text("账号与登录").font(.headline)
-                Text("网页与接口授权独立。绑定成功后仍需确认才能发布。").foregroundStyle(Palette.fine)
-            }
+            Button { pane = nil } label: { Label("账号",systemImage:"chevron.left") }.buttonStyle(.link)
+            Text(item.rawValue).font(.headline)
             Spacer()
-            Button("连接运营工具") { channelPane = .accounts; studio.tab = .channels }.buttonStyle(SoftButton())
-            Menu("账号管理") {
+        }
+        switch item {
+        case .official: WeChatAccountPanel(visible: studio.store.activePage == .studio)
+        case .accounts: LocalSessions()
+        case .cloud: CloudChannels()
+        }
+    }
+
+    @ViewBuilder private var overview: some View {
+        HStack {
+            Text("网页登录与接口授权分开管理，绑定后发布前仍需确认。").foregroundStyle(Palette.fine)
+            Spacer()
+            Menu {
                 SwiftUI.Section("国内代发授权") {
                     ForEach(Publisher.allCases.filter { $0 != .overseas },id:\.self) { service in
                         Button(service.rawValue) {
@@ -23,16 +38,21 @@ struct StudioAccountsPanel: View {
                         }
                     }
                 }
+                SwiftUI.Section("更多渠道") {
+                    Button(Pane.official.rawValue) { pane = .official }
+                    Button(Pane.accounts.rawValue) { pane = .accounts }
+                    Button(Pane.cloud.rawValue) { pane = .cloud }
+                }
                 Divider()
                 Button { openPasswords() } label: { Label("管理 Mac 密码",systemImage:"key.fill") }
-            }.fixedSize()
+            } label: { Label("更多",systemImage:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
         }
         OverseasAccounts(session:studio.overseas,visible:showsAccounts) { studio.accountPage = $0 }
         Text("国内平台").font(.headline)
         VStack(spacing:0) {
             ForEach(Outlet.allCases.filter { $0.provider != .overseas },id:\.self) { p in
                 Button {
-                    if p == .officialAccount { channelPane = .official; studio.tab = .channels }
+                    if p == .officialAccount { pane = .official }
                     else { studio.accountPage = p }
                 } label: {
                     HStack(spacing:12) {

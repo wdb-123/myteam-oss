@@ -235,6 +235,10 @@ if args.count == 3, args[1] == "--check-hire" {
     }
     exit(0)
 }
+// Real AI and real public posts: --check-radar "关键词1,关键词2" [pasted.txt]
+if (3...4).contains(args.count), args[1] == "--check-radar" {
+    try await checkRadarLive(keywords: Radar.words(args[2]), material: args.count == 4 ? try String(contentsOfFile: args[3], encoding: .utf8) : nil); exit(0)
+}
 // Real AI on a *copy* of the team: one job finds leads, another picks them up from the customer system.
 if args.count == 3, args[1] == "--check-firm" {
     let state = try TeamDatabase(url:URL(fileURLWithPath:args[2])).load()
@@ -2169,6 +2173,7 @@ do { let a = try sheet(closer), b = try sheet(engineer), c = try sheet(chief)
 do { let full = try sheet(closer,"跟进 老客户"); let brief = try sheet(closer); expect(full.contains("想要导出") && !brief.contains("想要导出"), "details come only for the customer the task names") }
 try firm.projects.approve(firm.projects.memories.first { $0.isCompany && $0.pending }!)
 for role in [firmPromoter,closer,chief,engineer] { let text = try sheet(role); expect(text.contains("首选买家是独立开发者"), "approved knowledge reaches \(role.duty)") }
+try radarChecks(sales:closer,other:chief)
 firmBook.setLevel(.read,.customers,for:"采购")
 firmBook.setLevel(.write,.accounts,for:"采购")
 do { let text = try sheet(chief); expect(text.contains("left7410") && !text.contains("利润目标"), "the user changes access; accounts stay read only") }
@@ -2204,11 +2209,13 @@ try checkDesktop()
 try checkTransfers()
 try checkStops()
 try checkTeams()
+try checkTeamSwitch()
 try checkRouting()
 try checkSessions()
 try checkVault()
 try checkResources()
 try await checkDiscovery()
+try checkMemberRecall()
 try await checkDistribution()
 try await checkWriteLock()
 checkParallelMentionAccess()

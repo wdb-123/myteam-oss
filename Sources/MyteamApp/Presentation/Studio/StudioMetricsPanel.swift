@@ -9,13 +9,16 @@ struct StudioMetricsPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text(studio.titled ? studio.draft.title : "请先在视频创作中保存作品").font(.headline).lineLimit(1)
+                Text(studio.titled ? studio.draft.title : "请先在「创作」中保存作品").font(.headline).lineLimit(1)
                 Spacer()
-                Picker("",selection:$studio.selection.manual) {
-                    ForEach(Outlet.allCases,id:\.self) { p in Text(p.title).tag(p) }
-                }.labelsHidden().frame(width:130)
-                Button("登记已发布作品") { studio.editing = ReleaseRecord(studio.selection.manual) }
-                    .buttonStyle(SoftButton()).disabled(!studio.titled || !studio.draft.available(studio.selection.manual))
+                let open = Outlet.allCases.filter { studio.draft.available($0) }
+                if studio.titled && !open.isEmpty {
+                    Menu("登记已发布作品") {
+                        ForEach(open,id:\.self) { p in
+                            Button(p.title) { studio.selection.manual = p; studio.editing = ReleaseRecord(p) }
+                        }
+                    }.fixedSize()
+                }
             }
             if studio.draft.releases.isEmpty { Text("这份内容还没有回执。可以先登记已发布的链接。").foregroundStyle(Palette.fine) }
             ForEach(studio.draft.releases) { item in
@@ -55,10 +58,10 @@ struct StudioMetricsPanel: View {
                 Text("渠道表现").font(.headline)
                 Text(studio.draft.project == nil ? "所有项目 · 累计" : "当前项目 · 累计").foregroundStyle(Palette.fine)
                 Spacer()
-                Button("请市场复盘") { studio.review() }.disabled(studio.member == nil).buttonStyle(SoftButton(strong:true))
                 Button("客户与回款 →") {
                     if studio.saveIfNeeded() { studio.store.navigate(to: .customers) }
-                }
+                }.buttonStyle(.link)
+                if studio.member != nil { Button("请市场复盘") { studio.review() }.buttonStyle(SoftButton(strong:true)) }
             }
             ScrollView(.horizontal) {
                 Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:9) {

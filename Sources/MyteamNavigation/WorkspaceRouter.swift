@@ -35,6 +35,8 @@ package final class WorkspaceRouter {
     package private(set) var studio = StudioTarget()
     /// The computers page also keeps the device cards that platform staff maintain.
     package var showingDevices = false
+    /// The customers page also holds the radar of public leads.
+    package var showingRadar = false
 
     package init() {}
 
@@ -63,6 +65,11 @@ package final class WorkspaceRouter {
     package func openDevices() {
         show(.desktops)
         if !showingDevices { showingDevices = true }
+    }
+
+    package func openRadar() {
+        show(.customers)
+        if !showingRadar { showingRadar = true }
     }
 
     package func openBoard(_ route: FileBoardRoute) { fileBoard = route }
