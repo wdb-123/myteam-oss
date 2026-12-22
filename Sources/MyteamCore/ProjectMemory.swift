@@ -1,10 +1,23 @@
 import Foundation
 
-/// One distilled fact about a project, shared by every employee and tool bound to it.
+/// One shared memory. Company knowledge, job notes, extracts from conversations and notes left by
+/// directly opened tools are all this one kind of record: a short text, who may read it, and where it came from.
 public struct ProjectMemory: Identifiable, Equatable, Sendable {
     public enum Kind: String, Sendable, CaseIterable {
-        case decision = "决策", convention = "约定", progress = "进度", todo = "待办"
+        case decision = "决策", convention = "约定", progress = "进度", todo = "待办", reference = "资料"
+        /// What members write in their memory block. Extracts come only from conversations the user chose.
+        public static let written: [Kind] = [.decision, .convention, .progress, .todo]
     }
+    /// Where a memory came from, for filtering. Derived, so it never disagrees with the record.
+    public enum Origin: String, Sendable, CaseIterable {
+        case member = "成员", user = "你", conversation = "会话整理", outside = "外部工具"
+    }
+    /// The `project` of a memory that belongs to the whole company rather than one folder.
+    public static let company = ""
+    /// Company memories are sent with every task, so together they have to stay short.
+    public static let companyLimit = 2_000
+    /// How many open progress notes each member keeps per project. Older ones are archived.
+    public static let progressKept = 5
     /// Append-only position, also used as the per-session read marker.
     public let seq: Int
     public var id: Int { seq }
@@ -26,7 +39,37 @@ public struct ProjectMemory: Identifiable, Equatable, Sendable {
     public internal(set) var readers: [String] = []
     /// Done or replaced by newer news. Kept for the record, no longer sent.
     public internal(set) var retired = false
+    /// A member's suggestion for the whole company. Nobody receives it until the user approves.
+    public internal(set) var pending = false
+    public internal(set) var detail = MemoryDetail()
     public static let everyone = "全员"
+
+    public var isCompany: Bool { project == Self.company }
+    public var origin: Origin {
+        if outside != nil { return .outside }
+        if kind == .reference { return .conversation }
+        return employeeID.isEmpty && run == nil ? .user : .member
+    }
+    /// Written by the user or approved, not archived and not removed.
+    public var inUse: Bool { !hidden && !retired && !pending }
+}
+
+/// The parts that only some memories have. Stored as one JSON column.
+public struct MemoryDetail: Codable, Equatable, Sendable {
+    /// Company knowledge topic, see `Knowledge.Topic`.
+    public var topic: String?
+    /// Where an extract was taken from, for example "研发 · Codex · 回复".
+    public var source: String?
+    /// The conversation an extract came from. Excluding it there also stops the extract.
+    public var session: String?
+    /// Taken from the user's direct conversation with a tool.
+    public var direct: Bool?
+    public init(topic: String? = nil, source: String? = nil, session: String? = nil, direct: Bool? = nil) {
+        (self.topic, self.source, self.session, self.direct) = (topic, source, session, direct)
+    }
+    var isEmpty: Bool { self == MemoryDetail() }
+    /// Extracts from tool conversations follow the job's permission to read those conversations.
+    var needsTalkAccess: Bool { direct == true || session != nil }
 }
 
 /// What happened in one execution. The reply itself stays in the group event.
@@ -69,13 +112,15 @@ public struct MemoryBrief: Sendable {
 
     static let byteLimit = 12_000
 
-    /// Conventions, decisions and to-dos outlive progress notes when space runs out.
+    /// When space runs out, decisions and conventions come first, then to-dos, then progress.
     init(unread: [ProjectMemory], own: [ProjectMemory] = [], held: [Int] = [], through: Int) {
         var picked: [ProjectMemory] = []
         var bytes = 0
-        // Newest first. Lasting notes may not crowd out all recent progress.
-        for (progress, limit) in [(false, Self.byteLimit * 2 / 3), (true, Self.byteLimit)] {
-            for item in unread.reversed() where (item.kind == .progress) == progress {
+        // Newest first within each tier. Each tier stops at its own share, so lasting notes never crowd out all recent progress.
+        let tiers: [([ProjectMemory.Kind], Int)] = [([.decision, .convention], Self.byteLimit / 2), ([.todo], Self.byteLimit * 2 / 3),
+                                                    ([.progress, .reference], Self.byteLimit)]
+        for (kinds, limit) in tiers {
+            for item in unread.reversed() where kinds.contains(item.kind) {
                 let size = item.text.utf8.count + 160
                 guard bytes + size <= limit else { break }
                 bytes += size
@@ -202,7 +247,7 @@ enum MemoryNotes {
             let target = label.count > 1 ? label[1] : ""
             if first == "公共" {
                 if let topic = Knowledge.Topic(rawValue: target) { notes.append(Note(kind: .convention, text: text, topic: topic)) }
-            } else if let kind = ProjectMemory.Kind(rawValue: first) {
+            } else if let kind = ProjectMemory.Kind(rawValue: first), ProjectMemory.Kind.written.contains(kind) {
                 notes.append(Note(kind: kind, text: text, readers: DataSet.duties.filter(target.contains), replaces: replaces))
             }
         }
@@ -224,5 +269,43 @@ enum MemoryNotes {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.range(of: secret, options: .regularExpression) == nil else { return nil }
         return text.count > 300 ? text.prefix(300) + "…" : text
+    }
+}
+
+/// Picks the memories that bear on one task. Chinese text has no spaces, so it is compared in pairs of
+/// characters; other words are compared whole. The old topic words still count, and count most.
+enum MemoryRelevance {
+    struct Terms { let words: Set<String>; let topics: Set<TeamResource.Topic> }
+    private static let common: Set<String> = ["一下", "这个", "那个", "我们", "你们", "帮我", "可以", "需要", "什么", "怎么", "如何", "进行",
+                                              "一个", "现在", "然后", "还是", "就是", "没有", "已经", "看看", "一起", "问题", "the", "and", "for", "with"]
+
+    static func terms(_ text: String) -> Terms {
+        Terms(words: words(String(text.prefix(4_000))), topics: Set(TeamResource.Topic.matches(text)))
+    }
+
+    static func words(_ text: String) -> Set<String> {
+        var result = Set<String>(), run: [Character] = [], chinese = false
+        func flush() {
+            if chinese { for i in run.indices.dropLast() { result.insert(String(run[i...i+1])) } }
+            else if run.count >= 3 { result.insert(String(run)) }
+            run = []
+        }
+        for ch in text.lowercased() {
+            let cjk = ch.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } == true
+            let word = cjk || ch.isLetter || ch.isNumber || ch == "_" || ch == "-"
+            if !word || cjk != chinese { flush() }
+            chinese = cjk
+            if word { run.append(ch) }
+        }
+        flush()
+        return result.subtracting(common)
+    }
+
+    /// Zero means unrelated. A shared topic is worth more than a few shared words.
+    static func score(_ text: String, _ terms: Terms) -> Int {
+        guard !terms.words.isEmpty || !terms.topics.isEmpty else { return 0 }
+        let shared = words(text).intersection(terms.words).count
+        let topical = terms.topics.isDisjoint(with: TeamResource.Topic.matches(text)) ? 0 : 3
+        return topical + (shared >= 2 ? shared : 0)
     }
 }

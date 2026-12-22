@@ -128,10 +128,7 @@ struct MyteamApp: App {
                 .onAppear {
                     if lifecycle.store == nil {
                         store.showWholeChat()
-                        if store.usesLocalFile {
-                            MessageAlerts.connect(store.inbox)
-                            Task.detached(priority: .utility) { await UsageReporter.reportLaunch() }
-                        }
+                        if store.usesLocalFile { MessageAlerts.connect(store.inbox) }
                         if CommandLine.arguments.contains("--enable-hr-skill-watch") { store.enableSkillWatch() }
                     }
                     lifecycle.store = store
@@ -143,6 +140,15 @@ struct MyteamApp: App {
         }
         .defaultSize(width: 1440, height: 900)
         .windowResizability(.contentMinSize)
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands {
+            CommandGroup(replacing: .newItem) {}
+            // Moving to another Mac or account is rare, so it lives in the File menu rather than on a page.
+            CommandGroup(replacing: .importExport) {
+                let busy = !store.live || store.running || store.moving != nil || store.restored
+                Button("打包带走…") { store.packEverything() }.disabled(busy)
+                Button("从迁移包恢复…") { store.unpackEverything() }.disabled(busy)
+                Button("换过账号，重新接上对话") { store.reconnectTools() }.disabled(busy)
+            }
+        }
     }
 }

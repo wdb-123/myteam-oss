@@ -68,54 +68,6 @@ extension LaunchMyteam {
         return (DemoStore(storage:url), file)
     }
 
-    @MainActor static func verifyCodexQuota(_ store: DemoStore) async {
-        let balances = store.balances
-        balances.preview()
-        let cage = balances.reports[.claude]!
-        balances.recordLogin("已登录", engine: .claude)
-        await balances.load(.claude, force: false) { cage }
-        await balances.load(.claude, force: false) { fatalError("reopening must not poll Cage") }
-        await balances.load(.claude, force: true) { throw ClientError("offline") }
-        precondition(balances.reports[.claude]?.cached == true && balances.errors[.claude] != nil)
-        store.status[.claude] = "未确认"
-        balances.recordLogin("未确认", engine: .claude)
-        precondition(store.health(.claude) == .previous && !store.health(.claude).usable)
-        precondition(balances.reports[.claude]?.observed == cage.observed)
-        balances.recordLogin("未登录", engine: .claude)
-        precondition(balances.reports[.claude] == nil && balances.confirmed[.claude] == nil)
-        store.status[.claude] = nil
-        balances.invalidate(.cursor)
-        let reading = try! CodexUsage.parse(Data(#"{"rateLimits":{"primary":{"usedPercent":95,"windowDurationMins":10080}}}"#.utf8))
-        store.status[.codex] = "已登录"
-        await store.refreshCodexQuota { reading }
-        precondition(store.health(.codex) == .low("额度只剩 5%"))
-        await store.refreshCodexQuota {
-            precondition(store.quota != nil)
-            throw CodexUsage.ReadFailure.timeout
-        }
-        precondition(store.quota?.checked == reading.checked && store.codexQuotaError != nil && store.health(.codex) == .ready)
-        var attempts = 0
-        await store.refreshCodexQuota {
-            try await CodexUsage.retryTransient {
-                attempts += 1
-                if attempts == 1 { throw CodexUsage.ReadFailure.disconnected }
-                return reading
-            }
-        }
-        precondition(attempts == 2 && store.codexQuotaError == nil)
-        await store.refreshCodexQuota {
-            try await CodexUsage.retryTransient {
-                attempts += 1
-                throw CodexUsage.ReadFailure.server("401 Unauthorized")
-            }
-        }
-        precondition(attempts == 3 && store.quota == nil)
-        store.status[.codex] = "未登录"
-        await store.refreshCodexQuota { fatalError("signed out") }
-        precondition(store.codexQuotaError == nil)
-        store.status[.codex] = nil
-    }
-
     @MainActor static func verifyWorkbench() async {
         verifyCage()
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Myteam-check-\(UUID())")
@@ -125,7 +77,6 @@ extension LaunchMyteam {
         await verifyStudioSession(in: dir)
         await verifySecretary(in: dir)
         let fixture = DemoStore(storage: dir.appendingPathComponent("device-fixture.sqlite3"))
-        await verifyCodexQuota(fixture)
         let folder = dir.appendingPathComponent("fixture")
         fixture.snapshotDevices(folder)
         let devices = fixture.devices

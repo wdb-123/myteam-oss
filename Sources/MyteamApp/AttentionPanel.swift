@@ -15,7 +15,7 @@ struct AttentionPanel: View {
     }
     @State private var drafts: [UUID: String] = [:]
     @State private var expanded: String?
-    @State private var knowledge: Knowledge?
+    @State private var memory: ProjectMemory?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -89,7 +89,7 @@ struct AttentionPanel: View {
         }
         .sheet(item: $editingIssue) { IssueEditor(store: store, item: $0) }
         .sheet(isPresented: $editingAccounts) { AccountsEditor(store: store, key: DemoStore.period(), month: store.thisMonth) }
-        .sheet(item: $knowledge) { KnowledgeEditor(store: store, item: $0) }
+        .sheet(item: $memory) { MemoryEditor(store: store, memory: $0) }
     }
 
     private func arrow(_ direction: Int, _ index: Int, _ ids: [String]) -> some View {
@@ -148,7 +148,7 @@ struct AttentionPanel: View {
             return "\(decision.employee) · \(text)"
         case .failure(let notice): return "执行失败 · \(notice.title)\n\(notice.problem)"
         case .project(let item): return (item.stage == .deciding ? "等待立项 · " : "阶段收尾 · ") + item.title
-        case .knowledge(let idea): return "公共知识 · \(idea.text)"
+        case .memory(let item): return "共享记忆 · \(item.text)"
         case .proposal: return "给成员设置备用 AI 吗？"
         }
     }
@@ -195,11 +195,16 @@ struct AttentionPanel: View {
                 }
             } else if full { ProjectDecision(store: store, item: item, full: true) }
             else { preview(summary(event), action: "查看立项书") { expanded = event.id } }
-        case .knowledge(let idea):
+        case .memory(let item):
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(idea.author ?? "成员") 建议写入公共知识").fontWeight(.semibold)
-                Text(verbatim: idea.text).fixedSize(horizontal: false, vertical: true)
-                Button("查看并审核") { expanded = nil; knowledge = idea }.buttonStyle(SoftButton())
+                Text("\(item.employee) 建议写入全公司记忆").fontWeight(.semibold)
+                Text(verbatim: item.text).fixedSize(horizontal: false, vertical: true)
+                Text("批准后所有相关岗位每次任务都会读。").font(.caption).foregroundStyle(Palette.fine)
+                HStack(spacing: 8) {
+                    Button("批准") { store.curate { try $0.approve(item) } }.buttonStyle(SoftButton(strong: true))
+                    Button("改后批准…") { expanded = nil; memory = item }.buttonStyle(SoftButton())
+                    Button("不采用", role: .destructive) { store.curate { $0.forget(item) } }.buttonStyle(SoftButton())
+                }
             }.card()
         case .proposal(let ask): proposal(ask)
         }

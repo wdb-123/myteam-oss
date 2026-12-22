@@ -73,7 +73,7 @@ struct ModelPicker: View {
                 if !directory.loading.isEmpty { ProgressView().controlSize(.small) }
                 Button {
                     Task {
-                        async let login: Void = store.checkLogin(includeQuota: false)
+                        async let login: Void = store.checkLogin()
                         await directory.refresh(force: true)
                         await login
                     }

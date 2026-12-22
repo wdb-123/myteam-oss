@@ -16,7 +16,6 @@ struct Workbench: View {
     @State private var voice = Dictation()
     @State private var desktop = DesktopPresentation()
     @State private var shown: [String: Int] = [:]
-    @State private var showAccount = false
     private static let messagePage = 12
     private static let memberPage = 6
     var body: some View {
@@ -75,11 +74,18 @@ struct Workbench: View {
             if voice.listening { voice.stop() }
         }
         .task(id:store.live) {
-            guard store.live, !rendering, store.lastCheck == nil else { return }
+            guard store.live, !rendering else { return }
             await store.checkLogin()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.seconds(300)) } catch { break }
+                if NSApp.isActive { await store.checkLogin() }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             if !rendering { store.receiveNotes() }
+            if store.live, !rendering, let last = store.lastCheck, Date().timeIntervalSince(last) >= 300 {
+                Task { await store.checkLogin() }
+            }
         }
         .task { if store.showHistory { await store.refreshHistory() } }
         .sheet(item: $store.expandedRole) { role in MemberCard(store: store, role: role) { store.returnToChat(); store.direct(to: role); inputFocused = true } }
@@ -97,7 +103,6 @@ struct Workbench: View {
         .sheet(isPresented: $store.showSetup) { SetupPanel(store: store) }
         .sheet(item: $store.editing) { form in EmployeeEditor(store: store, form: form) }
         .sheet(isPresented: $store.editingSecretary) { SecretaryEditor(store: store) }
-        .sheet(isPresented: $showAccount) { AccountPanel() }
         .alert("Myteam", isPresented: Binding(get: { store.warning != nil }, set: { if !$0 { store.warning = nil } })) {
             Button("好") { store.warning = nil }
         } message: { Text(store.warning ?? "") }
@@ -106,7 +111,8 @@ struct Workbench: View {
     private var toolbar: some View {
         HStack(spacing: 8) {
             Text("Myteam").font(.system(size: 16, weight: .semibold))
-            if store.live { WorkspaceNavigation(store: store) { voice.stop(); inputFocused = false } }
+            // The tabs are offered the free width before the spacer, so they fold into a menu only when they truly do not fit.
+            if store.live { WorkspaceNavigation(store: store) { voice.stop(); inputFocused = false }.layoutPriority(1) }
             Spacer(minLength: 4)
             if store.live {
                 let focused = store.classicRails.focused
@@ -146,10 +152,7 @@ struct Workbench: View {
                         Button { store.switchMode(false) } label: { Label("看看演示", systemImage: "play.circle") }
                             .disabled(store.running || voice.active)
                     }
-                    Section("账号") {
-                        Button { showAccount = true } label: { Label("Myteam 账号…", systemImage: "person.crop.circle.badge.checkmark") }
-                    }
-                } label: { Label("设置", systemImage: "gearshape") }.fixedSize().help("团队、工作台风格、历史与备份、账号")
+                } label: { Label("设置", systemImage: "gearshape") }.fixedSize().help("团队、工作台风格、历史与备份")
             } else {
                 Label("演示模式 · 不会调用 AI", systemImage: "circle.dotted").foregroundStyle(Palette.fine)
                 Button("回到我的团队") { store.switchMode(true) }.disabled(store.running || voice.active)

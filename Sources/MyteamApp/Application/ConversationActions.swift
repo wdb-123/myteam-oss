@@ -46,22 +46,17 @@ extension DemoStore {
     func setOwner(_ owner: String?, of entry: CatalogEntry) { editCatalog(.owner(entry.id, owner)) }
     func setProject(_ project: String?, of entry: CatalogEntry) { editCatalog(.project(entry.id, project)) }
 
-    /// Commits distilled, redacted resources in one transaction. Full turns stay
-    /// in the conversation index; agents receive only topic-matched summaries.
+    /// Commits distilled, redacted extracts as shared memories in one transaction. Full turns stay
+    /// in the conversation index; members are given only the extracts that bear on their task.
     func shareResources(_ items: [TeamResource]) -> String {
-        guard live, !locked else { return "当前不可保存共享资料。" }
-        do {
-            let count = business.resources?.count ?? 0
-            var next = business
-            let allowed = items.filter { item in
-                next.level(.talks, for: item.duty) != .none &&
-                    (item.sessionID.map { next.excludedSessions?.contains($0) != true } ?? true)
-            }
-            let skipped = items.count - allowed.count
-            try next.shareResources(allowed)
-            if next != business { try updateBusiness { $0 = next } }
-            return "新增 \(max(0, (next.resources?.count ?? 0) - count)) 条，跳过 \(skipped) 条受限资料。重复资料不重复投递，已停用项保持停用。"
-        } catch { return "共享资料没有保存，\(error.localizedDescription)" }
+        guard live, !locked else { return "当前不可保存共享记忆。" }
+        let allowed = items.filter { item in
+            business.level(.talks, for: item.duty) != .none && (item.sessionID.map { business.excludedSessions?.contains($0) != true } ?? true)
+        }
+        var added = 0
+        do { try commit { added = $0.projects.share(allowed) } }
+        catch { return "共享记忆没有保存，\(error.localizedDescription)" }
+        return "新增 \(added) 条共享记忆，跳过 \(items.count - allowed.count) 条受限内容。重复内容只存一份，已归档的保持归档。"
     }
 
     func timeline(in project: String) async -> [TimelineEntry] {

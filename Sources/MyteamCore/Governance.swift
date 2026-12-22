@@ -52,10 +52,6 @@ public enum DataSet: String, CaseIterable, Sendable {
 }
 
 public extension Business {
-    var approvedKnowledge: [Knowledge] { (knowledge ?? []).filter(\.approved) }
-    var knowledgeSize: Int { approvedKnowledge.reduce(0) { $0 + $1.text.count } }
-    var suggestedKnowledge: [Knowledge] { (knowledge ?? []).filter { !$0.approved } }
-
     func level(_ data: DataSet, for duty: String) -> DataSet.Level {
         access?[data.rawValue]?[duty] ?? data.standard(for: duty)
     }
@@ -113,7 +109,8 @@ public enum Governance {
     private struct PurchaseRow: Encodable { let item, supplier, due: String; let amount: String?; let arrived: Bool }
 
     /// The company's knowledge and the records this job needs, as they are right now.
-    public static func background(for role: Role, task: String, business: Business, customers: [Customer], month: OperatingMonth, relevantOnly: Bool = false) throws -> String {
+    public static func background(for role: Role, task: String, business: Business, customers: [Customer], month: OperatingMonth,
+                                  company known: [ProjectMemory] = [], relevantOnly: Bool = false) throws -> String {
         let duty = role.duty
         func may(_ data: DataSet) -> Bool { business.level(data, for: duty) != .none }
         func short(_ text: String, _ limit: Int) -> String? { text.isEmpty ? nil : text.count > limit ? text.prefix(limit) + "…" : text }
@@ -129,10 +126,12 @@ public enum Governance {
             !relevantOnly || terms.contains { task.localizedCaseInsensitiveContains($0) }
         }
         var parts: [String] = []
-        let known = business.approvedKnowledge
         if !known.isEmpty {
-            let lines = Knowledge.Topic.allCases.flatMap { topic in known.filter { $0.topic == topic }.map { "- \(topic.rawValue)：\($0.text)" } }
-            parts.append("【公司公共知识 · 用户已批准，所有岗位遵守】\n" + lines.joined(separator: "\n"))
+            // Grouped by topic in a fixed order, so the same memories always read the same way.
+            let order = Knowledge.Topic.allCases.map(\.rawValue)
+            let lines = known.sorted { (order.firstIndex(of: $0.detail.topic ?? "") ?? order.count, $0.seq) < (order.firstIndex(of: $1.detail.topic ?? "") ?? order.count, $1.seq) }
+                .map { "- \($0.detail.topic ?? $0.kind.rawValue)：\($0.text)" }
+            parts.append("【全公司共享记忆 · 用户已批准，所有岗位遵守】\n" + lines.joined(separator: "\n"))
         }
         var sheets: [String] = []
         if may(.customers), !customers.isEmpty, needs(["客户", "线索", "销售", "回访", "成交", "商机", "回款", "跟进", "customer", "crm"]) || customers.contains(where: { named($0.name) }) {
@@ -217,18 +216,11 @@ public enum Governance {
             guard customer != before else { continue }
             if let known { customers[known] = customer; updated.append(customer.name) } else { customers.append(customer); added.append(name) }
         }
-        var ideas = 0
-        for note in parts.notes ?? [] {
-            guard let topic = note.topic, !(business.knowledge ?? []).contains(where: { $0.text == note.text }) else { continue }
-            business.knowledge = (business.knowledge ?? []) + [Knowledge(topic, note.text, author: role.title, approved: false)]
-            ideas += 1
-        }
         func list(_ names: [String]) -> String { names.prefix(5).joined(separator: "、") + (names.count > 5 ? " 等 \(names.count) 个" : "") }
         var lines: [String] = []
         if !added.isEmpty { lines.append("客户系统新增 \(list(added))") }
         if !updated.isEmpty { lines.append("更新了客户 \(list(Array(Set(updated)).sorted()))") }
         if issues > 0 { lines.append("登记了 \(issues) 条客户反馈") }
-        if ideas > 0 { lines.append("有 \(ideas) 条内容建议写入公共知识，等你批准") }
         if !refused.isEmpty { lines.append("没有登记\(refused.sorted().joined(separator: "、"))：本岗位没有登记权限，可在「公司信息」里调整") }
         return lines.isEmpty ? nil : lines.joined(separator: "；") + "。"
     }

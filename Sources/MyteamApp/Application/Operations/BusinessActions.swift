@@ -95,7 +95,8 @@ extension DemoStore {
     /// The company's knowledge and the records this job may see, as they are now.
     func companyBackground(for role: Role, task: Assignment) throws -> String {
         let query = task.instruction + (task.context ?? "")
-        let base = try Governance.background(for: role, task: query, business: business, customers: customers, month: thisMonth, relevantOnly: true)
+        let base = try Governance.background(for: role, task: query, business: business, customers: customers, month: thisMonth,
+                                             company: workspace.companyMemories(for: role.duty), relevantOnly: true)
         guard task.memoryDemand != .continuation else { return base }
         if role.duty == "财务", business.level(.accounts, for: role.duty) != .none,
            ["记忆用量", "记忆消耗", "记忆调用", "记忆命中", "token"].contains(where: query.lowercased().contains) {
@@ -108,7 +109,7 @@ extension DemoStore {
     /// Everything that waits for the user, shown as one number.
     var attentionEvents: [AttentionEvent] {
         AttentionEvent.pending(decisions: workspace.openDecisions, business: business, proposals: proposals,
-                               phases: Set(projects.filter { live && $0.needsCloseout }.map(\.id)))
+                               phases: Set(projects.filter { live && $0.needsCloseout }.map(\.id)), memories: live ? workspace.memories : [])
     }
     var awaiting: Int { attentionEvents.count }
 }

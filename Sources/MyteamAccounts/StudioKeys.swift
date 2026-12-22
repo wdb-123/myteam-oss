@@ -9,6 +9,13 @@ package protocol StudioKeyStorage: Sendable {
     func load(_ provider: Publisher, interactive: Bool) throws -> PublishingAccount
     func save(_ provider: Publisher, _ entry: PublishingAccount, replace: Bool) throws
     func remove(_ provider: Publisher) throws
+    /// When the stored item last changed. Reading it never asks for the keychain password.
+    func stamp(_ provider: Publisher) -> Date?
+}
+
+package extension StudioKeyStorage {
+    /// Storage without a change date is read every time.
+    func stamp(_ provider: Publisher) -> Date? { nil }
 }
 
 private struct StudioKeychain: StudioKeyStorage {
@@ -20,6 +27,14 @@ private struct StudioKeychain: StudioKeyStorage {
         [kSecClass:kSecClassGenericPassword, kSecAttrService:service,kSecAttrSynchronizable:false, kSecAttrAccount:provider.rawValue]
     }
     func has(_ p: Publisher) -> Bool { SecItemCopyMatching(item(p) as CFDictionary,nil) == errSecSuccess }
+    func stamp(_ p: Publisher) -> Date? {
+        var request = item(p), result: CFTypeRef?
+        request[kSecReturnAttributes] = true
+        request[kSecMatchLimit] = kSecMatchLimitOne
+        guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
+              let attributes = result as? [CFString: Any] else { return nil }
+        return attributes[kSecAttrModificationDate] as? Date
+    }
     func load(_ p: Publisher, interactive: Bool) throws -> PublishingAccount {
         var request = item(p), result: CFTypeRef?
         request[kSecReturnData] = true
@@ -27,6 +42,8 @@ private struct StudioKeychain: StudioKeyStorage {
             let context = LAContext()
             context.interactionNotAllowed = true
             request[kSecUseAuthenticationContext] = context
+            // The context covers Touch ID. The login keychain's "allow this app" dialog needs this flag.
+            request[kSecUseAuthenticationUI] = kSecUseAuthenticationUIFail
         }
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else {
@@ -65,6 +82,7 @@ package struct StudioKeys: Sendable {
         ($0, DispatchQueue(label: "local.myteam.staff.distribution." + $0.rawValue, qos: .userInitiated))
     })
     private let storage: any StudioKeyStorage
+    private let cache = StudioKeyCache()
 
     package init(testID: UUID? = nil) { storage = StudioKeychain(testID: testID) }
     package init(storage: any StudioKeyStorage) { self.storage = storage }
@@ -84,8 +102,16 @@ package struct StudioKeys: Sendable {
 
     package func load(_ provider: Publisher, interactive: Bool = true) async throws -> PublishingAccount {
         try Task.checkCancellation()
+        let cache = self.cache
         let result = await perform(provider) { store in
-            Result { try store.load(provider, interactive: interactive) }
+            Result {
+                // A repeated read of an unchanged item uses the copy already read, so one refresh asks at most once.
+                let before = store.stamp(provider)
+                if let before, let kept = cache.entry(provider, stamp: before) { return kept }
+                let entry = try store.load(provider, interactive: interactive)
+                cache.keep(provider, entry, stamp: before.flatMap { _ in store.stamp(provider) })
+                return entry
+            }
         }
         try Task.checkCancellation()
         return try result.get()
@@ -93,13 +119,41 @@ package struct StudioKeys: Sendable {
 
     package func save(_ provider: Publisher, _ entry: PublishingAccount, replace: Bool = true) async throws {
         try Task.checkCancellation()
+        let cache = self.cache
         try await perform(provider) { store in
-            Result { try store.save(provider, entry, replace: replace) }
+            Result {
+                cache.keep(provider, nil, stamp: nil)
+                try store.save(provider, entry, replace: replace)
+                cache.keep(provider, entry, stamp: store.stamp(provider))
+            }
         }.get()
     }
 
     package func remove(_ provider: Publisher) async throws {
         try Task.checkCancellation()
-        try await perform(provider) { store in Result { try store.remove(provider) } }.get()
+        let cache = self.cache
+        try await perform(provider) { store in
+            Result {
+                cache.keep(provider, nil, stamp: nil)
+                try store.remove(provider)
+            }
+        }.get()
+    }
+}
+
+/// The last credential read for each provider, with the item's change date at that time.
+/// Another window or process that replaces the item changes the date, so the next read goes to the keychain.
+private final class StudioKeyCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [Publisher: (entry: PublishingAccount, stamp: Date)] = [:]
+
+    func entry(_ provider: Publisher, stamp: Date) -> PublishingAccount? {
+        lock.withLock { entries[provider].flatMap { $0.stamp == stamp ? $0.entry : nil } }
+    }
+
+    func keep(_ provider: Publisher, _ entry: PublishingAccount?, stamp: Date?) {
+        lock.withLock {
+            if let entry, let stamp { entries[provider] = (entry, stamp) } else { entries[provider] = nil }
+        }
     }
 }

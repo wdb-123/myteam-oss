@@ -133,12 +133,13 @@ private final class NavigationBenchmarkWindow: NSWindow {
                     store.classicRails.rightCollapsed = false
                 }
                 await measure("memory") { store.infoTab = "access"; store.navigate(to: .memory) }
-                for tab in ["knowledge", "notes", "library", "access", "resources", "devices", "talks", "runs"] {
+                // Shared memory, then the three raw records, then access.
+                for tab in ["notes", "resources", "talks", "runs", "access"] {
                     await measure(tab) { store.infoTab = tab }
                     precondition(store.activePage == .memory && store.infoTab == tab)
-                    if tab == "library" {
-                        await measure("return-library", returning: true) { store.returnToChat() }
-                        await measure("reopen-library") { store.navigate(to: .memory) }
+                    if tab == "notes" {
+                        await measure("return-notes", returning: true) { store.returnToChat() }
+                        await measure("reopen-notes") { store.navigate(to: .memory) }
                         precondition(store.activePage == .memory && store.infoTab == tab)
                     }
                 }
@@ -148,6 +149,13 @@ private final class NavigationBenchmarkWindow: NSWindow {
                 await measure("desktop") { store.openDesktop() }
                 precondition(store.activePage == .desktops)
                 await measure("return-desktop", returning: true) { store.returnToChat() }
+                // Device cards moved from the memory page to the computers page.
+                await measure("devices") { store.showDevices() }
+                precondition(store.activePage == .desktops && store.navigation.showingDevices)
+                await measure("return-devices", returning: true) { store.returnToChat() }
+                await measure("desktop-after-devices") { store.openDesktop() }
+                precondition(store.activePage == .desktops && !store.navigation.showingDevices)
+                await measure("return-desktop-after-devices", returning: true) { store.returnToChat() }
                 for page in [Page.projects, .customers, .books] {
                     await measure(page.rawValue) { store.navigate(to: page) }
                 }

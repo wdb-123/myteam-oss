@@ -12,7 +12,17 @@ struct WorkspacePages<Recipient: View>: View {
         let active = store.activePage
         if active == .desktops {
             VStack(spacing: 0) {
-                DesktopPanel(store: store)
+                if !desktop.active {
+                    Picker("电脑", selection: Binding(get: { store.navigation.showingDevices }, set: { store.navigation.showingDevices = $0 })) {
+                        Text("远程电脑").tag(false)
+                        Text("设备运维").tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).fixedSize().padding(.top, 10).padding(.bottom, 4)
+                }
+                if store.navigation.showingDevices && !desktop.active {
+                    DeviceBoard(store: store).padding(16)
+                } else {
+                    DesktopPanel(store: store)
+                }
                 if !desktop.active, let member = store.desktopMember, member == store.groupFilter {
                     Divider()
                     Scope { recipient() }

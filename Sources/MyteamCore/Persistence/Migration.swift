@@ -190,10 +190,6 @@ public enum Migration {
                 try team.relocate(moved)
                 try team.adopt(talks.flatMap { talk in talk.turns.map { (map[talk.project] ?? talk.project, $0) } })
                 var archive = try team.load()
-                if var items = archive.business?.resources {
-                    for i in items.indices { items[i].project = map[items[i].project] ?? items[i].project }
-                    archive.business?.resources = items
-                }
                 for i in (archive.business?.routines ?? []).indices {
                     if let target = archive.business?.routines?[i].folder, let place = shelves[target] { archive.business?.routines?[i].folder = place.path }
                 }

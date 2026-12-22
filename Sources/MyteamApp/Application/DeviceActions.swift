@@ -9,5 +9,5 @@ extension DemoStore {
         await devices.refresh(project: directory, real: live)
     }
 
-    func showDevices() { infoTab = "devices"; navigate(to: .memory) }
+    func showDevices() { navigation.openDevices() }
 }

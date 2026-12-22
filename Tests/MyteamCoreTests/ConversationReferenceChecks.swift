@@ -253,13 +253,16 @@ func checkReferenceTransport(_ args: [String], prompt: String) throws {
     var ledger = Business()
     var product = Product(); product.name = "夹具"
     ledger.products = [product]
+    var company: [ProjectMemory] = []
     func brief(_ q: String) throws -> String {
-        try Governance.background(for: member, task: q, business: ledger, customers: [], month: OperatingMonth(), relevantOnly: true)
+        try Governance.background(for: member, task: q, business: ledger, customers: [], month: OperatingMonth(), company: company, relevantOnly: true)
     }
     let empty = try brief("好的")
     let catalog = try brief("查产品报价")
     precondition(empty.isEmpty && catalog.contains("夹具"))
-    ledger.knowledge = [Knowledge(.rules, "发布前审批")]
+    var rules = Workspace(live: true)
+    try rules.add("发布前审批", kind: .convention, project: ProjectMemory.company, readers: [], topic: .rules)
+    company = rules.companyMemories(for: member.duty)
     let followUp = try brief("继续")
     precondition(followUp.contains("发布前审批") && !followUp.contains("夹具"))
     var usage = MemoryUsage()

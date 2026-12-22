@@ -30,8 +30,15 @@ for entry in "$root"/Sources/MyteamApp/Resources/*; do
   name=${entry##*/}
   ditto "$bin/Myteam_MyteamApp.bundle/$name" "$resources/$name"
 done
-codesign --force --sign - "$app/Contents/MacOS/myteam-memory"
-codesign --force --sign - "$app"
+# An ad-hoc signature changes with every build, so macOS treats each build as a new app and asks for
+# the keychain password again. Sign with a stable local certificate when this Mac has one; CI and
+# other Macs fall back to ad-hoc. Create it with scripts/signing-identity.sh, or set MYTEAM_SIGN_IDENTITY.
+identity=${MYTEAM_SIGN_IDENTITY:-}
+if [[ -z "$identity" ]] && security find-certificate -c "Myteam Local Signing" >/dev/null 2>&1; then
+  identity="Myteam Local Signing"
+fi
+codesign --force --sign "${identity:--}" "$app/Contents/MacOS/myteam-memory"
+codesign --force --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"
 
 if [[ "$configuration" == release ]]; then

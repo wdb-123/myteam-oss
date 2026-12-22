@@ -223,11 +223,13 @@ import MyteamCore
     var handled = failed
     handled.handled = true
     book.routineNotices = [failed, handled]
-    let idea = Knowledge(.rules, "补充规则", approved: false)
-    let other = Knowledge(.rules, "补充规则", approved: false)
-    book.knowledge = [idea, other, Knowledge(.rules, "已批准")]
+    // Members' suggestions for the whole company wait for the user. Approved memories are not events.
+    var shared = Workspace(live: true)
+    shared.propose("补充规则", topic: .rules, by: member)
+    shared.propose("另一条规则", topic: .rules, by: member)
+    try shared.add("已批准", kind: .convention, project: ProjectMemory.company, readers: [])
     func events() -> [AttentionEvent] {
-        AttentionEvent.pending(decisions: office.decisions, business: book, proposals: [.setBackup([member])])
+        AttentionEvent.pending(decisions: office.decisions, business: book, proposals: [.setBackup([member])], memories: shared.memories)
     }
     let items = events()
     expect(items.map(\.priority) == [.urgent, .urgent, .high, .normal, .normal, .suggestion, .suggestion, .suggestion],

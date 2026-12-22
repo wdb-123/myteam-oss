@@ -37,15 +37,6 @@ case $(uname -m) in
   aarch64|arm64) node_arch=arm64; caddy_arch=arm64 ;;
   *) die "不支持的 CPU 架构：$(uname -m)" ;;
 esac
-# 已经装过官网的服务器只更新服务端，重装会用仓库里的首页覆盖线上首页
-if [[ -f "$SITE/server/server.mjs" && "${MYTEAM_REINSTALL:-}" != 1 ]]; then
-  die "这台服务器已经装过官网（$SITE）。只更新服务端和数据看板请用 update-server.sh；确定要整站重装请用 MYTEAM_REINSTALL=1 bash bootstrap.sh"
-fi
-# 80/443 已被 Caddy 以外的程序占用（例如 Nginx）时，Caddy 起不来，不要半途改动
-if command -v ss >/dev/null; then
-  busy=$(ss -ltnpH '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v '"caddy"' | grep -o 'users:(("[^"]*"' | cut -d'"' -f2 | sort -u | tr '\n' ' ' || true)
-  [[ -z "$busy" ]] || die "80/443 端口已被 ${busy}占用。这个脚本会装 Caddy 接管这两个端口；继续用现有的 Web 服务器请按 server/deploy/nginx.conf 配置反向代理"
-fi
 # 确认是在要做官网的那台服务器上（避免在自己电脑或别的机器上误装）
 if [[ "${MYTEAM_YES:-}" != 1 ]]; then
   here_ip=$(hostname -I 2>/dev/null | awk '{print $1}')

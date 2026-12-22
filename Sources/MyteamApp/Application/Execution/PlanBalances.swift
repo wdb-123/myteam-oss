@@ -7,8 +7,7 @@ import MyteamCore
     private(set) var reports: [Engine: PlanQuota] = [:]
     private(set) var errors: [Engine: String] = [:]
     private(set) var loading: Set<Engine> = []
-    private(set) var confirmed: [Engine: Date] = [:]
-    private var checked: Set<Engine> = []
+    private var checked: [Engine: Date] = [:]
     private var generation: [Engine: Int] = [:]
 
     func preview() {
@@ -21,41 +20,36 @@ import MyteamCore
     func invalidate(_ engine: Engine) {
         generation[engine, default: 0] += 1
         reports[engine] = nil
-        checked.remove(engine)
+        checked[engine] = nil
         errors[engine] = nil
-        confirmed[engine] = nil
     }
 
-    // Preserve display history on inconclusive checks, never use it to authorize work.
-    func recordLogin(_ label: String, engine: Engine) {
-        switch label {
-        case "已登录": confirmed[engine] = Date()
-        case "未确认", "检测超时", "无法启动":
-            reports[engine]?.cached = true
-        default: invalidate(engine)
-        }
-    }
-
-    func needsLoad(_ engine: Engine, force: Bool) -> Bool {
-        !loading.contains(engine) && (force || !checked.contains(engine))
-    }
-
-    func load(_ engine: Engine, force: Bool, read: () async throws -> PlanQuota) async {
-        guard needsLoad(engine, force: force) else { return }
+    func load(_ engine: Engine, force: Bool) async {
+        guard !loading.contains(engine) else { return }
+        // Account selection can change outside Myteam. Re-read the local Cage
+        // roster when reopening the popover, without refreshing its subscription.
+        if !force, engine == .cursor, let last = checked[engine], Date().timeIntervalSince(last) < 300 { return }
         let version = generation[engine]
         loading.insert(engine)
         defer { loading.remove(engine) }
         do {
-            let report = try await read()
+            let report: PlanQuota
+            switch engine {
+            case .cursor: report = try await CursorQuota.fetch()
+            case .claude:
+                guard let cage = CageRuntime.locate() else { throw ClientError("请先配置 Cage") }
+                report = try await cage.planQuota(refresh: force)
+            case .codex: return
+            }
             guard !Task.isCancelled, version == generation[engine] else { return }
             reports[engine] = report
             errors[engine] = nil
         } catch {
             guard !Task.isCancelled, version == generation[engine] else { return }
-            reports[engine]?.cached = true
+            reports[engine] = nil
             errors[engine] = (error as? ClientError)?.errorDescription ?? "暂时读不到额度，请稍后重新检查"
         }
-        checked.insert(engine)
+        checked[engine] = Date()
     }
 }
 
@@ -64,13 +58,7 @@ extension DemoStore {
         guard usesLocalFile, !AgentClient.offlineFixture else { return }
         await withTaskGroup(of: Void.self) { group in
             for engine in [Engine.cursor, .claude] where status[engine] == "已登录" {
-                group.addTask { [balances] in
-                    await balances.load(engine, force: force) {
-                        if engine == .cursor { return try await CursorQuota.fetch() }
-                        guard let cage = CageRuntime.locate() else { throw ClientError("请先配置 Cage") }
-                        return try await cage.planQuota(refresh: force)
-                    }
-                }
+                group.addTask { [balances] in await balances.load(engine, force: force) }
             }
         }
     }

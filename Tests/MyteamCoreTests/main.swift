@@ -12,14 +12,12 @@ func makeDatabaseTestFolder() throws -> URL {
 // Use this binary as a deterministic stand-in for both CLIs, including stdin,
 // project cwd, separate output channels, session matching and cancellation.
 let args = CommandLine.arguments
-if args == [args[0], "--check-member-speech"] { try await checkMemberSpeech(); exit(0) }
 if args == [args[0], "--check-desktop"] { try checkDesktop(); exit(0) }
 if args == [args[0], "--check-command-palette"] { checkCommandPalette(); exit(0) }
 if args == [args[0], "--check-conversation-references"] { try await checkConversationReferences(); exit(0) }
 if args.count == 3, args[1] == "--check-reference-transport" {
     try await checkConversationReferences(program: URL(fileURLWithPath: args[2]).standardizedFileURL, cli: URL(fileURLWithPath: args[0]).standardizedFileURL); exit(0)
 }
-if args == [args[0], "--check-account"] { try await checkAccountClient(); print("PASS: account client"); exit(0) }
 if args == [args[0], "--check-distribution"] {
     do { try await checkDistribution(); try await checkCut(); exit(0) }
     catch { print(error as NSError); print((error as NSError).userInfo); exit(1) }
@@ -262,7 +260,7 @@ if args.count == 3, args[1] == "--check-firm" {
             } catch { print(engine.rawValue,role.title,"failed:",error.localizedDescription); office.stop(run,reason:"failed") }
         }
         for item in customers { print("  customer:",item.name,item.stage.rawValue,item.source,item.link ?? "-",item.need,"|",item.next) }
-        for item in book.suggestedKnowledge { print("  suggested:",item.topic.rawValue,item.text) }
+        for item in office.memories where item.pending { print("  suggested:",item.detail.topic ?? "",item.text) }
     }
     exit(0)
 }
@@ -323,8 +321,6 @@ if args.count > 1, args[1] == "exec" || args[1] == "--print" {
         String(decoding:try! JSONSerialization.data(withJSONObject:["session_id":id,"result":answer,"is_error":false].merging(extra) { $1 }),as:UTF8.self)
     }
     guard prompt.contains(writing ? "本次权限为工作区读写" : "本次权限为只读"),
-          prompt.contains("【本轮本机配音】") == writing,
-          (ProcessInfo.processInfo.environment["MYTEAM_SAY"] != nil) == (writing && !args.contains("--tools")),
           !args.contains("danger-full-access") else { exit(10) }
     if args.contains("--force") {
         guard writing, args.contains("--print"), !args.contains("--tools") else { exit(10) }
@@ -1053,8 +1049,8 @@ guard sqlite3_open(legacyCopy.path, &versionHandle) == SQLITE_OK,
       sqlite3_step(versionStatement) == SQLITE_ROW else { fatalError("version fixture") }
 let upgradedVersion = sqlite3_column_int(versionStatement, 0)
 sqlite3_finalize(versionStatement)
-expect(upgradedVersion == 3, "an opened team is stamped with the current schema version, so older builds refuse it")
-guard sqlite3_exec(versionHandle, "PRAGMA user_version=4", nil, nil, nil) == SQLITE_OK else { fatalError("version fixture") }
+expect(upgradedVersion == 4, "an opened team is stamped with the current schema version, so older builds refuse it")
+guard sqlite3_exec(versionHandle, "PRAGMA user_version=5", nil, nil, nil) == SQLITE_OK else { fatalError("version fixture") }
 sqlite3_close(versionHandle)
 expect((try? TeamDatabase(url:legacyCopy)) == nil, "a newer schema is refused instead of rewritten")
 guard sqlite3_open(legacyCopy.path, &versionHandle) == SQLITE_OK,
@@ -2151,7 +2147,7 @@ expect(firmCustomers.count == 2 && firmCustomers[1].source == "V2EX" && firmCust
 expect(firmCustomers[0].need == "我写的需求" && firmCustomers[0].stage == .lead && firmCustomers[0].received == nil && firmCustomers[0].notes.last!.text.contains("想要导出"), "what the user wrote is never overwritten")
 expect(firmBook.issues.map(\.kind) == [.demand], "feedback reaches its system")
 _ = Governance.file(leadReply,by:firmPromoter,customers:&firmCustomers,business:&firmBook)
-expect(firmCustomers.count == 2 && firmCustomers[0].notes.count == 1 && firmBook.issues.count == 1 && firmBook.knowledge?.count == 1, "the same reply twice adds nothing")
+expect(firmCustomers.count == 2 && firmCustomers[0].notes.count == 1 && firmBook.issues.count == 1 && firm.projects.memories.filter({ $0.isCompany && $0.pending }).count == 1, "the same reply twice adds nothing")
 do {
     var none: [Customer] = [], book = Business()
     let line = Governance.file(leadReply,by:chief,customers:&none,business:&book)
@@ -2163,13 +2159,13 @@ expect(firm.projects.withheld(from:engineer) == 3, "what was withheld is counted
 @MainActor func sheet(_ role: Role, _ task: String = "任务") throws -> String {
     var month = OperatingMonth()
     (month.revenue,month.costs,month.target) = (100,40,200)
-    return try Governance.background(for:role,task:task,business:firmBook,customers:firmCustomers,month:month)
+    return try Governance.background(for:role,task:task,business:firmBook,customers:firmCustomers,month:month,company:firm.projects.companyMemories(for:role.duty))
 }
 do { let a = try sheet(closer), b = try sheet(engineer), c = try sheet(chief)
     expect(a.contains("left7410") && !a.contains("利润目标") && !b.contains("left7410") && b.contains("希望导出对话") && !c.contains("left7410"), "each job sees its own systems")
     expect(!a.contains("首选买家"), "a suggestion is not yet company knowledge") }
 do { let full = try sheet(closer,"跟进 老客户"); let brief = try sheet(closer); expect(full.contains("想要导出") && !brief.contains("想要导出"), "details come only for the customer the task names") }
-firmBook.knowledge![0].approved = true
+try firm.projects.approve(firm.projects.memories.first { $0.isCompany && $0.pending }!)
 for role in [firmPromoter,closer,chief,engineer] { let text = try sheet(role); expect(text.contains("首选买家是独立开发者"), "approved knowledge reaches \(role.duty)") }
 firmBook.setLevel(.read,.customers,for:"采购")
 firmBook.setLevel(.write,.accounts,for:"采购")
@@ -2194,8 +2190,11 @@ try firmDB.save(firm)
 let firmAgain = try TeamDatabase(url:firmURL).load()
 expect(zip(firmAgain.projects.memories,firm.projects.memories).allSatisfy { ($0.text,$0.retired,$0.hidden) == ($1.text,$1.retired,$1.hidden) && $0.readers == $1.readers } && firmAgain.projects.memories.count == firm.projects.memories.count, "memory keeps readers, edits and archive state after restart")
 expect(firmAgain.business == firmBook && firmAgain.customers == firmCustomers, "systems survive restart")
-firmBook.knowledge!.append(Knowledge(.rules,String(repeating:"长",count:Knowledge.limit)))
-do { try firmBook.validate(); fatalError("limit ignored") } catch { expect(error.localizedDescription.contains("2000"), "company knowledge stays short") }
+do {
+    var crowded = firm.projects
+    for _ in 0..<7 { try crowded.add(String(repeating:"长",count:300), kind:.convention, project:ProjectMemory.company, readers:[]) }
+    fatalError("limit ignored")
+} catch { expect(error.localizedDescription.contains("2000"), "company memory stays short") }
 let firmTool = MemoryInterface(engine:.claude,database:firmURL)
 let firmRecall = firmTool.answer(#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"myteam_recall","arguments":{"project":"\#(sharedRoot.path)"}}}"#)!
 expect(firmRecall.contains("首选买家是独立开发者") && firmRecall.contains("愿付 99 元") && !firmRecall.contains("待办\\\",\\\"text\\\":\\\"访谈 left7410"), "directly opened tools get the same knowledge, without closed items")
@@ -2209,7 +2208,6 @@ try checkVault()
 try checkResources()
 try await checkDiscovery()
 try await checkDistribution()
-try await checkAccountClient()
 try await checkWriteLock()
 try await checkDatabaseWriteQueue()
 try checkDatabaseConcurrency()

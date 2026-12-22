@@ -158,7 +158,7 @@ struct SessionBoard: View {
                 }.buttonStyle(.borderless).help("检查更新").disabled(!store.live)
             }
             if selectedCount > 0 || sharing {
-                Button(sharing ? "正在整理…" : "整理为共享资料 (\(selectedCount))") { shareChosen() }
+                Button(sharing ? "正在整理…" : "整理为共享记忆 (\(selectedCount))") { shareChosen() }
                     .buttonStyle(SoftButton(strong: true)).disabled(sharing || store.catalogBusy || !store.live || selectedCount == 0)
                     .help("仅提取已选会话的脱敏主题摘要，不会把原文发给 AI。")
             }

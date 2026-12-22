@@ -5,7 +5,7 @@ extension SQLiteConnection {
     /// Raise this whenever a table, a column or a stored JSON shape changes. Older builds only accept the
     /// versions they know, so they refuse a newer file instead of decoding it, dropping the fields they
     /// do not know and writing the rest back.
-    static let teamSchemaVersion = 3
+    static let teamSchemaVersion = 4
 
     func prepareTeamSchema() throws {
         let version = try first("PRAGMA user_version")
@@ -134,12 +134,7 @@ extension SQLiteConnection {
               employee TEXT NOT NULL, tool TEXT NOT NULL, project TEXT NOT NULL, thread TEXT, started REAL, finished REAL NOT NULL,
               outcome TEXT NOT NULL, instruction TEXT NOT NULL, files TEXT)
             """)
-        try sql("""
-            CREATE TABLE IF NOT EXISTS project_memories(
-              seq INTEGER PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL,
-              employee_id TEXT NOT NULL REFERENCES employees(id), employee TEXT NOT NULL, tool TEXT NOT NULL, thread TEXT,
-              run_id TEXT NOT NULL REFERENCES agent_runs(id), created REAL NOT NULL, hidden INTEGER NOT NULL CHECK(hidden IN (0,1)))
-            """)
+        try sql("CREATE TABLE IF NOT EXISTS project_memories" + Self.memoryColumns)
         try sql("""
             CREATE TABLE IF NOT EXISTS employee_backups(
               employee_id TEXT NOT NULL REFERENCES employees(id), position INTEGER NOT NULL, tool TEXT NOT NULL,
@@ -194,6 +189,7 @@ extension SQLiteConnection {
         try sql("CREATE TABLE IF NOT EXISTS vault_meta(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS brief_choices(item TEXT PRIMARY KEY NOT NULL, choice TEXT NOT NULL)")
         try sql("CREATE INDEX IF NOT EXISTS memories_by_project ON project_memories(project,seq)")
+        try unifyMemories()
         guard try first("PRAGMA quick_check") == "ok", try first("PRAGMA foreign_key_check") == nil else {
             throw ClientError("数据库一致性检查未通过，已停止写入。")
         }

@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.26.39</string>
+	<string>0.26.40</string>
 	<key>CFBundleVersion</key>
-	<string>170</string>
+	<string>171</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSHighResolutionCapable</key>
@@ -24,10 +24,5 @@
 	<string>点击听写后使用麦克风，将语音转成可编辑的草稿。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>在本机识别普通话，识别出的文字只会填入输入框，确认后才发送。</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
 </dict>
 </plist>

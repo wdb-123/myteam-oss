@@ -33,6 +33,8 @@ package final class WorkspaceRouter {
     package private(set) var fileBoard: FileBoardRoute?
     package private(set) var desktopMember: Role?
     package private(set) var studio = StudioTarget()
+    /// The computers page also keeps the device cards that platform staff maintain.
+    package var showingDevices = false
 
     package init() {}
 
@@ -54,7 +56,14 @@ package final class WorkspaceRouter {
         if desktop != nil || desktopMember != nil { desktopMember = desktop }
     }
 
-    package func openDesktop(for member: Role?) { show(.desktops, desktop: member) }
+    package func openDesktop(for member: Role?) {
+        if showingDevices { showingDevices = false }
+        show(.desktops, desktop: member)
+    }
+    package func openDevices() {
+        show(.desktops)
+        if !showingDevices { showingDevices = true }
+    }
 
     package func openBoard(_ route: FileBoardRoute) { fileBoard = route }
     package func dismissBoard() {

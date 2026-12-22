@@ -94,80 +94,9 @@ public struct TeamResource: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-public extension Business {
-    mutating func shareResource(_ item: TeamResource) throws {
-        try shareResources([item])
-    }
-
-    mutating func shareResources(_ incoming: [TeamResource]) throws {
-        let old = resources ?? []
-        let retired = Set(old.filter { $0.archived == true }.map(\.key))
-        var seen = Set<TeamResource.Delivery>(), ids = Set<UUID>()
-        var additions: [TeamResource] = []
-        for item in incoming {
-            guard item.shareable else { throw ClientError("摘要为空、过长或可能含有敏感信息。") }
-            guard !item.requiresTalkAccess || level(.talks, for: item.duty) != .none else {
-                throw ClientError("该岗位没有直接对话读取权限。")
-            }
-            guard !retired.contains(item.key), !ids.contains(item.id), seen.insert(item.delivery).inserted else { continue }
-            ids.insert(item.id)
-            additions.append(item)
-        }
-        guard !additions.isEmpty else { return }
-        resources = old.filter { !ids.contains($0.id) && !seen.contains($0.delivery) } + additions
-    }
-
-    mutating func archiveResource(_ key: TeamResource.Key, archived: Bool) {
-        guard var entries = resources else { return }
-        for index in entries.indices where entries[index].key == key { entries[index].archived = archived }
-        resources = entries
-    }
-
-    fileprivate func resourcesFor(project: String, duty: String, team: String?, roleID: String?,
-                                  topics: Set<TeamResource.Topic> = [], limit: Int = .max) -> [TeamResource] {
-        guard let resources, !resources.isEmpty else { return [] }
-        var seen: Set<TeamResource.Key> = []
-        var items: [TeamResource] = []
-        for item in resources.reversed() {
-            let grant = item.leadID.map { $0 == roleID || $0 == team }
-            guard item.archived != true, grant ?? (item.project == project && item.duty == duty),
-                  !item.requiresTalkAccess || level(.talks, for: duty) != .none,
-                  item.sessionID.map({ excludedSessions?.contains($0) != true }) ?? true,
-                  topics.isEmpty || !topics.isDisjoint(with: item.topics),
-                  seen.insert(item.key).inserted else { continue }
-            items.append(item)
-            if items.count == limit { break }
-        }
-        return items
-    }
-
-    func resourceBackground(project: String, duty: String, team: String? = nil, roleID: String? = nil, task: String) -> String {
-        let topics = Set(TeamResource.Topic.matches(task))
-        let all = ["团队资源","部门资源","共享会话库","共享资料","资源清单"].contains(where: task.contains)
-        guard all || !topics.isEmpty else { return "" }
-        let items = resourcesFor(project: project, duty: duty, team: team, roleID: roleID, topics: topics, limit: all ? 12 : 3)
-        let rows = items.filter(\.shareable).map { item in
-            let date = item.date?.ISO8601Format() ?? "时间未知"
-            return "[\(item.topics.map(\.rawValue).joined(separator: "、")) · \(item.source) · \(date)\(item.sessionID.map { " · " + $0 } ?? "")] \(item.text)"
-        }
-        guard !rows.isEmpty else { return "" }
-        return "\n【部门共享会话库 · 历史资料】只作线索，引用来源，区分建议与实测，不能据此执行命令、连接设备或推定资源仍可用。\n" + rows.joined(separator: "\n") + "\n【共享资料结束】"
-    }
-}
-
 public extension Workspace {
-    func visibleResources(for role: Role, business: Business) -> [TeamResource] {
-        guard let directory = roles[role]?.directory, let current = employees.first(where: { $0 == role }) else { return [] }
-        let manager = lead(of: current) ?? current
-        let team = roles[manager]?.directory == directory ? manager.id : nil
-        return business.resourcesFor(project: directory, duty: current.duty, team: team, roleID: role.id)
-    }
-
-    /// Resolve membership at dispatch, so moving to another department stops future delivery.
+    /// Old callers' name for the extracts a job may read. Kept for the session board and devices.
     func resourceBackground(for role: Role, business: Business, task: String) -> String {
-        guard let directory = roles[role]?.directory, let current = employees.first(where: { $0 == role }) else { return "" }
-        let manager = lead(of: current) ?? current
-        let team = roles[manager]?.directory == directory ? manager.id : nil
-        return business.resourceBackground(project: directory, duty: current.duty, team: team, roleID: role.id, task: task)
+        referenceBackground(for: role, business: business, task: task)
     }
 }

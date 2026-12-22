@@ -175,10 +175,8 @@ public struct Business: Equatable, Codable, Sendable {
     public internal(set) var skillRuns: [SkillRun]?
     public internal(set) var resultFeedback: [ResultFeedback]?
     public var routineNotices: [RoutineNotice]?
-    public var resources: [TeamResource]?
     public internal(set) var conversationGuides: [String: String]?
     public var excludedSessions: Set<String>?
-    public var knowledge: [Knowledge]?
     /// Only what the user changed: system, job, level. Everything else follows the standard.
     var access: [String: [String: DataSet.Level]]?
     public init() {}
@@ -214,13 +212,10 @@ public struct Business: Equatable, Codable, Sendable {
         func named(_ text: String, _ what: String) throws {
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClientError("请填写\(what)。") }
         }
-        guard (resources ?? []).allSatisfy(\.shareable) else { throw ClientError("共享资源包含无效或敏感内容。") }
         for item in products {
             try named(item.name, "产品名称")
             for part in item.parts { try named(part.name, "物料名称") }
         }
-        for item in knowledge ?? [] { try named(item.text, "公共知识内容") }
-        guard knowledgeSize <= Knowledge.limit else { throw ClientError("公共知识合计最多 \(Knowledge.limit) 字，每位成员每次都会读。请先精简或删除旧内容。") }
         for item in routines ?? [] { try item.validate() }
         for item in todos ?? [] {
             try named(item.text, "待办内容")

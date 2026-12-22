@@ -136,7 +136,7 @@ public struct CageRuntime: Sendable {
             return state.updating(.blocked, "无法确认虚拟机安装状态，请在 Cage 中检查。")
         }
         if setup.data.required || !setup.data.prepared {
-            return state.updating(.configure, "请在 Cage 首次设置中完成 Debian 安装，返回后点「重新检查」。")
+            return state.updating(.configure, "请在 Cage 首次设置中完成 Debian 安装，返回后会重新检查。")
         }
         return state
     }

@@ -175,12 +175,14 @@ public final class TeamDatabase: @unchecked Sendable {
                     thread: r[5].flatMap(UUID.init(uuidString:)), started: self.date(r[6]), finished: finished, outcome: outcome,
                     instruction: task, files: try r[10].map { try self.decode($0) }))
             }
-            try sql("SELECT seq,project,kind,body,employee_id,employee,tool,thread,run_id,created,hidden FROM project_memories ORDER BY seq") { r in
+            try sql("SELECT seq,project,kind,body,employee_id,employee,tool,thread,run_id,created,hidden,pending,detail FROM project_memories ORDER BY seq") { r in
+                // Company knowledge and conversation extracts have neither a writer nor a run.
                 guard let seq = Int(r[0] ?? ""), let project = r[1], let kind = ProjectMemory.Kind(rawValue: r[2] ?? ""), let text = r[3],
-                      let owner = r[4], let name = r[5], let engine = Engine(rawValue: r[6] ?? ""),
-                      let run = r[8].flatMap(UUID.init(uuidString:)), let created = self.date(r[9]) else { throw CocoaError(.fileReadCorruptFile) }
-                state.projects.memories.append(ProjectMemory(seq: seq, project: project, kind: kind, text: text, employeeID: owner,
-                    employee: name, engine: engine, thread: r[7].flatMap(UUID.init(uuidString:)), run: run, created: created, hidden: r[10] == "1"))
+                      let name = r[5], let engine = Engine(rawValue: r[6] ?? ""), r[8] == nil || UUID(uuidString: r[8]!) != nil,
+                      let created = self.date(r[9]) else { throw CocoaError(.fileReadCorruptFile) }
+                state.projects.memories.append(ProjectMemory(seq: seq, project: project, kind: kind, text: text, employeeID: r[4] ?? "",
+                    employee: name, engine: engine, thread: r[7].flatMap(UUID.init(uuidString:)), run: r[8].flatMap(UUID.init(uuidString:)),
+                    created: created, hidden: r[10] == "1", pending: r[11] == "1", detail: try r[12].map { try self.decode($0) } ?? MemoryDetail()))
             }
             try sql("SELECT seq,project,kind,body,tool,created,hidden,id FROM outside_memories WHERE seq IS NOT NULL") { r in
                 guard let seq = Int(r[0] ?? ""), let note = try self.note(r) else { throw CocoaError(.fileReadCorruptFile) }
@@ -389,14 +391,20 @@ public final class TeamDatabase: @unchecked Sendable {
                 }
             }
             for (i,memory) in project.memories.enumerated() {
+                let detail = memory.detail.isEmpty ? nil : try json(memory.detail)
                 if i >= old.memories.count, let id = memory.outside {
                     try sql("UPDATE outside_memories SET seq=?,hidden=? WHERE id=? AND seq IS NULL",[String(memory.seq),memory.hidden ? "1":"0",String(id)])
                 } else if i >= old.memories.count {
-                    try sql("INSERT INTO project_memories VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                            [String(memory.seq),memory.project,memory.kind.rawValue,memory.text,memory.employeeID,memory.employee,
-                             memory.engine.rawValue,memory.thread?.uuidString,memory.run?.uuidString,seconds(memory.created),memory.hidden ? "1":"0"])
-                } else if memory.hidden != old.memories[i].hidden || memory.text != old.memories[i].text {
-                    try sql("UPDATE \(memory.outside == nil ? "project_memories" : "outside_memories") SET hidden=?,body=? WHERE seq=?",[memory.hidden ? "1":"0",memory.text,String(memory.seq)])
+                    try sql("INSERT INTO project_memories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            [String(memory.seq),memory.project,memory.kind.rawValue,memory.text,memory.employeeID.isEmpty ? nil : memory.employeeID,memory.employee,
+                             memory.engine.rawValue,memory.thread?.uuidString,memory.run?.uuidString,seconds(memory.created),memory.hidden ? "1":"0",
+                             memory.pending ? "1":"0",detail])
+                } else if memory.outside != nil, memory.hidden != old.memories[i].hidden || memory.text != old.memories[i].text {
+                    try sql("UPDATE outside_memories SET hidden=?,body=? WHERE seq=?",[memory.hidden ? "1":"0",memory.text,String(memory.seq)])
+                } else if memory.hidden != old.memories[i].hidden || memory.text != old.memories[i].text || memory.pending != old.memories[i].pending
+                            || memory.detail != old.memories[i].detail {
+                    try sql("UPDATE project_memories SET hidden=?,body=?,pending=?,detail=? WHERE seq=?",
+                            [memory.hidden ? "1":"0",memory.text,memory.pending ? "1":"0",detail,String(memory.seq)])
                 }
                 let before = i < old.memories.count ? old.memories[i] : nil
                 if memory.readers != before?.readers ?? [] || memory.retired != before?.retired ?? false {

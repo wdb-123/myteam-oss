@@ -18,7 +18,39 @@ private struct TestStudioStorage: StudioKeyStorage {
     func remove(_ provider: Publisher) throws { fatalError("Unexpected removal") }
 }
 
+/// Counts keychain reads. The change date can be moved to stand for another window replacing the item.
+private final class CountingStudioStorage: StudioKeyStorage, @unchecked Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: (reads: 0, stamp: Date(timeIntervalSince1970: 1), entry: try! PublishingAccount(profile: "demo", secret: "synthetic-first")))
+    var reads: Int { state.withLock { $0.reads } }
+    func replace(_ entry: PublishingAccount) { state.withLock { $0.entry = entry; $0.stamp += 1 } }
+    func has(_ provider: Publisher) -> Bool { true }
+    func load(_ provider: Publisher, interactive: Bool) throws -> PublishingAccount { state.withLock { $0.reads += 1; return $0.entry } }
+    func save(_ provider: Publisher, _ entry: PublishingAccount, replace: Bool) throws { self.replace(entry) }
+    func remove(_ provider: Publisher) throws {}
+    func stamp(_ provider: Publisher) -> Date? { state.withLock { $0.stamp } }
+}
+
 extension LaunchMyteam {
+    /// One refresh reads the keychain once. Each extra read can mean another password prompt.
+    static func verifyKeychainReuse() async throws {
+        let storage = CountingStudioStorage(), keys = StudioKeys(storage: storage)
+        let first = try await keys.load(.overseas, interactive: false)
+        let again = try await keys.load(.overseas)
+        precondition(again == first && storage.reads == 1, "unchanged item is read once")
+        let other = try PublishingAccount(profile: "demo", secret: "synthetic-other-window")
+        storage.replace(other)
+        let fresh = try await keys.load(.overseas)
+        precondition(fresh == other && storage.reads == 2, "a replaced item is read again")
+        let saved = try PublishingAccount(profile: "demo", secret: "synthetic-saved")
+        try await keys.save(.overseas, saved)
+        let kept = try await keys.load(.overseas)
+        precondition(kept == saved && storage.reads == 2, "a save refreshes the kept copy")
+        try await keys.remove(.overseas)
+        _ = try await keys.load(.overseas)
+        precondition(storage.reads == 3, "removal drops the kept copy")
+        print("PASS: keychain reads reused until the item changes")
+    }
+
     @MainActor static func verifyResponsiveRestore() async {
         let account = try! PublishingAccount(profile: "demo", secret: "synthetic-test")
         let noNetwork = DistributionAPI { _, _ in fatalError("Invalidated restore reached the provider") }
@@ -76,7 +108,10 @@ extension LaunchMyteam {
     @MainActor static func verifyOverseas(_ args: [String]) async throws {
         let child = args.count == 3
         guard args.count == 2 || (child && UUID(uuidString:args[2]) != nil) else { throw ClientError("测试参数无效") }
-        if !child { await verifyResponsiveRestore() }
+        if !child {
+            try await verifyKeychainReuse()
+            await verifyResponsiveRestore()
+        }
         let id = child ? UUID(uuidString:args[2])! : UUID()
         let keys = StudioKeys(testID:id)
         let api = DistributionAPI { request,file in

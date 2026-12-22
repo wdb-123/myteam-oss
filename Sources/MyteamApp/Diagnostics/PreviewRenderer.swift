@@ -152,7 +152,9 @@ extension LaunchMyteam {
         case "--render-skills": NSSize(width:720,height:820)
         default: NSSize(width:1440,height:900)
         }
-        let bounds = NSRect(origin:.zero,size:size)
+        // MYTEAM_RENDER_WIDTH checks layouts at a chosen window width.
+        let width = ProcessInfo.processInfo.environment["MYTEAM_RENDER_WIDTH"].flatMap(Double.init).map { CGFloat($0) }
+        let bounds = NSRect(origin:.zero,size:NSSize(width: width ?? size.width, height: size.height))
         let content = switch mode {
         case "--render-secretary": AnyView(SecretaryEditor(store: store))
         case "--render-form": AnyView(EmployeeEditor(store: store, form:store.form(for:store.active[0])))

@@ -103,4 +103,4 @@ PY
 # 只保留最近几个安装包
 { ls -t "$downloads"/Myteam-*.dmg "$downloads"/Myteam-*.zip 2>/dev/null || true; } | tail -n +$((keep + 1)) | while read -r old; do rm -f "$old"; done
 
-echo "官网下载已更新：website/downloads/$file_name（$((size / 1048576)) MB）"
+echo "官网下载已更新：website/downloads/${file_name}（$((size / 1048576)) MB）"

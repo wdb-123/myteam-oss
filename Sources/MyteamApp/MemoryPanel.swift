@@ -1,16 +1,30 @@
 import SwiftUI
 import MyteamCore
 
-/// Who knows what: the company's knowledge, each job's memory, access to the systems, and the full record behind it.
+/// One place for what the team shares. Memory is one list, whatever it came from; the raw record is
+/// what it was taken from; access decides who reads which system.
 struct MemoryPanel: View {
     let store: DemoStore
     var visible = true
-    private enum Page: String { case knowledge, notes, access, talks, runs, resources, library, devices }
-    private var page: Page { Page(rawValue: store.infoTab) ?? .access }
-    /// Nil shows every job.
-    @State private var duty: String?
-    @State private var archived = false
+    /// Raw values are stored in settings. Older values still open the tab they moved to.
+    private enum Page: String { case notes, resources, talks, runs, access }
+    private enum Tab: String, CaseIterable { case memory = "共享记忆", record = "原始记录", access = "权限" }
+    private enum Status: String, CaseIterable { case inUse = "使用中", pending = "待批准", archived = "已归档" }
+    private var page: Page {
+        switch store.infoTab {
+        case "knowledge", "library", "devices": .notes
+        default: Page(rawValue: store.infoTab) ?? .notes
+        }
+    }
+    /// Nil is the whole company.
+    @State private var scope: String?
+    @State private var kind: ProjectMemory.Kind?
+    @State private var origin: ProjectMemory.Origin?
+    /// Shows only what this member is given.
+    @State private var viewer: String?
+    @State private var status = Status.inUse
     @State private var editing: ProjectMemory?
+    @State private var adding = false
     @State private var actions: ProjectMemory?
     /// Put together in the background. Nil while that happens.
     @State private var talks: [TimelineEntry]?
@@ -23,71 +37,60 @@ struct MemoryPanel: View {
         return Set(bound + store.workspace.memoryProjects).sorted()
     }
 
+    private var tab: Tab {
+        switch page {
+        case .notes: .memory
+        case .access: .access
+        default: .record
+        }
+    }
+
     var body: some View {
-        // The global tabs do not consume the project index or any of its history.
-        let scoped = visible && (page == .notes || page == .talks || page == .runs)
-        let projects = scoped ? projectPaths : []
-        let project = scoped ? store.memoryProject ?? projects.first : nil
+        // Only the record tabs read the project index and its history.
+        let projects = visible ? projectPaths : []
+        let project = store.memoryProject ?? projects.first
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                // Project filters only apply to project history and notes.
-                if projects.count > 1 {
-                    Picker("项目", selection: Binding(get: { project }, set: { store.memoryProject = $0 })) {
-                        ForEach(projects, id: \.self) { path in
-                            Text(URL(fileURLWithPath: path).lastPathComponent).tag(Optional(path))
-                        }
-                    }.labelsHidden().frame(maxWidth: 160).help(project ?? "")
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 2) {
-                        ForEach(sections, id: \.0) { tab($0.1, $0.0) }
-                    }.padding(3).background(Palette.tan.opacity(0.5), in: RoundedRectangle(cornerRadius: 9)).fixedSize()
-                    Picker("公司信息", selection: Binding(get: { category.rawValue }, set: { store.infoTab = $0 })) {
-                        ForEach(sections, id: \.0) { Text($0.1).tag($0.0.rawValue) }
-                    }.labelsHidden().frame(width: 128)
+                Picker("共享记忆", selection: Binding(get: { tab }, set: { choice in
+                    store.infoTab = switch choice { case .memory: Page.notes.rawValue; case .record: Page.resources.rawValue; case .access: Page.access.rawValue }
+                })) {
+                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                if tab == .record {
+                    Picker("记录", selection: Binding(get: { page.rawValue }, set: { store.infoTab = $0 })) {
+                        Text("会话").tag(Page.resources.rawValue)
+                        Text("时间线").tag(Page.talks.rawValue)
+                        Text("执行记录").tag(Page.runs.rawValue)
+                    }.labelsHidden().fixedSize()
+                    if page != .resources, projects.count > 1 {
+                        Picker("项目", selection: Binding(get: { project }, set: { store.memoryProject = $0 })) {
+                            ForEach(projects, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag(Optional($0)) }
+                        }.labelsHidden().frame(maxWidth: 160).help(project ?? "")
+                    }
                 }
                 Spacer()
                 if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).font(.callout) }
-                Menu("迁移") {
-                    Button("打包带走…") { store.packEverything() }
-                    Button("从迁移包恢复…") { store.unpackEverything() }
-                    Divider()
-                    Button("换过账号，重新接上对话") { store.reconnectTools() }
-                }.fixedSize().disabled(!store.live || store.running || store.moving != nil || store.restored)
-                    .help("把项目文件、团队、记忆和对话带到另一台电脑或另一个账号")
             }
-            if !subpages.isEmpty {
-                Picker("查看", selection: Binding(get: { page.rawValue }, set: { store.infoTab = $0 })) {
-                    ForEach(subpages, id: \.0) { Text($0.1).tag($0.0.rawValue) }
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-            }
-            Text(about)
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
-            if visible && page == .notes {
-                HStack(spacing: 10) {
-                    Picker("岗位", selection: $duty) {
-                        Text("全部岗位").tag(String?.none)
-                        ForEach(duties, id: \.self) { Text($0).tag(Optional($0)) }
-                    }.labelsHidden().fixedSize()
-                    Toggle("只看已归档", isOn: $archived)
-                }
-            }
+            Text(about).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+            if visible && tab == .memory { filters(projects) }
             Divider()
             ZStack {
-                RetainedPage(active: page == .knowledge) {
-                    ScrollView { KnowledgeBoard(store: store).padding(2) }
-                }
                 RetainedPage(active: page == .access) {
-                    ScrollView { VStack(alignment: .leading, spacing: 12) { AccessBoard(store: store, duties: duties) }.padding(2) }
+                    ScrollView { AccessBoard(store: store, duties: duties).padding(2) }
                 }
                 RetainedPage(active: page == .resources) {
                     SessionBoard(store: store)
                 }
-                if visible && page == .library {
-                    SharedResourceBoard(store: store)
-                } else if visible && page == .devices {
-                    DeviceBoard(store: store)
-                } else if scoped {
+                if visible && page == .notes {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            let memories = shownMemories
+                            if memories.isEmpty { empty(emptyText) }
+                            ForEach(memories.prefix(limit)) { memory in row(memory) }
+                            if memories.count > limit { Button("显示更早的（还有 \(memories.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
+                        }.padding(2)
+                    }
+                } else if visible && (page == .talks || page == .runs) {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 8) {
                             if page == .talks {
@@ -98,23 +101,11 @@ struct MemoryPanel: View {
                                     ForEach(talks.suffix(limit).reversed()) { entry in row(entry) }
                                     if talks.count > limit { Button("显示更早的（还有 \(talks.count - limit) 轮）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
                                 }
-                            } else if page == .runs {
+                            } else {
                                 let runs = store.workspace.runs.reversed().filter { $0.directory == project }
                                 if runs.isEmpty { empty("还没有执行记录。") }
                                 ForEach(runs.prefix(limit)) { run in row(run) }
                                 if runs.count > limit { Button("显示更早的（还有 \(runs.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
-                            } else {
-                                let team = store.workspace
-                                let owners = Dictionary(uniqueKeysWithValues: team.employees.map { ($0.id, $0.duty) })
-                                let memories = team.memories.reversed().filter { item in
-                                    guard !item.hidden, item.project == project, item.retired == archived else { return false }
-                                    guard let duty else { return true }
-                                    let audience = team.audience(of: item, owner: owners[item.employeeID])
-                                    return audience.contains(duty) || audience.contains(ProjectMemory.everyone)
-                                }
-                                if memories.isEmpty { empty(archived ? "没有已归档的记录。" : "还没有记录。员工完成任务后会自动写入。") }
-                                ForEach(memories.prefix(limit)) { memory in row(memory, audience: team.audience(of: memory, owner: owners[memory.employeeID])) }
-                                if memories.count > limit { Button("显示更早的（还有 \(memories.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
                             }
                         }.padding(2)
                     }.id(page)
@@ -122,7 +113,9 @@ struct MemoryPanel: View {
             }
         }.frame(maxHeight: .infinity, alignment: .top)
             .onChange(of: page) { limit = 20 }
+            .onChange(of: [scope ?? "", kind?.rawValue ?? "", origin?.rawValue ?? "", viewer ?? "", status.rawValue]) { limit = 20 }
             .sheet(item: $editing) { MemoryEditor(store: store, memory: $0) }
+            .sheet(isPresented: $adding) { MemoryComposer(store: store, project: scope ?? ProjectMemory.company, duties: duties) }
             .task(id: [project ?? "", visible && page == .talks ? String(store.workspace.events.count) : ""]) {
                 if shown != project { talks = nil; opened = []; limit = 20; shown = project }
                 guard visible, page == .talks else { return }
@@ -132,34 +125,67 @@ struct MemoryPanel: View {
             }
     }
 
-    private let sections: [(Page, String)] = [
-        (.access, "团队知识与权限"), (.resources, "对话档案"), (.runs, "执行记录"), (.devices, "设备运维")
-    ]
-
-    private var category: Page {
-        switch page {
-        case .knowledge, .notes, .library: .access
-        case .talks: .resources
-        default: page
+    private func filters(_ projects: [String]) -> some View {
+        let team = store.workspace
+        let waiting = team.memories.filter { $0.pending && !$0.hidden }.count
+        let members = team.active + [team.secretary]
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Picker("范围", selection: $scope) {
+                    Text("全公司").tag(String?.none)
+                    ForEach(projects, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag(Optional($0)) }
+                }.labelsHidden().fixedSize().help(scope ?? "所有岗位每次任务都会读")
+                Picker("类型", selection: $kind) {
+                    Text("全部类型").tag(ProjectMemory.Kind?.none)
+                    ForEach(ProjectMemory.Kind.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }.labelsHidden().fixedSize()
+                Picker("来源", selection: $origin) {
+                    Text("全部来源").tag(ProjectMemory.Origin?.none)
+                    ForEach(ProjectMemory.Origin.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                }.labelsHidden().fixedSize()
+                Picker("以谁的视角", selection: $viewer) {
+                    Text("所有人").tag(String?.none)
+                    ForEach(members) { Text("\($0.title) 能看到的").tag(Optional($0.id)) }
+                }.labelsHidden().fixedSize().help("只显示这位员工会收到的记忆")
+                Spacer()
+                Button { adding = true } label: { Label("添加", systemImage: "plus") }.buttonStyle(SoftButton(strong: true))
+                    .disabled(!store.live).help(scope == nil ? "写给全公司的记忆" : "写给这个项目的记忆")
+            }
+            HStack(spacing: 10) {
+                Picker("状态", selection: $status) {
+                    ForEach(Status.allCases, id: \.self) { item in
+                        Text(item == .pending && waiting > 0 ? "待批准 \(waiting)" : item.rawValue).tag(item)
+                    }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                if scope == nil {
+                    Text("全公司已用 \(team.companySize) / \(ProjectMemory.companyLimit) 字").font(.caption).foregroundStyle(Palette.fine)
+                }
+            }
         }
     }
 
-    private var subpages: [(Page, String)] {
-        switch category {
-        case .access: [(.access, "员工能看什么"), (.knowledge, "公共知识"), (.notes, "岗位记忆"), (.library, "共享资料")]
-        case .resources: [(.resources, "会话说明与原文"), (.talks, "项目时间线")]
-        default: []
+    /// Newest first. Every filter narrows the same list.
+    private var shownMemories: [ProjectMemory] {
+        let team = store.workspace
+        let place = scope ?? ProjectMemory.company
+        let sees = viewer.flatMap { id in (team.active + [team.secretary]).first { $0.id == id } }.map { team.readable(by: $0, business: store.business) }
+        return team.memories.reversed().filter { item in
+            guard !item.hidden, item.project == place || status == .pending && scope == nil else { return false }
+            switch status {
+            case .inUse: guard item.inUse else { return false }
+            case .pending: guard item.pending else { return false }
+            case .archived: guard item.retired else { return false }
+            }
+            return (kind.map { item.kind == $0 } ?? true) && (origin.map { item.origin == $0 } ?? true) && (sees?(item) ?? true)
         }
     }
 
-    private func tab(_ title: String, _ target: Page) -> some View {
-        let selected = category == target
-        return Button { store.infoTab = target.rawValue } label: {
-            Text(title).fontWeight(selected ? .semibold : .regular).lineLimit(1)
-                .padding(.horizontal, 10).frame(height: 27)
-                .background(selected ? Palette.page : .clear, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    private var emptyText: String {
+        switch status {
+        case .pending: "没有等你批准的记忆。"
+        case .archived: "没有已归档的记忆。"
+        case .inUse: scope == nil ? "还没有全公司记忆。点「添加」写下所有人都要遵守的事。" : "还没有记录。员工完成任务后会自动写入。"
+        }
     }
 
     private func row(_ entry: TimelineEntry) -> some View {
@@ -192,14 +218,11 @@ struct MemoryPanel: View {
 
     private var about: String {
         switch page {
-        case .knowledge: "公共知识经你批准后发给所有岗位。各 AI 的项目对话自动收录到「对话档案」，员工按权限查阅。"
-        case .notes: "岗位记忆是短小、可持续的决策、约定、进度和待办，会在相关岗位的下一次任务中自动带入；它不是原文档案，也不保存完整对话。"
-        case .access: "所有岗位默认可全局查阅本机已同步的工具对话。选择员工查看可读范围。下方权限按岗位生效。"
-        case .library: "这里只管理提取的摘要。同项目同内容合并显示，停用会停止后续投递，原文仍保留。要限制原文，请到「对话档案」停用自动检索。"
-        case .devices: "每台设备一张卡片，存在项目的「设备运维」文件夹，由平台运维维护。技术员工可申请使用已存密码检查设备。你在通知里批准一次，本机代为登录，只把检查结果交给员工。"
-        case .resources: "在岗员工默认可跨项目查阅。指定负责人会限制自动检索，勾选仅用于整理摘要。展开项目看说明，点标题查原文。"
-        case .talks: "全部对话是只读检索视图：按项目查看完整群聊和工具对话，供你查证，不会自动成为岗位记忆。"
-        case .runs: "执行记录是审计视图：工具、运行状态、结果和改动文件。它证明任务怎么执行，不等于岗位记忆或共享资料。"
+        case .notes: "所有共享记忆在一处：全公司的约定、岗位写下的决策和进度、从会话整理的资料、外部工具记下的内容。员工建议写给全公司的先进「待批准」。进度每人每项目只留最近 \(ProjectMemory.progressKept) 条。"
+        case .access: "按岗位设置能看和登记哪些业务资料。「对话」一列决定能否查阅工具会话和会话整理的资料。"
+        case .resources: "本机三个工具的会话。可指定负责人、归到项目，或把选中的会话整理为共享记忆。"
+        case .talks: "项目时间线是只读的：完整群聊和工具对话，供你查证。"
+        case .runs: "执行记录是审计视图：工具、运行状态、结果和改动文件。"
         }
     }
 
@@ -212,16 +235,21 @@ struct MemoryPanel: View {
             .font(.caption).foregroundStyle(Palette.fine)
     }
 
-    private func row(_ memory: ProjectMemory, audience: [String]) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(memory.kind.rawValue).font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
+    private func row(_ memory: ProjectMemory) -> some View {
+        let audience = store.workspace.audience(of: memory)
+        let from = memory.detail.source ?? "\(memory.employee) · \(memory.engine.rawValue)"
+        return HStack(alignment: .top, spacing: 10) {
+            Text(memory.detail.topic ?? memory.kind.rawValue).font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
                 .background(Palette.tan, in: Capsule())
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: memory.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Text("给 \(audience.joined(separator: "、")) · \(memory.employee) · \(memory.engine.rawValue) · \(memory.created.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(Palette.fine)
+                Text("给 \(audience.joined(separator: "、")) · \(memory.origin.rawValue) · \(from) · \(memory.created.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption).foregroundStyle(Palette.fine).lineLimit(2)
             }
             Spacer(minLength: 0)
+            if memory.pending {
+                Button("批准") { store.curate { try $0.approve(memory) } }.buttonStyle(SoftButton(strong: true))
+            }
             Button { actions = memory } label: {
                 Image(systemName: "ellipsis").frame(width: 24, height: 22).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("管理这条记忆").help("编辑、设置可见岗位、归档或删除")
@@ -235,23 +263,24 @@ struct MemoryPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Button("编辑") { actions = nil; editing = memory }
             Menu("还给谁看") {
-                Toggle("全员", isOn: reader(memory, ProjectMemory.everyone))
-                Divider()
+                if memory.kind != .reference { Toggle("全员", isOn: reader(memory, ProjectMemory.everyone)); Divider() }
                 ForEach(duties, id: \.self) { Toggle($0, isOn: reader(memory, $0)) }
             }
-            Button(memory.retired ? "恢复使用" : "归档") {
-                actions = nil
-                store.curate { $0.retire(memory, !memory.retired) }
+            if !memory.pending {
+                Button(memory.retired ? "恢复使用" : "归档") {
+                    actions = nil
+                    store.curate { $0.retire(memory, !memory.retired) }
+                }
             }
             Divider()
-            Button("删除", role: .destructive) { actions = nil; store.curate { $0.forget(memory) } }
+            Button(memory.pending ? "不采用" : "删除", role: .destructive) { actions = nil; store.curate { $0.forget(memory) } }
             Text("归档或删除后，以后派活不再附上。已发送过的对话仍可能记得。")
                 .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }.padding(12).frame(width: 216)
     }
 
     private func reader(_ memory: ProjectMemory, _ duty: String) -> Binding<Bool> {
-        Binding(get: { store.workspace.audience(of: memory).contains(duty) }, set: { on in
+        Binding(get: { memory.kind == .reference ? memory.readers.contains(duty) : store.workspace.audience(of: memory).contains(duty) }, set: { on in
             store.curate { $0.address(memory, to: on ? memory.readers + [duty] : memory.readers.filter { $0 != duty }) }
         })
     }
@@ -277,109 +306,57 @@ struct MemoryPanel: View {
     }
 }
 
-/// The company's knowledge, by topic. Suggestions from members come first.
-private struct KnowledgeBoard: View {
+/// A memory the user writes, for the whole company or one project.
+private struct MemoryComposer: View {
     let store: DemoStore
-    @State private var editing: Knowledge?
-
-    var body: some View {
-        let business = store.business
-        let approved = Dictionary(grouping: business.approvedKnowledge, by: \.topic)
-        LazyVStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("已用 \(business.knowledgeSize) / \(Knowledge.limit) 字").font(.caption).foregroundStyle(Palette.fine)
-                Spacer()
-                Menu {
-                    ForEach(Knowledge.Topic.allCases, id: \.self) { topic in
-                        Button(topic.rawValue) { editing = Knowledge(topic, "") }
-                    }
-                } label: {
-                    Label("添加知识", systemImage: "plus")
-                }.fixedSize().help("选择要添加的知识主题")
-            }
-            let ideas = business.suggestedKnowledge
-            if !ideas.isEmpty {
-                Text("等你批准 \(ideas.count)").fontWeight(.semibold)
-                ForEach(ideas) { item in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: item.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        HStack(spacing: 8) {
-                            Text("\(item.topic.rawValue) · \(item.author ?? "你")建议").font(.caption).foregroundStyle(Palette.fine)
-                            Spacer()
-                            Button("批准") { approve(item) }.buttonStyle(SoftButton(strong: true))
-                            Menu {
-                                Button("修改建议…") { editing = item }
-                                Button("不采用", role: .destructive) { remove(item) }
-                            } label: {
-                                Image(systemName: "ellipsis.circle")
-                            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                                .accessibilityLabel("建议操作").help("修改或不采用")
-                        }
-                    }.card(0.75)
-                }
-            }
-            ForEach(Knowledge.Topic.allCases, id: \.self) { topic in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(topic.rawValue).fontWeight(.semibold)
-                        Text(topic.hint).font(.caption).foregroundStyle(Palette.fine)
-                        Spacer()
-                    }
-                    ForEach(approved[topic, default: []]) { item in
-                        HStack(alignment: .top) {
-                            Text(verbatim: item.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
-                            Button { editing = item } label: {
-                                Label("编辑", systemImage: "pencil").labelStyle(.iconOnly)
-                            }.buttonStyle(.borderless).help("编辑这条知识")
-                        }.padding(9).frame(maxWidth: .infinity, alignment: .leading).RPGFrame(Palette.page)
-                    }
-                }
-            }
-        }.sheet(item: $editing) { KnowledgeEditor(store: store, item: $0) }
-    }
-
-    private func approve(_ item: Knowledge) {
-        store.edit { book in if let i = book.knowledge?.firstIndex(where: { $0.id == item.id }) { book.knowledge![i].approved = true; book.knowledge![i].updated = Date() } }
-    }
-    private func remove(_ item: Knowledge) { store.edit { $0.knowledge?.removeAll { $0.id == item.id } } }
-}
-
-struct KnowledgeEditor: View {
-    let store: DemoStore
-    @State var item: Knowledge
+    let project: String
+    let duties: [String]
+    @State private var text = ""
+    @State private var kind = ProjectMemory.Kind.convention
+    @State private var topic = Knowledge.Topic.company
+    @State private var readers: Set<String> = [ProjectMemory.everyone]
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let known = store.business.knowledge?.contains { $0.id == item.id } ?? false
+        let company = project == ProjectMemory.company
         VStack(alignment: .leading, spacing: 14) {
-            Text("公共知识").font(.title2.bold())
-            Picker("主题", selection: $item.topic) { ForEach(Knowledge.Topic.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-            TextField("内容", text: $item.text, prompt: Text(item.topic.hint), axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
-            Text("保存后立即对所有岗位生效。不要写密码、密钥或个人隐私。").font(.callout).foregroundStyle(Palette.fine)
+            Text(company ? "写给全公司" : "写给 \(URL(fileURLWithPath: project).lastPathComponent)").font(.title2.bold())
+            if company {
+                Picker("主题", selection: $topic) { ForEach(Knowledge.Topic.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+            } else {
+                Picker("类型", selection: $kind) { ForEach(ProjectMemory.Kind.written, id: \.self) { Text($0.rawValue).tag($0) } }
+            }
+            TextField("内容", text: $text, prompt: Text(company ? topic.hint : "一句话写清楚"), axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
+            Menu("给谁看：" + (readers.contains(ProjectMemory.everyone) ? "全员" : readers.sorted().joined(separator: "、"))) {
+                Toggle("全员", isOn: Binding(get: { readers.contains(ProjectMemory.everyone) }, set: { readers = $0 ? [ProjectMemory.everyone] : [] }))
+                Divider()
+                ForEach(duties, id: \.self) { duty in
+                    Toggle(duty, isOn: Binding(get: { readers.contains(duty) }, set: { on in
+                        readers.remove(ProjectMemory.everyone)
+                        if on { readers.insert(duty) } else { readers.remove(duty) }
+                    }))
+                }
+            }.fixedSize()
+            Text(company ? "保存后每位相关成员每次任务都会读，合计最多 \(ProjectMemory.companyLimit) 字。不要写密码、密钥或个人隐私。"
+                         : "下一次任务起发给能看到的岗位。不要写密码、密钥或个人隐私。").font(.callout).foregroundStyle(Palette.fine)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
-                if known { Button("删除", role: .destructive) { save { $0.knowledge?.removeAll { $0.id == item.id } } } }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("保存") {
-                    var next = item
-                    (next.text, next.approved, next.updated) = (item.text.trimmingCharacters(in: .whitespacesAndNewlines), true, Date())
-                    save { book in
-                        if let i = book.knowledge?.firstIndex(where: { $0.id == next.id }) { book.knowledge![i] = next } else { book.knowledge = (book.knowledge ?? []) + [next] }
-                    }
-                }.keyboardShortcut(.defaultAction)
+                    do {
+                        try store.commit { try $0.projects.add(text, kind: company ? (topic == .decisions ? .decision : .convention) : kind, project: project,
+                                                               readers: Array(readers), topic: company ? topic : nil) }
+                        dismiss()
+                    } catch { self.error = error.localizedDescription }
+                }.keyboardShortcut(.defaultAction).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }.padding(22).frame(width: 500).foregroundStyle(Palette.ink).background(Palette.paper)
     }
-
-    private func save(_ change: (inout Business) -> Void) {
-        do { try store.updateBusiness(change); dismiss() } catch { self.error = error.localizedDescription }
-    }
 }
 
-private struct MemoryEditor: View {
+struct MemoryEditor: View {
     let store: DemoStore
     let memory: ProjectMemory
     @State private var text: String
@@ -390,11 +367,19 @@ private struct MemoryEditor: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("编辑\(memory.kind.rawValue)").font(.title2.bold())
             TextField("内容", text: $text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
-            Text("最多 300 字。已经读过旧内容的成员，下次任务会收到新内容。").font(.callout).foregroundStyle(Palette.fine)
+            Text(memory.isCompany ? "全公司记忆每次任务都会读，改后立即生效。" : "最多 300 字。已经读过旧内容的成员，下次任务会收到新内容。")
+                .font(.callout).foregroundStyle(Palette.fine)
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") { store.curate { try $0.rewrite(memory, as: text) }; dismiss() }.keyboardShortcut(.defaultAction)
+                // Editing a suggestion is how the user accepts a corrected version of it.
+                Button(memory.pending ? "保存并批准" : "保存") {
+                    store.curate { team in
+                        try team.rewrite(memory, as: text)
+                        if memory.pending, let changed = team.memories.first(where: { $0.seq == memory.seq }) { try team.approve(changed) }
+                    }
+                    dismiss()
+                }.keyboardShortcut(.defaultAction)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }.padding(22).frame(width: 500).foregroundStyle(Palette.ink).background(Palette.paper)
@@ -410,7 +395,6 @@ private struct AccessBoard: View {
 
     var body: some View {
         let business = store.business
-        EmployeeKnowledge(store: store)
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
             GridRow {
                 Text("岗位")

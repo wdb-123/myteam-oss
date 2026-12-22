@@ -31,7 +31,7 @@ subject=$(git log -1 --format=%s HEAD)
 
 if [[ $mode == release ]]; then
   if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    echo "私有仓库已有 $tag。发新版先改 Support/Info.plist 的版本号并提交。" >&2; exit 1
+    echo "私有仓库已有 ${tag}。发新版先改 Support/Info.plist 的版本号并提交。" >&2; exit 1
   fi
   if ! git diff --quiet HEAD -- Support/Info.plist; then
     echo 'Support/Info.plist 有未提交的改动，先提交再发布。' >&2; exit 1
@@ -77,7 +77,7 @@ if [[ -n "$scan" ]]; then
   exit 1
 fi
 files=$(find "$export_dir" -type f | wc -l | tr -d ' ')
-echo "开源快照：$files 个文件，来自 $head（$subject），版本 $version（$build）"
+echo "开源快照：$files 个文件，来自 ${head}（${subject}），版本 ${version}（${build}）"
 [[ $mode == dry ]] && { echo "只做了检查，快照在 $export_dir"; exit 0; }
 
 if [[ ! -d "$clone/.git" ]]; then
@@ -106,12 +106,12 @@ fi
 
 if [[ $mode == release ]]; then
   if git -C "$clone" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-    echo "开源仓库已有 $tag，没有重复发布。" >&2; exit 1
+    echo "开源仓库已有 ${tag}，没有重复发布。" >&2; exit 1
   fi
   git -C "$clone" -c user.name="$author_name" -c user.email="$author_email" \
     tag -a "$tag" -m "Myteam $version ($build)"
   git -C "$clone" push -q origin "$tag"
   git -c user.name="$author_name" -c user.email="$author_email" tag -a "$tag" -m "Myteam $version ($build)" HEAD
   git push -q origin "$tag" || echo "私有仓库 tag $tag 已建好，但推送失败，稍后执行：git push origin $tag" >&2
-  echo "已打 $tag。构建和发布进度：https://github.com/$repo/actions"
+  echo "已打 ${tag}。构建和发布进度：https://github.com/$repo/actions"
 fi
