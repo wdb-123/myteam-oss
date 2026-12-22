@@ -49,3 +49,7 @@ workspace-v*.json
 /website/downloads/
 /website/assets/*.mp4
 /website/server/data/
+
+# Claude Code session worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json

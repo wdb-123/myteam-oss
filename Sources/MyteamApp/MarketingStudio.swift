@@ -48,6 +48,22 @@ struct MarketingStudio: View {
         studio.store.activePage == .studio && !inDetail && (studio.tab == .accounts || studio.tab == .send)
     }
 
+    private var footer: some View {
+    HStack {
+        if studio.busy { ProgressView().controlSize(.small) }
+        Text(studio.status.isEmpty ? footnote : studio.status).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
+        Spacer()
+        if studio.tab == .edit {
+            Button("保存") { _ = studio.saveIfNeeded() }.buttonStyle(SoftButton())
+            if studio.video != nil { Button("去发布 →") { if studio.saveIfNeeded() { studio.tab = .send } }.buttonStyle(SoftButton(strong:true)) }
+        }
+        if studio.tab == .send {
+            Button("确认分发 · \(studio.selection.chosen.count) 个平台") { if studio.saveIfNeeded() { confirm = true } }
+                .buttonStyle(SoftButton(strong:true)).disabled(!studio.canDistribute || studio.selection.chosen.isEmpty || studio.video == nil || !studio.titled || studio.overseas.loading)
+        }
+    }.frame(minHeight:34)
+    }
+
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             header
@@ -60,19 +76,7 @@ struct MarketingStudio: View {
                 }.id(studio.tab).id(inDetail)
             }
             Divider()
-            HStack {
-                if studio.busy { ProgressView().controlSize(.small) }
-                Text(studio.status.isEmpty ? footnote : studio.status).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
-                Spacer()
-                if studio.tab == .edit {
-                    Button("保存") { _ = studio.saveIfNeeded() }.buttonStyle(SoftButton())
-                    if studio.video != nil { Button("去发布 →") { if studio.saveIfNeeded() { studio.tab = .send } }.buttonStyle(SoftButton(strong:true)) }
-                }
-                if studio.tab == .send {
-                    Button("确认分发 · \(studio.selection.chosen.count) 个平台") { if studio.saveIfNeeded() { confirm = true } }
-                        .buttonStyle(SoftButton(strong:true)).disabled(!studio.canDistribute || studio.selection.chosen.isEmpty || studio.video == nil || !studio.titled || studio.overseas.loading)
-                }
-            }.frame(minHeight:34)
+            footer
         }.font(.system(size:13)).foregroundStyle(Palette.ink)
             .disabled(studio.busy)
             .onAppear { studio.reloadFilm(); preview(studio.video) }

@@ -178,7 +178,9 @@ public struct AgentClient: Sendable {
               (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
             throw ClientError("项目目录已变化，请重新选择。")
         }
-        let writeLock = access == .workspaceWrite ? try await ProjectWriteLock.acquire(directory: directory) : nil
+        let writeLock = access == .workspaceWrite ? try await ProjectWriteLock.acquire(
+            directory: directory, owner: assignment.role.title, timeout: timeout,
+            waiting: { holder in progress?([AgentStep(.tool, "排队中：\(holder ?? "另一位成员")正在写入这个项目，完成后自动开始")]) }) : nil
         defer { writeLock?.release() }
         let temp = fm.temporaryDirectory.appendingPathComponent("myteam-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: temp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

@@ -180,7 +180,7 @@ import Observation
                         }
                         let image = DesktopImage.bitmap(try stream.nextFrame())
                         let received = stream.bytesReceived
-                        let current = DispatchQueue.main.sync {
+                        let current = DispatchQueue.main.sync { [weak self] in
                             guard let self, self.ssh === process else { return false }
                             self.connecting = false
                             self.timeout?.cancel()

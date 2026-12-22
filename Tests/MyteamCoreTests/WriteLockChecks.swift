@@ -20,6 +20,53 @@ func checkWriteLock() async throws {
     print("PASS: project write lock")
 }
 
+/// One message mentions two members, e.g. "@HR-大黄 @CTO-耿鬼 你们好啊".
+/// A greeting must not take the project write lock, so neither member can fail on it.
+func checkParallelMentionAccess() {
+    let members = Array(Role.allCases.prefix(2))
+    for member in members {
+        guard Assignment(role: member, instruction: "你们好啊").isSmallTalk,
+              Assignment(role: member, instruction: "@HR-大黄 @CTO-耿鬼 你们好啊 👋").isSmallTalk,
+              Assignment(role: member, instruction: "谢谢，辛苦了！").isSmallTalk else {
+            fatalError("a greeting to several members would ask for the project write lock")
+        }
+        for work in ["你好，帮我修一下登录页的 bug", "早点把首页改成深色", "把 README 写好", "在吗？把测试跑一下"] {
+            guard !Assignment(role: member, instruction: work).isSmallTalk else { fatalError("real work ran read-only: \(work)") }
+        }
+    }
+    print("PASS: greeting several members needs no project write lock")
+}
+
+/// Two members who both write the same project: the second queues, then runs.
+func checkQueuedProjectWriters() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("myteam-write-queue-" + UUID().uuidString).path
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("myteam-lock-root-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = try await ProjectWriteLock.acquire(directory: directory, owner: "HR-大黄", timeout: .seconds(1), root: root)
+    final class Heard: @unchecked Sendable { var holder: String?; var asked = false }
+    let heard = Heard()
+    let second = Task {
+        try await ProjectWriteLock.acquire(directory: directory, owner: "CTO-耿鬼", timeout: .seconds(10), root: root) {
+            heard.asked = true
+            heard.holder = $0
+        }
+    }
+    try await Task.sleep(for: .milliseconds(800))
+    guard heard.asked, heard.holder == "HR-大黄" else { fatalError("the queued writer did not learn who holds the project") }
+    first.release()
+    let lock = try await second.value
+    do {
+        _ = try await ProjectWriteLock.acquire(directory: directory, owner: "秘书", timeout: .milliseconds(300), root: root)
+        fatalError("a third writer acquired a held project lock")
+    } catch let error as ClientError {
+        guard error.localizedDescription.contains("CTO-耿鬼"), error.localizedDescription.contains("重试") else {
+            fatalError("the busy message does not say who writes or what to do: \(error.localizedDescription)")
+        }
+    }
+    lock.release()
+    print("PASS: second project writer queues instead of failing")
+}
+
 @MainActor func checkDatabaseWriteQueue() async throws {
     let folder = try makeDatabaseTestFolder()
     defer { try? FileManager.default.removeItem(at: folder) }

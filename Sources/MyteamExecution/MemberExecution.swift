@@ -93,7 +93,7 @@ import MyteamCore
                 sync = try await CodexHistory.delta(source:source.id,branch:branch,checkpoint:seat.syncedTurn)
                 coordinator.syncStatus[role] = "已带入 \(sync?.messages.count ?? 0) 条"
             }
-            let access = alone || reviewing ? EmployeeAccess.readOnly : seat.access
+            let access = alone || reviewing || task.isSmallTalk ? EmployeeAccess.readOnly : seat.access
             let before = access == .workspaceWrite ? await FileSnapshot.capture(context.directory) : nil
             /// Files moved while this tool ran. Another writer in the same folder may be included.
             func changedFiles() async -> [String]? {

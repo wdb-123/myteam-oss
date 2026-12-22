@@ -44,6 +44,17 @@ node --test website/server/server.test.mjs
 
 GitHub 只保留 14 天的访问量。服务端启动 30 秒后和之后每 6 小时读一次，按天存进 `github_daily` 表，所以 Star 增长和访问趋势可以看得比 14 天更久。打开看板时 15 分钟内用缓存，点「从 GitHub 重新读取」会立即刷新。
 
+## 更新已上线的服务端
+
+服务器已经在跑时，只更新服务端和数据看板，不动首页、视频、安装包和 Nginx/Caddy 配置：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wdb-123/myteam-oss/main/website/server/deploy/update-server.sh -o update-server.sh
+sudo bash update-server.sh
+```
+
+脚本先备份数据库和旧代码，再替换 `server/` 和 `admin.html` 并重启；新版本起不来时自动换回旧代码和旧数据库。`bootstrap.sh` 只用于新服务器，在已装好的服务器或 80/443 已被 Nginx 占用时会直接停下，不做改动。
+
 ## 数据库维护
 
 - **版本迁移**：表结构版本记在 SQLite 的 `user_version` 里，启动时自动升级到最新。改表结构时只能在 `store.mjs` 的 `MIGRATIONS` 末尾追加一条，已发布的不要改。数据库版本比程序新时拒绝启动，防止旧版程序写坏新库。

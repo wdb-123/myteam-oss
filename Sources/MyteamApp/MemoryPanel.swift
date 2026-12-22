@@ -50,27 +50,7 @@ struct MemoryPanel: View {
         let projects = visible ? projectPaths : []
         let project = store.memoryProject ?? projects.first
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Picker("共享记忆", selection: Binding(get: { tab }, set: { choice in
-                    store.infoTab = switch choice { case .memory: Page.notes.rawValue; case .record: Page.resources.rawValue; case .access: Page.access.rawValue }
-                })) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                if tab == .record {
-                    Picker("记录", selection: Binding(get: { page.rawValue }, set: { store.infoTab = $0 })) {
-                        Text("会话").tag(Page.resources.rawValue)
-                        Text("时间线").tag(Page.talks.rawValue)
-                        Text("执行记录").tag(Page.runs.rawValue)
-                    }.labelsHidden().fixedSize()
-                    if page != .resources, projects.count > 1 {
-                        Picker("项目", selection: Binding(get: { project }, set: { store.memoryProject = $0 })) {
-                            ForEach(projects, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag(Optional($0)) }
-                        }.labelsHidden().frame(maxWidth: 160).help(project ?? "")
-                    }
-                }
-                Spacer()
-                if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).font(.callout) }
-            }
+            toolbar(projects, project)
             Text(about).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             if visible && tab == .memory { filters(projects) }
             Divider()
@@ -91,24 +71,7 @@ struct MemoryPanel: View {
                         }.padding(2)
                     }
                 } else if visible && (page == .talks || page == .runs) {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            if page == .talks {
-                                let talks = shown == project ? self.talks : nil
-                                if talks == nil { ProgressView("正在读取三个工具的对话").frame(maxWidth: .infinity).padding(.top, 60) }
-                                else if talks?.isEmpty == true { empty("这个项目还没有对话。") }
-                                if let talks {
-                                    ForEach(talks.suffix(limit).reversed()) { entry in row(entry) }
-                                    if talks.count > limit { Button("显示更早的（还有 \(talks.count - limit) 轮）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
-                                }
-                            } else {
-                                let runs = store.workspace.runs.reversed().filter { $0.directory == project }
-                                if runs.isEmpty { empty("还没有执行记录。") }
-                                ForEach(runs.prefix(limit)) { run in row(run) }
-                                if runs.count > limit { Button("显示更早的（还有 \(runs.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
-                            }
-                        }.padding(2)
-                    }.id(page)
+                    history(project)
                 }
             }
         }.frame(maxHeight: .infinity, alignment: .top)
@@ -123,6 +86,51 @@ struct MemoryPanel: View {
                 let found = await store.timeline(in: project)
                 if !Task.isCancelled { talks = found }
             }
+    }
+
+    private func toolbar(_ projects: [String], _ project: String?) -> some View {
+        HStack(spacing: 10) {
+            Picker("共享记忆", selection: Binding(get: { tab }, set: { choice in
+                store.infoTab = switch choice { case .memory: Page.notes.rawValue; case .record: Page.resources.rawValue; case .access: Page.access.rawValue }
+            })) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+            if tab == .record {
+                Picker("记录", selection: Binding(get: { page.rawValue }, set: { store.infoTab = $0 })) {
+                    Text("会话").tag(Page.resources.rawValue)
+                    Text("时间线").tag(Page.talks.rawValue)
+                    Text("执行记录").tag(Page.runs.rawValue)
+                }.labelsHidden().fixedSize()
+                if page != .resources, projects.count > 1 {
+                    Picker("项目", selection: Binding(get: { project }, set: { store.memoryProject = $0 })) {
+                        ForEach(projects, id: \.self) { Text(URL(fileURLWithPath: $0).lastPathComponent).tag(Optional($0)) }
+                    }.labelsHidden().frame(maxWidth: 160).help(project ?? "")
+                }
+            }
+            Spacer()
+            if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).font(.callout) }
+        }
+    }
+
+    private func history(_ project: String?) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                if page == .talks {
+                    let talks = shown == project ? self.talks : nil
+                    if talks == nil { ProgressView("正在读取三个工具的对话").frame(maxWidth: .infinity).padding(.top, 60) }
+                    else if talks?.isEmpty == true { empty("这个项目还没有对话。") }
+                    if let talks {
+                        ForEach(talks.suffix(limit).reversed()) { entry in row(entry) }
+                        if talks.count > limit { Button("显示更早的（还有 \(talks.count - limit) 轮）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
+                    }
+                } else {
+                    let runs = store.workspace.runs.reversed().filter { $0.directory == project }
+                    if runs.isEmpty { empty("还没有执行记录。") }
+                    ForEach(runs.prefix(limit)) { run in row(run) }
+                    if runs.count > limit { Button("显示更早的（还有 \(runs.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
+                }
+            }.padding(2)
+        }.id(page)
     }
 
     private func filters(_ projects: [String]) -> some View {
