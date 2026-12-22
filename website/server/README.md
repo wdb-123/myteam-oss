@@ -38,6 +38,23 @@ node --test website/server/server.test.mjs
 
 想加新事件：前端调用 `MT.track('事件名', { 参数 })`，事件名只能是小写字母、数字和下划线。看板的「事件总览」会自动出现；要放进漏斗或图表，改 `store.mjs` 的 `stats()`。
 
+## 开源仓库数据
+
+看板最下面的「开源仓库」读 GitHub：Star、Fork、关注、未关闭 Issue/PR、每个 Release 的下载量。配了 `GITHUB_TOKEN` 后还有近 14 天的访问人数、克隆人数、来源网站和热门页面。
+
+GitHub 只保留 14 天的访问量。服务端启动 30 秒后和之后每 6 小时读一次，按天存进 `github_daily` 表，所以 Star 增长和访问趋势可以看得比 14 天更久。打开看板时 15 分钟内用缓存，点「从 GitHub 重新读取」会立即刷新。
+
+## 更新已上线的服务端
+
+服务器已经在跑时，只更新服务端和数据看板，不动首页、视频、安装包和 Nginx/Caddy 配置：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wdb-123/myteam-oss/main/website/server/deploy/update-server.sh -o update-server.sh
+sudo bash update-server.sh
+```
+
+脚本先备份数据库和旧代码，再替换 `server/` 和 `admin.html` 并重启；新版本起不来时自动换回旧代码和旧数据库。`bootstrap.sh` 只用于新服务器，在已装好的服务器或 80/443 已被 Nginx 占用时会直接停下，不做改动。
+
 ## 数据库维护
 
 - **版本迁移**：表结构版本记在 SQLite 的 `user_version` 里，启动时自动升级到最新。改表结构时只能在 `store.mjs` 的 `MIGRATIONS` 末尾追加一条，已发布的不要改。数据库版本比程序新时拒绝启动，防止旧版程序写坏新库。
@@ -99,24 +116,55 @@ bash scripts/deploy-site.sh 你@服务器
 | `NODE_ENV=production` | 生产模式：必须设置 APP_SECRET 和 ADMIN_TOKEN，Cookie 加 Secure，不回显验证码 |
 | `APP_SECRET` | 验证码摘要用的密钥，生成一次后不要改 |
 | `ADMIN_TOKEN` | 数据看板口令 |
-| `MAIL_PROVIDER` | `console`（默认，只打印）、`resend`，或 `webhook`（POST `{to, subject, text, html}` 到 `MAIL_WEBHOOK_URL`，可接阿里云/腾讯云邮件推送的转发服务） |
+| `MAIL_PROVIDER` | `console`（默认，只打印）、`tencent`（腾讯云邮件推送）、`resend`，或 `webhook` |
+| `TENCENT_SECRET_ID` / `TENCENT_SECRET_KEY` / `TENCENT_SES_TEMPLATE_ID` / `TENCENT_SES_REGION` | 腾讯云邮件推送，见下面「腾讯云邮件推送」 |
 | `TRUST_PROXY=1` | 在反向代理后面时打开，按代理传来的真实访客 IP 限流 |
 | `DB_PATH` / `BACKUP_DIR` / `BACKUP_KEEP` | 数据库、备份目录、保留份数 |
 | `EVENT_RETENTION_DAYS` | 原始事件保留天数，默认 400，0 为永久 |
 | `PORT` / `HOST` | 默认 8765 / 127.0.0.1 |
+| `GITHUB_REPO` | 看板里展示的开源仓库，默认 `wdb-123/myteam-oss`，设为空关闭 |
+| `GITHUB_TOKEN` | 可选。fine-grained token，只授权这个仓库、Administration 只读，用来读访问量、克隆量和来源 |
 
 只想放纯静态托管也可以：登录入口会自动隐藏，埋点请求静默失败，下载照常可用。但**不要上传 `server/` 目录**。
 
-### 发验证码邮件
+### 发验证码邮件：腾讯云邮件推送
 
-邮件服务选好后，在服务商后台给你的发信域名加上它要求的 SPF、DKIM 记录，再加一条 DMARC 记录（例如 `v=DMARC1; p=none`），否则验证码很容易进垃圾箱。
+腾讯云默认只允许用审核过的模板发信，验证码作为模板变量 `{{code}}` 填进去。
+
+1. **开通**：打开 [邮件推送控制台](https://console.cloud.tencent.com/ses)，左上角地域选「广州」（服务器在海外也可选「中国香港」，和下面的 `TENCENT_SES_REGION` 保持一致）。
+2. **发信域名**：「发信域名」→ 新建，填一个专门发信的子域名，例如 `mail.myteam.sale`。把页面给出的 SPF、DKIM、DMARC（和 MX）记录加到 myteam.sale 的 DNS，回来点「验证」，全部通过后才能发信。
+3. **发信地址**：「发信地址」→ 新建，例如 `noreply@mail.myteam.sale`，发件人别名填 `Myteam`。
+4. **模板**：「邮件模板」→ 新建，模板内容粘贴 [deploy/tencent-ses-code.html](deploy/tencent-ses-code.html)。提交审核，通过后记下模板 ID（一串数字）。
+5. **API 密钥**：在 [访问管理 CAM](https://console.cloud.tencent.com/cam) 新建子用户，访问方式只勾「编程访问」，权限在策略里搜索「SES」，只关联邮件推送的全读写策略（一般叫 `QcloudSESFullAccess`），得到 SecretId 和 SecretKey。不要用主账号密钥。
+6. **服务器配置**：编辑 `/etc/myteam-site.env`：
+
+   ```bash
+   MAIL_PROVIDER=tencent
+   TENCENT_SECRET_ID=AKID...
+   TENCENT_SECRET_KEY=...
+   TENCENT_SES_TEMPLATE_ID=模板ID
+   TENCENT_SES_REGION=ap-guangzhou
+   MAIL_FROM=Myteam <noreply@mail.myteam.sale>
+   ```
+
+   然后 `sudo systemctl restart myteam-site`，在官网用自己的邮箱试一次登录。发送失败时页面提示「验证码邮件发送失败」，原因在 `journalctl -u myteam-site -n 50` 里（例如 `FailedOperation.NotAuthenticatedSender` 表示发信地址还没验证通过）。
+
+新账号有每日发信量上限，用量大了在控制台申请提额。验证码按「触发类」发送，走即时通道。
+
+### 发验证码邮件：其他服务
+
+`MAIL_PROVIDER=resend`（需要 `RESEND_API_KEY`、`MAIL_FROM`），或 `webhook`（POST `{to, subject, text, html}` 到 `MAIL_WEBHOOK_URL`）。无论用哪家，都要在 DNS 加上它要求的 SPF、DKIM 记录，再加一条 DMARC（例如 `v=DMARC1; p=none`），否则验证码容易进垃圾箱。
 
 ### Mac 应用连哪个服务器
 
-应用默认连 `http://127.0.0.1:8765`（本地开发）。正式上线后二选一：
+应用默认连官网 `https://myteam.sale`（`Sources/MyteamCore/AccountService.swift` 的 `AccountAPI.defaultServer`）。本地开发时让应用连本机服务：
 
-- 改 `Sources/MyteamCore/AccountService.swift` 里的 `AccountAPI.defaultServer` 为正式 https 地址，再发版；
-- 或者单台机器上临时覆盖：`defaults write local.myteam.staff myteam.account.server https://你的域名`
+```bash
+defaults write local.myteam.staff myteam.account.server http://127.0.0.1:8765
+defaults delete local.myteam.staff myteam.account.server   # 改回官网
+```
+
+覆盖地址只接受 https，或本机（127.0.0.1 / localhost）的 http。
 
 ### 已知限制
 

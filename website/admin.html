@@ -39,7 +39,16 @@ th{color:var(--muted);font-weight:600;font-size:13px}
 .chart div:hover{background:var(--mint)}
 .muted{color:var(--muted)}
 .err{color:#ffb4a8}
-@media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+.section{display:flex;align-items:center;gap:12px;margin:36px 0 12px}
+.section h2{font-size:20px;margin:0}
+.section a{color:var(--muted);font-size:14px}
+.kpis.k6{grid-template-columns:repeat(6,1fr)}
+.kpi small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.note{color:var(--muted);font-size:13px;margin:10px 0 0}
+.chart.two div{background:#2a4a7a}.chart.two div.c{background:#2a5f52}
+.legend{display:flex;gap:14px;color:var(--muted);font-size:12px;margin-bottom:4px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media(max-width:800px){.kpis,.kpis.k6{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -79,6 +88,21 @@ th{color:var(--muted);font-weight:600;font-size:13px}
     <div class="grid2">
       <div class="panel"><h2>最近注册</h2><table id="users"></table></div>
       <div class="panel"><h2>事件总览</h2><table id="events"></table></div>
+    </div>
+
+    <div class="section"><h2>开源仓库</h2><a id="gh-link" target="_blank" rel="noopener"></a><span class="sp" style="flex:1"></span><button class="b g" id="gh-refresh" type="button">从 GitHub 重新读取</button></div>
+    <div id="gh">
+      <div class="kpis k6" id="gh-kpis"></div>
+      <p class="note" id="gh-note"></p>
+      <div class="panel"><h2>每日访问和克隆</h2><div class="legend"><span><i style="background:#2a4a7a"></i>访问（人）</span><span><i style="background:#2a5f52"></i>克隆（人）</span></div><div class="chart two" id="gh-chart"></div></div>
+      <div class="grid2">
+        <div class="panel"><h2>Release 下载</h2><table id="gh-releases"></table></div>
+        <div class="panel"><h2>Star 变化</h2><table id="gh-stars"></table></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h2>来源网站（近 14 天）</h2><div id="gh-refs"></div></div>
+        <div class="panel"><h2>热门页面（近 14 天）</h2><div id="gh-paths"></div></div>
+      </div>
     </div>
   </div>
 </div>
@@ -135,6 +159,54 @@ th{color:var(--muted);font-weight:600;font-size:13px}
     table($('events'), ['事件', '端', '次数'], d.topEvents.map(function (e) { return [e.name, e.client === 'app' ? '应用' : '官网', e.n]; }));
   }
 
+  function renderGithub(g) {
+    if (!g.enabled) { $('gh').innerHTML = '<p class="muted">没有配置开源仓库（GITHUB_REPO 为空）。</p>'; $('gh-refresh').hidden = true; return; }
+    var L = g.live, T = L && L.traffic;
+    $('gh-link').textContent = g.repo; $('gh-link').href = 'https://github.com/' + g.repo;
+    var latest = g.daily.length ? g.daily[g.daily.length - 1] : {};
+    var cur = L || { stars: latest.stars, forks: latest.forks, watchers: latest.watchers, openIssues: latest.open_issues, releaseDownloads: latest.release_downloads };
+    var k = [
+      ['Star', cur.stars], ['Fork', cur.forks], ['关注', cur.watchers], ['未关闭 Issue / PR', cur.openIssues],
+      ['Release 下载', cur.releaseDownloads],
+      ['近 14 天访问', T ? T.views14.uniques : null, T ? fmt(T.views14.count) + ' 次浏览 · 克隆 ' + fmt(T.clones14.uniques) + ' 人' : '需要 GITHUB_TOKEN'],
+    ];
+    $('gh-kpis').innerHTML = k.map(function (x) {
+      return '<div class="kpi"><b>' + (x[1] == null ? '—' : fmt(x[1])) + '</b><span>' + esc(x[0]) + '</span>' + (x[2] ? '<small>' + esc(x[2]) + '</small>' : '') + '</div>';
+    }).join('');
+    var notes = [];
+    if (g.error) notes.push('这次没读到 GitHub：' + g.error + (g.daily.length ? '。下面是已保存的快照。' : ''));
+    if (L && !L.hasToken) notes.push('访问量、克隆量和来源需要在服务器配置 GITHUB_TOKEN（只授权这个仓库、Administration 只读的 fine-grained token）。');
+    if (L) notes.push('读取于 ' + time(L.fetchedAt) + '。服务端每 6 小时保存一次快照；GitHub 只保留最近 14 天的访问量，保存下来的可以看更久。');
+    $('gh-note').textContent = notes.join(' ');
+
+    var days = g.daily.filter(function (r) { return r.view_uniques != null || r.clone_uniques != null; });
+    var max = Math.max.apply(null, days.map(function (r) { return Math.max(r.view_uniques || 0, r.clone_uniques || 0); }).concat(1));
+    $('gh-chart').innerHTML = days.length ? days.map(function (r) {
+      var tip = r.day + '  访问 ' + (r.view_uniques || 0) + ' 人 / ' + (r.views || 0) + ' 次  克隆 ' + (r.clone_uniques || 0) + ' 人 / ' + (r.clones || 0) + ' 次';
+      return '<div title="' + esc(tip) + '" style="height:' + ((r.view_uniques || 0) / max * 100) + '%"></div>' +
+             '<div class="c" title="' + esc(tip) + '" style="height:' + ((r.clone_uniques || 0) / max * 100) + '%"></div>';
+    }).join('') : '<p class="muted">还没有访问数据' + (L && !L.hasToken ? '（需要 GITHUB_TOKEN）' : '') + '</p>';
+
+    var rel = (L && L.releases) || [];
+    table($('gh-releases'), ['版本', '发布时间', '下载'], rel.map(function (r) {
+      return [r.name + (r.prerelease ? '（预发布）' : '') + (r.draft ? '（草稿）' : ''), r.published ? r.published.slice(0, 10) : '—', r.downloads];
+    }));
+    var stars = g.daily.filter(function (r) { return r.stars != null; }).slice(-15).reverse();
+    table($('gh-stars'), ['日期', 'Star', 'Fork', 'Release 下载'], stars.map(function (r) { return [r.day, r.stars, r.forks, r.release_downloads]; }));
+    bars($('gh-refs'), T ? T.referrers : [], function (r) { return r.ref; }, function (r) { return r.uniques; }, function (r) { return ' 人 · ' + fmt(r.count) + ' 次'; });
+    bars($('gh-paths'), T ? T.paths : [], function (r) { return r.path.replace('/' + g.repo, '') || '/'; }, function (r) { return r.uniques; }, function (r) { return ' 人'; });
+  }
+
+  function loadGithub(refresh) {
+    var token = sessionStorage.getItem(KEY);
+    if (!token || !$('gh-note')) return;
+    $('gh-note').textContent = '正在读取 GitHub…';
+    fetch('/api/admin/github?days=' + Math.max(90, Number($('days').value)) + (refresh ? '&refresh=1' : ''), { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(renderGithub)
+      .catch(function (e) { $('gh-note').textContent = '读取失败：' + e.message; });
+  }
+
   function load() {
     var token = sessionStorage.getItem(KEY);
     if (!token) { $('board').hidden = true; $('login').hidden = false; $('token').focus(); return; }
@@ -144,7 +216,7 @@ th{color:var(--muted);font-weight:600;font-size:13px}
         if (!r.ok) throw new Error(String(r.status));
         return r.json();
       })
-      .then(function (d) { $('login').hidden = true; $('board').hidden = false; render(d); })
+      .then(function (d) { $('login').hidden = true; $('board').hidden = false; render(d); loadGithub(false); })
       .catch(function (e) { if (e.message !== '401') $('login-err').textContent = '读取失败：' + e.message; load.failed = true; if (!sessionStorage.getItem(KEY)) { $('board').hidden = true; $('login').hidden = false; } });
   }
 
@@ -154,6 +226,7 @@ th{color:var(--muted);font-weight:600;font-size:13px}
   });
   $('days').addEventListener('change', load);
   $('refresh').addEventListener('click', load);
+  $('gh-refresh').addEventListener('click', function () { loadGithub(true); });
   $('signout').addEventListener('click', function () { sessionStorage.removeItem(KEY); $('token').value = ''; load(); });
   load();
 })();

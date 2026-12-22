@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openStore } from './store.mjs';
 import { createMailer } from './mailer.mjs';
+import { createGithub, snapshotRows } from './github.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -27,6 +28,8 @@ const config = {
   sessionDays: Number(env.SESSION_DAYS || 30),
   trustProxy: env.TRUST_PROXY === '1',
   retentionDays: Number(env.EVENT_RETENTION_DAYS ?? 400),
+  githubRepo: env.GITHUB_REPO ?? 'wdb-123/myteam-oss',
+  githubToken: env.GITHUB_TOKEN || '',
 };
 
 if (!config.secret) {
@@ -41,6 +44,7 @@ if (!config.adminToken) {
 
 const store = openStore(config.dbPath, config.secret, { retentionDays: config.retentionDays });
 const mailer = createMailer(env);
+const github = createGithub({ repo: config.githubRepo, token: config.githubToken });
 
 /* ---------------- 小工具 ---------------- */
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
@@ -250,16 +254,37 @@ async function ingest(req, res) {
 }
 
 /* ---------------- 数据看板 ---------------- */
-function adminStats(req, url, res) {
+function isAdmin(req, res) {
   const auth = req.headers.authorization || '';
   const given = Buffer.from(auth.startsWith('Bearer ') ? auth.slice(7) : '');
   const want = Buffer.from(config.adminToken);
   if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
     limited(`admin-ip:${clientIp(req)}`, 1, 1); // 记录一次
-    return send(res, 401, { error: 'unauthorized' });
+    send(res, 401, { error: 'unauthorized' });
+    return false;
   }
-  const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365);
-  send(res, 200, store.stats(days));
+  return true;
+}
+const daysParam = (url) => Math.min(Math.max(Number(url.searchParams.get('days')) || 30, 1), 365);
+
+function adminStats(req, url, res) {
+  if (!isAdmin(req, res)) return;
+  send(res, 200, store.stats(daysParam(url)));
+}
+
+const today = () => new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+async function syncGithub(force) {
+  const data = await github.read({ force });
+  if (data) for (const row of snapshotRows(data, today())) store.saveGithubDay(row);
+  return data;
+}
+
+async function adminGithub(req, url, res) {
+  if (!isAdmin(req, res)) return;
+  if (!github.enabled) return send(res, 200, { enabled: false });
+  let live = null, error = null;
+  try { live = await syncGithub(url.searchParams.get('refresh') === '1'); } catch (e) { error = e.message; }
+  send(res, 200, { enabled: true, repo: config.githubRepo, live, error, daily: store.githubDaily(daysParam(url)) });
 }
 
 /* ---------------- 静态文件（支持 Range） ---------------- */
@@ -340,6 +365,7 @@ export const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET' && !sameOrigin(req)) return send(res, 403, { error: 'forbidden_origin' });
       if (url.pathname === '/api/health') return send(res, 200, { ok: true });
       if (req.method === 'GET' && url.pathname === '/api/admin/stats') return adminStats(req, url, res);
+      if (req.method === 'GET' && url.pathname === '/api/admin/github') return await adminGithub(req, url, res);
       const handler = routes[`${req.method} ${url.pathname}`];
       if (!handler) return send(res, 404, { error: 'not_found' });
       return await handler(req, res);
@@ -356,4 +382,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   server.listen(config.port, config.host, () => {
     console.log(`Myteam 官网：http://${config.host}:${config.port}/   数据看板：/admin   邮件：${mailer.kind}`);
   });
+  // 定时保存开源仓库快照，没人打开看板也能攒下趋势
+  if (github.enabled) {
+    const tick = () => syncGithub(true).catch((e) => console.error('[GitHub] 读取失败：', e.message));
+    setTimeout(tick, 30_000).unref();
+    setInterval(tick, 6 * 3600_000).unref();
+  }
 }

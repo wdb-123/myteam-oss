@@ -60,6 +60,13 @@ const MIGRATIONS = [
   `CREATE INDEX IF NOT EXISTS events_ts ON events(ts);
    CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
    CREATE INDEX IF NOT EXISTS events_user ON events(user_id);`,
+  // 3：开源仓库每日快照（GitHub 访问量只保留 14 天，这里长期保存）
+  `CREATE TABLE IF NOT EXISTS github_daily (
+     day TEXT PRIMARY KEY,
+     stars INTEGER, forks INTEGER, watchers INTEGER, open_issues INTEGER, release_downloads INTEGER,
+     views INTEGER, view_uniques INTEGER, clones INTEGER, clone_uniques INTEGER,
+     updated_at INTEGER NOT NULL
+   );`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -298,5 +305,22 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
 
       return { days, generatedAt: now(), totals, daily, funnel, steps, referrers, campaigns, files, appVersions, topEvents, recentUsers };
     },
+
+    /** 保存开源仓库某一天的快照；只更新传入的字段，同一天多次保存会合并 */
+    saveGithubDay(row) {
+      const cols = GITHUB_COLS.filter((c) => row[c] != null);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.day || '') || !cols.length) return;
+      db.prepare(`INSERT INTO github_daily (day, ${cols.join(', ')}, updated_at) VALUES (?, ${cols.map(() => '?').join(', ')}, ?)
+                  ON CONFLICT(day) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}, updated_at = excluded.updated_at`)
+        .run(row.day, ...cols.map((c) => Number(row[c]) || 0), now());
+    },
+
+    /** 最近 days 天的仓库快照，按日期升序 */
+    githubDaily(days) {
+      const since = dayOf(now() - days * 86400_000);
+      return db.prepare(`SELECT day, ${GITHUB_COLS.join(', ')} FROM github_daily WHERE day > ? ORDER BY day`).all(since);
+    },
   };
 }
+
+const GITHUB_COLS = ['stars', 'forks', 'watchers', 'open_issues', 'release_downloads', 'views', 'view_uniques', 'clones', 'clone_uniques'];
