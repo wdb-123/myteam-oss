@@ -2066,7 +2066,9 @@ for engine in Engine.localCases {
     expect(setup.isAllowed(engine), "\(engine.rawValue) may use the memory without asking each time")
 }
 let cursorAfter = try JSONSerialization.jsonObject(with:Data(contentsOf:cursorSettings)) as! [String:Any]
-expect((cursorAfter["mcpServers"] as? [String:Any])?.keys.sorted() == ["myteam","other"] && cursorAfter["keep"] as? Int == 1, "other Cursor settings stay")
+// The connection check above runs only where Cursor is installed (not on CI runners).
+let cursorServers = Engine.cursor.installed == nil ? ["other"] : ["myteam","other"]
+expect((cursorAfter["mcpServers"] as? [String:Any])?.keys.sorted() == cursorServers && cursorAfter["keep"] as? Int == 1, "other Cursor settings stay")
 for engine in Engine.localCases {
     guard let tool = engine.installed else { continue }
     try await setup.disconnect(engine,tool:tool)
