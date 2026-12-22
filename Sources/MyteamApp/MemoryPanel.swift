@@ -49,43 +49,68 @@ struct MemoryPanel: View {
         // Only the record tabs read the project index and its history.
         let projects = visible ? projectPaths : []
         let project = store.memoryProject ?? projects.first
+        let filterKey: [String] = filterState
+        let talkKey: [String] = talkState(project)
+        return content(projects, project)
+            .onChange(of: page) { limit = 20 }
+            .onChange(of: filterKey) { limit = 20 }
+            .sheet(item: $editing) { MemoryEditor(store: store, memory: $0) }
+            .sheet(isPresented: $adding) { MemoryComposer(store: store, project: scope ?? ProjectMemory.company, duties: duties) }
+            .task(id: talkKey) { await loadTalks(project) }
+    }
+
+    private var filterState: [String] {
+        [scope ?? "", kind?.rawValue ?? "", origin?.rawValue ?? "", viewer ?? "", status.rawValue]
+    }
+
+    private func talkState(_ project: String?) -> [String] {
+        let events = visible && page == .talks ? String(store.workspace.events.count) : ""
+        return [project ?? "", events]
+    }
+
+    private func loadTalks(_ project: String?) async {
+        if shown != project { talks = nil; opened = []; limit = 20; shown = project }
+        guard visible, page == .talks else { return }
+        guard let project else { talks = []; return }
+        let found = await store.timeline(in: project)
+        if !Task.isCancelled { talks = found }
+    }
+
+    private func content(_ projects: [String], _ project: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             toolbar(projects, project)
             Text(about).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             if visible && tab == .memory { filters(projects) }
             Divider()
-            ZStack {
-                RetainedPage(active: page == .access) {
-                    ScrollView { AccessBoard(store: store, duties: duties).padding(2) }
-                }
-                RetainedPage(active: page == .resources) {
-                    SessionBoard(store: store)
-                }
-                if visible && page == .notes {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            let memories = shownMemories
-                            if memories.isEmpty { empty(emptyText) }
-                            ForEach(memories.prefix(limit)) { memory in row(memory) }
-                            if memories.count > limit { Button("显示更早的（还有 \(memories.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
-                        }.padding(2)
-                    }
-                } else if visible && (page == .talks || page == .runs) {
-                    history(project)
-                }
-            }
+            pages(project)
         }.frame(maxHeight: .infinity, alignment: .top)
-            .onChange(of: page) { limit = 20 }
-            .onChange(of: [scope ?? "", kind?.rawValue ?? "", origin?.rawValue ?? "", viewer ?? "", status.rawValue]) { limit = 20 }
-            .sheet(item: $editing) { MemoryEditor(store: store, memory: $0) }
-            .sheet(isPresented: $adding) { MemoryComposer(store: store, project: scope ?? ProjectMemory.company, duties: duties) }
-            .task(id: [project ?? "", visible && page == .talks ? String(store.workspace.events.count) : ""]) {
-                if shown != project { talks = nil; opened = []; limit = 20; shown = project }
-                guard visible, page == .talks else { return }
-                guard let project else { talks = []; return }
-                let found = await store.timeline(in: project)
-                if !Task.isCancelled { talks = found }
+    }
+
+    private func pages(_ project: String?) -> some View {
+        ZStack {
+            RetainedPage(active: page == .access) {
+                ScrollView { AccessBoard(store: store, duties: duties).padding(2) }
             }
+            RetainedPage(active: page == .resources) {
+                SessionBoard(store: store)
+            }
+            if visible && page == .notes {
+                notes
+            } else if visible && (page == .talks || page == .runs) {
+                history(project)
+            }
+        }
+    }
+
+    private var notes: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                let memories = shownMemories
+                if memories.isEmpty { empty(emptyText) }
+                ForEach(memories.prefix(limit)) { memory in row(memory) }
+                if memories.count > limit { Button("显示更早的（还有 \(memories.count - limit) 条）") { limit += 20 }.buttonStyle(.link).frame(maxWidth: .infinity) }
+            }.padding(2)
+        }
     }
 
     private func toolbar(_ projects: [String], _ project: String?) -> some View {

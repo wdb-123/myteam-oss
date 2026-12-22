@@ -65,6 +65,16 @@ struct MarketingStudio: View {
     }
 
     var body: some View {
+        followed
+            .alert("确认对外发布《\(studio.draft.title)》？",isPresented:$confirm) {
+                Button("取消",role:.cancel) {}
+                Button("确认发布") { studio.send() }
+            } message: {
+                Text(confirmMessage)
+            }
+    }
+
+    private var layout: some View {
         VStack(alignment:.leading,spacing:12) {
             header
             GeometryReader { area in
@@ -79,6 +89,10 @@ struct MarketingStudio: View {
             footer
         }.font(.system(size:13)).foregroundStyle(Palette.ink)
             .disabled(studio.busy)
+    }
+
+    private var watched: some View {
+        layout
             .onAppear { studio.reloadFilm(); preview(studio.video) }
             .onChange(of: studio.video) { _, url in preview(url) }
             .task(id: showsAccounts || studio.showAuth) {
@@ -88,6 +102,10 @@ struct MarketingStudio: View {
                 guard showsAccounts, studio.store.usesLocalFile else { return }
                 await studio.overseas.restore()
             }
+    }
+
+    private var followed: some View {
+        watched
             .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
                 guard showsAccounts, studio.store.usesLocalFile, !studio.busy, !confirm else { return }
                 Task { await studio.refreshAccountInventory() }
@@ -109,13 +127,17 @@ struct MarketingStudio: View {
                 player?.pause()
                 if value != .accounts { studio.key = "" }
             }
-            .alert("确认对外发布《\(studio.draft.title)》？",isPresented:$confirm) {
-                Button("取消",role:.cancel) {}
-                Button("确认发布") { studio.send() }
-            } message: {
-                Text(([studio.film?.name ?? ""] + studio.selected.map { $0.title + " → " + (studio.destinations[$0] ?? "") }
-                    + ["按平台默认可见性发布，可能公开。海外素材经 Upload-Post 传输，可能消耗其额度。仅发布拥有权限的内容。"]).joined(separator:"\n"))
-            }
+    }
+
+    private var confirmMessage: String {
+        let targets: [String] = studio.selected.map { platform in
+            let destination: String = studio.destinations[platform] ?? ""
+            return platform.title + " → " + destination
+        }
+        var lines: [String] = [studio.film?.name ?? ""]
+        lines.append(contentsOf: targets)
+        lines.append("按平台默认可见性发布，可能公开。海外素材经 Upload-Post 传输，可能消耗其额度。仅发布拥有权限的内容。")
+        return lines.joined(separator: "\n")
     }
 
     private var inDetail: Bool {
