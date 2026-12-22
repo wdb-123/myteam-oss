@@ -1,5 +1,5 @@
 import Foundation
-import AVFoundation
+@preconcurrency import AVFoundation
 import MyteamCore
 import MyteamVideo
 import MyteamAssets
@@ -169,7 +169,13 @@ import MyteamAccounts
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
     // 2 s tone then 2 s silence, 8 kHz mono 16-bit WAV.
-    let rate = 8000, samples = (0..<(rate * 4)).map { n -> Int16 in n < rate * 2 ? Int16(9000 * sin(Double(n) * 2 * .pi * 440 / Double(rate))) : 0 }
+    let rate = 8000
+    func tone(_ n: Int) -> Int16 {
+        guard n < rate * 2 else { return 0 }
+        let phase: Double = Double(n) * 2 * Double.pi * 440 / Double(rate)
+        return Int16(9000 * sin(phase))
+    }
+    let samples: [Int16] = (0..<(rate * 4)).map(tone)
     var wav = Data("RIFF".utf8)
     func put<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
     put(UInt32(36 + samples.count * 2)); wav.append(Data("WAVEfmt ".utf8))
