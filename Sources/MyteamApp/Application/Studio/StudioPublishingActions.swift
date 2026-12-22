@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import MyteamAccounts
 import MyteamPublishing
 import Foundation
