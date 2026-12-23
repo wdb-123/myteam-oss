@@ -168,6 +168,7 @@ enum MemoryNotes {
     默认只有你所在岗位会看到。别的岗位办事确实需要时，在类型后写明岗位，例如「待办@销售：……」，可选 \(DataSet.duties.joined(separator: "、"))，多个用顿号分隔。
     影响全公司、每个岗位都必须知道的内容，用「公共@主题：……」提建议，由用户批准，主题只能是 \(Knowledge.Topic.allCases.map(\.rawValue).joined(separator: "、"))。日常进展、单个客户和个人做法不属于公共知识。
     新进度让旧进度过时，或待办已完成时，在行尾写「（替代 #编号）」，编号取自上面资料里的 id，旧的会归档。
+    \(EmployeeLesson.instruction)
     不写凭证、隐私或寒暄，不重复已有内容，不把客户线索写在这里。没有值得留存的内容时只写「无」。格式：
     ```\(fence)
     进度：……
@@ -181,6 +182,8 @@ enum MemoryNotes {
         var replaces: [Int] = []
         /// Set for a suggestion to the whole company. It goes to the user, not into the job's memory.
         var topic: Knowledge.Topic?
+        /// Set for a lesson the member suggests for itself. It waits for the user, see `EmployeeLesson`.
+        var lesson: EmployeeLesson.Draft?
     }
 
     /// Only a block that closes the reply counts. An example quoted in the middle stays visible.
@@ -255,7 +258,9 @@ enum MemoryNotes {
             }
             guard let first = label.first, let text = clean(body) else { continue }
             let target = label.count > 1 ? label[1] : ""
-            if first == "公共" {
+            if first == "经验" {
+                if let lesson = lesson(body, target: target) { notes.append(lesson) }
+            } else if first == "公共" {
                 if let topic = Knowledge.Topic(rawValue: target) { notes.append(Note(kind: .convention, text: text, topic: topic)) }
             } else if let kind = ProjectMemory.Kind(rawValue: first), ProjectMemory.Kind.written.contains(kind) {
                 notes.append(Note(kind: kind, text: text, readers: DataSet.duties.filter(target.contains), replaces: replaces))

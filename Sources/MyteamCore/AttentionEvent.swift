@@ -9,6 +9,8 @@ public enum AttentionEvent: Identifiable, Sendable {
     case project(Initiative)
     /// A suggestion from a member, or a note from a tool opened outside Myteam. Nobody reads it until approved.
     case memory(ProjectMemory)
+    /// A lesson a member suggests for itself after the user corrected it.
+    case lesson(Role, EmployeeLesson)
     case proposal(DailyBrief.Proposal)
 
     public var id: String {
@@ -17,6 +19,7 @@ public enum AttentionEvent: Identifiable, Sendable {
         case .failure(let item): "failure-\(item.id)"
         case .project(let item): "project-\(item.id)"
         case .memory(let item): "memory-\(item.seq)"
+        case .lesson(_, let item): "lesson-\(item.id)"
         case .proposal(let item): "proposal-\(item.id)"
         }
     }
@@ -38,7 +41,7 @@ public enum AttentionEvent: Identifiable, Sendable {
             }
             return .normal
         case .failure, .project: return .high
-        case .memory, .proposal: return .suggestion
+        case .memory, .lesson, .proposal: return .suggestion
         }
     }
 
@@ -48,12 +51,13 @@ public enum AttentionEvent: Identifiable, Sendable {
         case .failure(let item): item.created
         case .project(let item): item.created
         case .memory(let item): item.created
+        case .lesson(_, let item): item.created
         case .proposal: .distantFuture
         }
     }
 
     public static func pending(decisions: [Decision], business: Business, proposals: [DailyBrief.Proposal], phases: Set<UUID> = [],
-                               memories: [ProjectMemory] = []) -> [Self] {
+                               memories: [ProjectMemory] = [], lessons: [(role: Role, lesson: EmployeeLesson)] = []) -> [Self] {
         let projects = business.initiatives ?? []
         let blocked = Set(projects.filter { $0.stage == .preparing || $0.stage == .running }
             .flatMap(\.steps).filter { $0.status == .asking }.compactMap(\.question))
@@ -61,6 +65,7 @@ public enum AttentionEvent: Identifiable, Sendable {
         items += (business.routineNotices ?? []).filter { !$0.handled }.map(Self.failure)
         items += projects.filter { $0.stage == .deciding || phases.contains($0.id) }.map(Self.project)
         items += memories.filter { $0.pending && !$0.hidden }.map(Self.memory)
+        items += lessons.filter(\.lesson.pending).map { Self.lesson($0.role, $0.lesson) }
         items += proposals.map(Self.proposal)
         // Swift's stable sort preserves input order when creation times coincide.
         return items.map { (event: $0, rank: $0.priority.rawValue, date: $0.date) }

@@ -53,7 +53,7 @@ import MyteamCore
                 let before = seat.access == .workspaceWrite ? await FileSnapshot.capture(directory) : nil
                 let reply = try await AgentClient(engine: engine, executable: tool, trusted: trusted)
                     .run(message, directory: directory, thread: thread, access: seat.access, files: attachments,
-                         handbook: seat.handbook, referenceDatabase: host.referenceDatabase,
+                         handbook: seat.handbook, lessons: workspace.lessonBrief(for: role, directory: directory, task: task.instruction), referenceDatabase: host.referenceDatabase,
                          model: branch.choice.id, progress: coordinator.watch(run, host: host))
                 if let before, let after = await FileSnapshot.capture(directory) { lastFiles = before.changes(to: after) }
                 return AgentAnswer(isolated: true, engine: engine, reply: reply, sync: nil,
@@ -136,6 +136,7 @@ import MyteamCore
                          files: attachments, sync: sync, memory: memory,
                          handoff: alone ? nil : workspace.handoff(for: role, on: engine, continuing: task, origin: origin),
                          capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) }, handbook: workspace.roles[role]?.handbook,
+                         lessons: workspace.lessonBrief(for: role, directory: context.directory, task: task.instruction),
                          company: company, records: Governance.instruction(for: role, business: business),
                          lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
                          referenceDatabase: host.referenceDatabase, discoverConversations: discover, recall: recall,

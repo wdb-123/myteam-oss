@@ -8,6 +8,7 @@ struct EmployeeEditor: View {
     @State private var error: String?
     @State private var motionDraft: Data?
     @State private var choosingAvatar = false
+    @State private var showingLessons = false
     @Environment(\.dismiss) private var dismiss
 
     private func chooseProject() {
@@ -54,6 +55,14 @@ struct EmployeeEditor: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("配置文件").fontWeight(.semibold)
                 Text("身份、工作方法和交付标准，每次派活都会带上，三个 AI 通用（可选）").foregroundStyle(Palette.fine)
+                Spacer()
+                if let original = form.original {
+                    let count = store.workspace.lessons(of: original).filter { !$0.pending }.count
+                    Button(count == 0 ? "工作经验" : "工作经验 \(count) 条") { showingLessons.toggle() }
+                        .buttonStyle(.plain).foregroundStyle(Palette.blue)
+                        .popover(isPresented: $showingLessons) { LessonList(store: store, role: original) }
+                        .help("你纠正过、确认过的做法")
+                }
             }
             TextEditor(text: $form.handbook).font(.system(size: 12.5)).scrollContentBackground(.hidden)
                 .frame(height: 96).padding(6).RPGFrame(Palette.page)

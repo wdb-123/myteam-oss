@@ -136,6 +136,11 @@ public final class TeamDatabase: @unchecked Sendable {
                 guard let employee = byID[r[0] ?? ""] else { throw CocoaError(.fileReadCorruptFile) }
                 state.projects.roles[employee]?.handbook = r[1]
             }
+            try sql("SELECT employee_id,body FROM employee_lessons") { r in
+                guard let employee = byID[r[0] ?? ""] else { throw CocoaError(.fileReadCorruptFile) }
+                let lessons: [EmployeeLesson] = try self.decode(r[1])
+                state.projects.roles[employee]?.lessons = lessons.isEmpty ? nil : lessons
+            }
             try sql("SELECT employee_id,lead_id FROM employee_leads") { r in
                 guard let employee = byID[r[0] ?? ""], let lead = r[1], byID[lead] != nil else { throw CocoaError(.fileReadCorruptFile) }
                 state.projects.roles[employee]?.lead = lead
@@ -326,6 +331,10 @@ public final class TeamDatabase: @unchecked Sendable {
                 if value.handbook != old.roles[employee]?.handbook {
                     if let body = value.handbook { try sql("INSERT OR REPLACE INTO employee_handbooks VALUES(?,?)", [employee.id, body]) }
                     else { try sql("DELETE FROM employee_handbooks WHERE employee_id=?", [employee.id]) }
+                }
+                if value.lessons != old.roles[employee]?.lessons {
+                    if let lessons = value.lessons { try sql("INSERT OR REPLACE INTO employee_lessons VALUES(?,?)", [employee.id, try json(lessons)]) }
+                    else { try sql("DELETE FROM employee_lessons WHERE employee_id=?", [employee.id]) }
                 }
                 if value.sessions != old.roles[employee]?.sessions ?? [] {
                     try sql("DELETE FROM employee_sessions WHERE employee_id=?", [employee.id])

@@ -149,6 +149,7 @@ struct AttentionPanel: View {
         case .failure(let notice): return "执行失败 · \(notice.title)\n\(notice.problem)"
         case .project(let item): return (item.stage == .deciding ? "等待立项 · " : "阶段收尾 · ") + item.title
         case .memory(let item): return "共享记忆 · \(item.text)"
+        case .lesson(let role, let item): return "\(role.shortName) 的经验 · \(item.text)"
         case .proposal: return "给成员设置备用 AI 吗？"
         }
     }
@@ -204,6 +205,19 @@ struct AttentionPanel: View {
                     Button("批准") { store.curate { try $0.approve(item) } }.buttonStyle(SoftButton(strong: true))
                     Button("改后批准…") { expanded = nil; memory = item }.buttonStyle(SoftButton())
                     Button("不采用", role: .destructive) { store.curate { $0.forget(item) } }.buttonStyle(SoftButton())
+                }
+            }.card()
+        case .lesson(let role, let item):
+            VStack(alignment: .leading, spacing: 8) {
+                Text("\(role.shortName) 想记住一条经验").fontWeight(.semibold)
+                Text(verbatim: item.text).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "依据你说的：「\(item.quote)」").font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(item.project == nil ? "确认后，\(role.shortName) 以后每次任务都照做，换 AI 工具也不会忘。可在员工资料里修改或删除。"
+                     : "确认后，\(role.shortName) 在这个项目的任务里都照做。可在员工资料里修改或删除。")
+                    .font(.caption).foregroundStyle(Palette.fine)
+                HStack(spacing: 8) {
+                    Button("记住") { store.curate { $0.confirm(item, of: role) } }.buttonStyle(SoftButton(strong: true))
+                    Button("不采用", role: .destructive) { store.curate { $0.drop(item, of: role) } }.buttonStyle(SoftButton())
                 }
             }.card()
         case .proposal(let ask): proposal(ask)

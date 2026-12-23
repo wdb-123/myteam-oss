@@ -84,6 +84,47 @@ if args.contains("--check-memory") {
     }
     exit(0)
 }
+// Real CLIs and account quota. A member is corrected once on Codex, the user confirms the lesson it suggests,
+// then the member works on Cursor in a new conversation. A second member without the lesson answers the same question.
+if args.count == 3, args[1] == "--check-lessons" {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    let dir = URL(fileURLWithPath:args[2]).resolvingSymlinksInPath()
+    let database = try TeamDatabase(url:FileManager.default.temporaryDirectory.appendingPathComponent("myteam-lessons-\(UUID()).sqlite3"))
+    var office = try database.load()
+    var form = EmployeeForm()
+    (form.name,form.job,form.directory) = ("运营-小周","写产品介绍和周报",dir.path)
+    let member = try office.projects.upsert(form)
+    form = EmployeeForm()
+    (form.name,form.job,form.directory) = ("运营-小吴","写产品介绍和周报",dir.path)
+    let control = try office.projects.upsert(form)
+    @MainActor func ask(_ role: Role, _ engine: Engine, _ text: String) async throws -> String {
+        office.projects.configure(role,engine:engine)
+        let run = office.projects.submit(text,to:role)[0]
+        let lessons = office.projects.lessonBrief(for:role,directory:dir.path,task:text)
+        // A throwaway folder made for this check, so the tool may enter it.
+        let reply = try await AgentClient(engine:engine,executable:engine.installed!,trusted:true)
+            .run(run.assignment,directory:dir.path,thread:office.projects.roles[role]?.thread,lessons:lessons,timeout:.seconds(300))
+        office.projects.finish(run,summary:reply.text,thread:reply.thread)
+        return reply.text
+    }
+    let first = try await ask(member,.codex,"用三四句话介绍一下 Myteam 适合什么样的团队。不用查看文件。")
+    print("== 1 Codex 初稿\n\(first)\n")
+    let second = try await ask(member,.codex,"太啰嗦了。以后回复第一行必须是「结论：」开头的一句话，然后最多三条理由。请按这个要求重写刚才的介绍。不用查看文件。")
+    print("== 2 Codex 纠正后\n\(second)\n")
+    let held = office.projects.pendingLessons
+    print("== 建议的经验", held.map { "\($0.lesson.text)（依据：\($0.lesson.quote)）" })
+    guard !held.isEmpty else { print("FAIL: no lesson suggested"); exit(1) }
+    for item in held { office.projects.confirm(item.lesson,of:item.role) }
+    let question = "说说为什么小团队需要 AI 员工。不用查看文件。"
+    let third = try await ask(member,.cursor,question)
+    print("== 3 换成 Cursor、新对话\n\(third)\n")
+    let other = try await ask(control,.cursor,question)
+    print("== 对照：没有这条经验的同事，Cursor\n\(other)\n")
+    let line = third.trimmingCharacters(in:.whitespacesAndNewlines).split(separator:"\n").first.map(String.init) ?? ""
+    let kept = line.replacingOccurrences(of:"*",with:"").hasPrefix("结论")
+    print(kept ? "PASS: the lesson carried over to Cursor" : "FAIL: first line is \(line)")
+    exit(kept ? 0 : 1)
+}
 // Real CLIs and account quota. One member changes tools, then each tool is opened directly with the memory interface.
 // The connection is passed on the command line, so nobody's settings change. The folder must be trusted in Cursor.
 if args.count == 3, args[1] == "--check-interface" {
@@ -2190,6 +2231,7 @@ do { let full = try sheet(closer,"跟进 老客户"); let brief = try sheet(clos
 try firm.projects.approve(firm.projects.memories.first { $0.isCompany && $0.pending }!)
 for role in [firmPromoter,closer,chief,engineer] { let text = try sheet(role); expect(text.contains("首选买家是独立开发者"), "approved knowledge reaches \(role.duty)") }
 try await radarChecks(sales:closer,other:chief)
+try lessonChecks(root:sharedRoot)
 firmBook.setLevel(.read,.customers,for:"采购")
 firmBook.setLevel(.write,.accounts,for:"采购")
 do { let text = try sheet(chief); expect(text.contains("left7410") && !text.contains("利润目标"), "the user changes access; accounts stay read only") }

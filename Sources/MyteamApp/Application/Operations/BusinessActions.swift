@@ -109,7 +109,8 @@ extension DemoStore {
     /// Everything that waits for the user, shown as one number.
     var attentionEvents: [AttentionEvent] {
         AttentionEvent.pending(decisions: workspace.openDecisions, business: business, proposals: proposals,
-                               phases: Set(projects.filter { live && $0.needsCloseout }.map(\.id)), memories: live ? workspace.memories : [])
+                               phases: Set(projects.filter { live && $0.needsCloseout }.map(\.id)), memories: live ? workspace.memories : [],
+                               lessons: live ? workspace.pendingLessons : [])
     }
     var awaiting: Int { attentionEvents.count }
 }

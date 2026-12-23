@@ -79,6 +79,8 @@ extension SQLiteConnection {
         try sql("CREATE TABLE IF NOT EXISTS chat_recipient(id INTEGER PRIMARY KEY CHECK(id=1), member TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS employee_units(employee_id TEXT PRIMARY KEY NOT NULL REFERENCES employees(id), unit TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS employee_handbooks(employee_id TEXT PRIMARY KEY NOT NULL REFERENCES employees(id), body TEXT NOT NULL)")
+        // What each member learned from the user's corrections, as JSON. It goes with the member, not with a project.
+        try sql("CREATE TABLE IF NOT EXISTS employee_lessons(employee_id TEXT PRIMARY KEY NOT NULL REFERENCES employees(id), body TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS employee_leads(employee_id TEXT PRIMARY KEY NOT NULL REFERENCES employees(id), lead_id TEXT NOT NULL REFERENCES employees(id) DEFERRABLE INITIALLY DEFERRED)")
         try sql("CREATE INDEX IF NOT EXISTS leads_by_lead ON employee_leads(lead_id)")
         // One level, for every program that writes here.

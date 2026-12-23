@@ -35,6 +35,8 @@ public struct RoleState: Sendable, Codable {
         set { backupList = newValue.isEmpty ? nil : newValue }
     }
     public internal(set) var handbook: String?
+    /// Learned from the user's corrections. Belongs to the member whatever tool they use.
+    public internal(set) var lessons: [EmployeeLesson]?
     /// The member who hands out and checks this one's work. One level only.
     public internal(set) var lead: String?
     /// Per project: the conversation starts over at this event after "new session".
@@ -589,6 +591,8 @@ public struct Workspace: Sendable, Codable {
         guard let directory = state.directory else { return }
         let concerned = concerns(role)
         for note in notes {
+            // A member's own lesson waits for the user and never becomes team memory.
+            if note.lesson != nil { continue }
             if let topic = note.topic {
                 propose(note.text, topic: topic, by: role, engine: state.engine, thread: state.thread, run: run.id)
                 continue
@@ -1093,6 +1097,8 @@ public struct Workspace: Sendable, Codable {
             // A daily task has its own conversation, so web pages never enter the one that may change files.
             roles[role] = isolated || run.assignment.readOnly == true ? member : seat.seat(on: member.engine)
             roles[role]?.retry = nil
+            // After the seat is put back, which would otherwise undo it.
+            if let notes, !isolated { hold(notes, for: role, said: run.assignment.instruction, project: member.directory) }
             for hire in parts.hires where !editing {
                 guard let directory = member.directory else { break }
                 for i in decisions.indices where decisions[i].status == .open && decisions[i].employeeID == role.id
