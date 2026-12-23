@@ -1727,9 +1727,25 @@ complete([.research], "竞品很多，建议直接开发")
 expect(venture.ready().isEmpty && venture.step(.research).status == .failed, "unsupported research blocks planning")
 venture.supplementResearch("两个原始来源")
 expect(venture.background(for: .research).contains("两个原始来源"), "source supplement reaches product owner")
-let research = "【竞品】示例甲 | https://a.example.org | 批量导入缺逐行记录\n【竞品】示例乙 | https://b.example.org | 单行核对耗时\n【用户证据】合成访谈，付费待验证\n【差异】用同批数据核对异常留痕\n【需求来源】访谈/甲.md | 采购每周手工核价三次\n【需求来源】反馈/乙.md | 报价员逐项查找原表\n【投入】已承诺试点 | 访谈/试点.md | 采购负责人约定周二提供脱敏清单"
+let research = "【竞品】示例甲 | https://a.example.org | 批量导入缺逐行记录\n【竞品】示例乙 | https://b.example.org | 单行核对耗时\n【现有用户】无 | 已查客户和工单记录 | 先在采购社群找试点\n【现有产品】无 | 已查产品记录 | 新产品\n【用户证据】合成访谈，付费待验证\n【差异】用同批数据核对异常留痕\n【需求来源】访谈/甲.md | 采购每周手工核价三次\n【需求来源】反馈/乙.md | 报价员逐项查找原表\n【投入】已承诺试点 | 访谈/试点.md | 采购负责人约定周二提供脱敏清单"
 expect(Initiative.researchGap(research.replacingOccurrences(of: "b.example.org", with: "www.a.example.org")) != nil, "duplicate host")
 checkProductStrategy(research)
+expect(Initiative.ownEvidenceGap(research) == nil && Initiative.ownEvidenceGap(research.replacingOccurrences(of: "【现有产品】", with: "【产品】")) != nil, "research names our own products")
+expect(Initiative.ownEvidenceGap("【现有用户】无 |  | 社群\n【现有产品】无 | 已查产品记录 | 新产品") != nil, "an empty field is not an answer")
+expect(Initiative.Strategy(research: research.replacingOccurrences(of: "【现有用户】", with: "旧"), proposal: "").gaps.allSatisfy { !$0.contains("现有用户") }, "older research is not judged by the new rule")
+do {
+    let ask = venture.instruction(for: .research)
+    var book = Business(), product = Product(), issue = Issue(), buyer = Customer()
+    product.name = "对账助手"
+    issue.text = "导入后总额对不上"
+    buyer.name = "示例商行"
+    buyer.need = "月底对账"
+    book.products = [product]
+    book.issues = [issue]
+    let sheet = try Governance.background(for: planner, task: ask, business: book, customers: [buyer], month: OperatingMonth(), relevantOnly: true)
+    expect(ask.contains("【现有用户】") && ask.contains("【现有产品】"), "research asks for our own users and products")
+    expect(sheet.contains("示例商行") && sheet.contains("导入后总额对不上") && sheet.contains("对账助手"), "research sees our customers, tickets and products")
+}
 complete([.research], research)
 complete([.plan])
 expect(Set(venture.ready()) == [.tech,.supply,.market,.sales], "reviews run side by side")
@@ -2173,7 +2189,7 @@ do { let a = try sheet(closer), b = try sheet(engineer), c = try sheet(chief)
 do { let full = try sheet(closer,"跟进 老客户"); let brief = try sheet(closer); expect(full.contains("想要导出") && !brief.contains("想要导出"), "details come only for the customer the task names") }
 try firm.projects.approve(firm.projects.memories.first { $0.isCompany && $0.pending }!)
 for role in [firmPromoter,closer,chief,engineer] { let text = try sheet(role); expect(text.contains("首选买家是独立开发者"), "approved knowledge reaches \(role.duty)") }
-try radarChecks(sales:closer,other:chief)
+try await radarChecks(sales:closer,other:chief)
 firmBook.setLevel(.read,.customers,for:"采购")
 firmBook.setLevel(.write,.accounts,for:"采购")
 do { let text = try sheet(chief); expect(text.contains("left7410") && !text.contains("利润目标"), "the user changes access; accounts stay read only") }

@@ -43,6 +43,12 @@ public struct CollectRequest: Equatable, Sendable {
         guard !sources.isEmpty, !self.words.isEmpty else { return nil }
     }
 
+    /// The customer radar's batch search. The user turned it on, so there is no question to approve.
+    public init(sources: [Source], words: [String]) {
+        self.sources = sources
+        self.words = words
+    }
+
     /// Reads an approved question back. Anything else is an ordinary question.
     public init?(question: String) {
         guard question.hasPrefix(Self.heading), let found = CollectRequest(block: question), found.question == question else { return nil }
@@ -56,17 +62,21 @@ public enum PublicSearch {
     public struct Result: Sendable {
         public let hits: [SearchHit]
         public let problems: [String]
+        public init(hits: [SearchHit], problems: [String]) { (self.hits, self.problems) = (hits, problems) }
     }
 
-    public static func run(_ request: CollectRequest, now: Date = Date(), pause: Duration = .seconds(1), keys: [CollectRequest.Source: String] = [:], fetch: Fetch = live) async throws -> Result {
-        let since = now.addingTimeInterval(-365 * 86_400)
+    public static func run(_ request: CollectRequest, now: Date = Date(), since: Date? = nil, count: Int = 10, pause: Duration = .seconds(1),
+                           keys: [CollectRequest.Source: String] = [:], fetch: Fetch = live) async throws -> Result {
+        let since = since ?? now.addingTimeInterval(-365 * 86_400)
+        // Without a key GitHub answers 10 searches a minute; more would only be refused.
+        let slow: Duration = keys[.github] == nil && pause > .zero ? .seconds(6) : pause
         var hits: [SearchHit] = [], problems: [String] = [], links = Set<String>()
         for source in request.sources {
             if source.needsKey, keys[source] == nil { problems.append("\(source.rawValue)：还没有密钥"); continue }
             for (i, word) in request.words.enumerated() {
-                if i > 0 { try await Task.sleep(for: pause) }
+                if i > 0 { try await Task.sleep(for: source == .github ? slow : pause) }
                 do {
-                    let (data, status) = try await fetch(address(source, word, since, key: keys[source]))
+                    let (data, status) = try await fetch(address(source, word, since, key: keys[source], count: count))
                     // A refusal or rate limit ends this source. It is never retried or worked around.
                     guard status == 200, data.count <= 5_000_000 else { throw ClientError(status == 401 ? "密钥无效" : status == 403 || status == 429 ? "没有权限或次数已用完" : "返回 \(status)") }
                     for hit in try parse(source, data) where links.insert(hit.link ?? "").inserted { hits.append(hit) }
@@ -93,7 +103,8 @@ public enum PublicSearch {
     }
 
     /// Keys travel in a header, never in the address, where they would end up in logs.
-    static func address(_ source: CollectRequest.Source, _ word: String, _ since: Date, key: String? = nil) -> URLRequest {
+    static func address(_ source: CollectRequest.Source, _ word: String, _ since: Date, key: String? = nil, count: Int = 10) -> URLRequest {
+        let count = String(min(max(count, 1), 20))
         var parts = URLComponents()
         parts.scheme = "https"
         switch source {
@@ -101,20 +112,20 @@ public enum PublicSearch {
             parts.host = "hn.algolia.com"
             parts.path = "/api/v1/search"
             parts.queryItems = [.init(name: "query", value: word), .init(name: "tags", value: "(story,comment)"),
-                                .init(name: "numericFilters", value: "created_at_i>\(Int(since.timeIntervalSince1970))"), .init(name: "hitsPerPage", value: "10")]
+                                .init(name: "numericFilters", value: "created_at_i>\(Int(since.timeIntervalSince1970))"), .init(name: "hitsPerPage", value: count)]
         case .github:
             parts.host = "api.github.com"
             parts.path = "/search/issues"
-            parts.queryItems = [.init(name: "q", value: "\(word) is:issue created:>\(since.formatted(.iso8601.year().month().day()))"), .init(name: "per_page", value: "10")]
+            parts.queryItems = [.init(name: "q", value: "\(word) is:issue created:>\(since.formatted(.iso8601.year().month().day()))"), .init(name: "per_page", value: count)]
         case .web:
             parts.host = "api.search.brave.com"
             parts.path = "/res/v1/web/search"
-            parts.queryItems = [.init(name: "q", value: word), .init(name: "count", value: "10"), .init(name: "freshness", value: "py")]
+            parts.queryItems = [.init(name: "q", value: word), .init(name: "count", value: count), .init(name: "freshness", value: freshness(since))]
         case .youtube:
             parts.host = "www.googleapis.com"
             parts.path = "/youtube/v3/search"
             parts.queryItems = [.init(name: "part", value: "snippet"), .init(name: "type", value: "video"), .init(name: "q", value: word),
-                                .init(name: "publishedAfter", value: since.formatted(.iso8601)), .init(name: "maxResults", value: "10")]
+                                .init(name: "publishedAfter", value: since.formatted(.iso8601)), .init(name: "maxResults", value: count)]
         }
         var request = URLRequest(url: parts.url!, timeoutInterval: 20)
         request.setValue("Myteam public research", forHTTPHeaderField: "User-Agent")
@@ -127,6 +138,12 @@ public enum PublicSearch {
             }
         }
         return request
+    }
+
+    /// Brave only knows a few spans: the shortest one that still covers the time asked for.
+    public static func freshness(_ since: Date, now: Date = Date()) -> String {
+        let days = now.timeIntervalSince(since) / 86_400
+        return days <= 1 ? "pd" : days <= 7 ? "pw" : days <= 31 ? "pm" : "py"
     }
 
     /// Names of the people who wrote the posts are left out on purpose.

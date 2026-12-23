@@ -25,6 +25,22 @@ public extension Initiative {
         return nil
     }
 
+    /// New research also answers from the company's own records. Kept apart from `researchGap`,
+    /// so research written before this rule does not block a project that already waits for a decision.
+    static func ownEvidenceGap(_ report: String) -> String? {
+        let lines = report.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+        for tag in ["【现有用户】", "【现有产品】"] {
+            let complete = lines.contains { line in
+                let body = line.hasPrefix("- ") ? String(line.dropFirst(2)) : line
+                guard body.hasPrefix(tag) else { return false }
+                let fields = body.dropFirst(tag.count).components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+                return fields.count >= 3 && fields.prefix(3).allSatisfy { !$0.isEmpty }
+            }
+            if !complete { return "调研缺少单独一行的\(tag)，先核对业务系统里的客户、工单和产品记录，没有就写「无」及已查范围。" }
+        }
+        return nil
+    }
+
     struct MaterialReview: Equatable, Codable, Sendable {
         public let run: UUID
         public let records: [String: String]

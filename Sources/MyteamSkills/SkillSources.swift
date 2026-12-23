@@ -36,6 +36,28 @@ package final class SkillSources {
     @ObservationIgnored package var publicFetch: PublicSearch.Fetch = PublicSearch.live
     @ObservationIgnored private var collections: [UUID: Task<Void, Never>] = [:]
 
+    /// Sources the radar can use: the ones that work without a key, and the ones that have one.
+    package var radarSources: [CollectRequest.Source] {
+        CollectRequest.Source.allCases.filter { $0 != .youtube && (!$0.needsKey || keyedSources.contains($0)) }
+    }
+
+    /// The customer radar's batch search: every request in turn, links that came twice kept once.
+    package private(set) var radarSearching = false
+    package func search(_ requests: [CollectRequest], since: Date) async -> PublicSearch.Result? {
+        guard !radarSearching else { return nil }
+        radarSearching = true
+        defer { radarSearching = false }
+        let fetch = publicFetch
+        var hits: [SearchHit] = [], problems: [String] = [], links = Set<String>()
+        for request in requests {
+            let keys = Dictionary(uniqueKeysWithValues: request.sources.filter(keyedSources.contains).compactMap { source in SourceKeys.read(source).map { (source, $0) } })
+            guard let result = try? await PublicSearch.run(request, since: since, count: 20, keys: keys, fetch: fetch) else { break }
+            hits += result.hits.filter { links.insert($0.link ?? "").inserted }
+            problems += result.problems
+        }
+        return PublicSearch.Result(hits: hits, problems: problems)
+    }
+
     /// Runs once per approval. If nothing came back the question stays open, so the user can decide again.
     package func collect(_ request: CollectRequest, for decision: Decision,
                          completion: @escaping @MainActor (String, [SearchHit]) -> Void) {

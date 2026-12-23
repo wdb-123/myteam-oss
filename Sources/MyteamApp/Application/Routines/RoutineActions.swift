@@ -18,7 +18,9 @@ extension DemoStore {
     func keepTime() async { await routineSession.keepTime(tick: tick) }
 
     func tick(_ now: Date = Date()) {
-        guard plan == nil, !routines.isEmpty else { return }
+        guard plan == nil else { return }
+        radarTick(now)
+        guard !routines.isEmpty else { return }
         commitRuns { $0.tickRoutines(at: now) }
     }
 

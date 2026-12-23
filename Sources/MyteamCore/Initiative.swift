@@ -225,7 +225,7 @@ public struct Initiative: Identifiable, Equatable, Codable, Sendable {
     }
     public mutating func finished(_ run: UUID, result: String) {
         guard let work = steps.first(where: { $0.run == run && $0.status == .running })?.work else { return }
-        if work == .research, let gap = Self.researchGap(result) {
+        if work == .research, let gap = Self.researchGap(result) ?? Self.ownEvidenceGap(result) {
             refused(work, reason: gap + "\n" + result)
             return
         }
@@ -373,7 +373,7 @@ public struct Initiative: Identifiable, Equatable, Codable, Sendable {
         let draft = "只准备内容，不登录平台、不发布、不联系任何人；由用户确认后亲自发出。"
         return switch work {
         case .package: "仅核对本轮任务。"
-        case .research: "请做需求调研和付费意愿调研：谁有这个问题、现在怎么解决、是否已经在付钱、有哪些竞品。区分已付费、说愿意付费和只是抱怨。证据不足就直说。只引用能核对的资料，禁止编造来源。至少两家不同官网，各自单独一行【竞品】名称 | https://原始页面 | 关键操作与局限。另起两行【用户证据】问题出处、替代方案、付费证据及缺口，和【差异】同一真实任务中可验证的改进及失败判据。缺来源列出待补项。\n" + Strategy.researchFormat
+        case .research: "请做需求调研和付费意愿调研：谁有这个问题、现在怎么解决、是否已经在付钱、有哪些竞品。区分已付费、说愿意付费和只是抱怨。证据不足就直说。只引用能核对的资料，禁止编造来源。至少两家不同官网，各自单独一行【竞品】名称 | https://原始页面 | 关键操作与局限。另起两行【用户证据】问题出处、替代方案、付费证据及缺口，和【差异】同一真实任务中可验证的改进及失败判据。缺来源列出待补项。\n" + Strategy.ownEvidenceFormat + "\n" + Strategy.researchFormat
         case .plan: "先判断现成工具、模板或人工服务能否解决。缺真实投入或差异时仅写访谈与人工验证计划，禁止写代码和做样片。否则请写产品计划，把调研证据对应到用户的核心决策，设计从输入、异常处理到可用输出的一条短路径。明确对标操作、差异、验证样本和通过指标，含桌面与窄屏草图。拆分研发、运维、市场各自的交付物、依赖和验收标准。由系统实际派单，不代写其他岗位的交付物。计划一页以内：目标用户；要解决的一个核心问题；最小版本做什么、不做什么；怎么收费；上市后用哪个数字判断成功，多久看一次；在什么情况下停止。"
         case .tech: "请代表研发评审，只评估，不写代码：技术方案、按工作包拆分的工期、需要的人和设备、最大的技术风险和最便宜的验证办法。成本只算研发部分。\(estimate)"
         case .supply: "请代表采购评审：需要的物料、起订量、交期和替代来源。没有询过价的写「未知」。成本只算物料和打样，纯软件写 0。\(estimate)"

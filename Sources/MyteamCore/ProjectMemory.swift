@@ -227,6 +227,16 @@ enum MemoryNotes {
                 body = part.rest
             } else { break }
         }
+        // Members often write leads and other records in two blocks, or add a line after the block.
+        // Records only enter data the job may write, so every complete record block counts.
+        let pattern = "(?m)^```\(RecordRequest.fence)\\n([\\s\\S]*?)\\n```[ \\t]*$"
+        while let range = body.range(of: pattern, options: .regularExpression) {
+            let block = String(body[range])
+            let inner = block.dropFirst(3 + RecordRequest.fence.count).trimmingCharacters(in: .whitespaces)
+            let found = RecordRequest.parse(String(inner.dropLast(3)))
+            records = (records ?? []) + found.prefix(max(0, RecordRequest.limit - (records?.count ?? 0)))
+            body = (body[..<range.lowerBound] + body[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         guard memory != nil || ask != nil || !hires.isEmpty || !skills.isEmpty || records != nil else { return (reply, nil, nil, [], [], []) }
         if body.isEmpty { body = ask == nil && hires.isEmpty && skills.isEmpty ? "已完成，未附正文。" : "需要你决定后再继续。" }
         return (body, memory.map(parse), ask, hires, records ?? [], skills)
