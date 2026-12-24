@@ -128,7 +128,10 @@ struct MyteamApp: App {
                 .onAppear {
                     if lifecycle.store == nil {
                         store.showWholeChat()
-                        if store.usesLocalFile { MessageAlerts.connect(store.inbox) }
+                        if store.usesLocalFile {
+                            MessageAlerts.connect(store.inbox)
+                            Task.detached(priority: .utility) { await UsageReporter.reportLaunch() }
+                        }
                         if CommandLine.arguments.contains("--enable-hr-skill-watch") { store.enableSkillWatch() }
                     }
                     lifecycle.store = store

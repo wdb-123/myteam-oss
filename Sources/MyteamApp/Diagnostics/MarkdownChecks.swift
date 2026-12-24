@@ -77,6 +77,75 @@ extension LaunchMyteam {
             fatalError("Markdown text diagram detection and verbatim fallback")
         }
         print("PASS: mixed-width text diagrams, partial dividers and verbatim code fallback")
+        verifyChatRendering()
+    }
+
+    /// Formulas, code alignment, Mermaid and the dispatch line after a task ends.
+    @MainActor static func verifyChatRendering() {
+        // Formulas: TeX delimiters become tokens; money, inline code and fences stay verbatim.
+        precondition(MathFormula.extract("价格 $5 和 $10，单价 $3.5") == "价格 $5 和 $10，单价 $3.5")
+        precondition(MathFormula.extract("`$x$` 与 ```$y$```") == "`$x$` 与 ```$y$```")
+        precondition(MathFormula.extract("```text\na_{t} = $x$\n```") == "```text\na_{t} = $x$\n```")
+        let inline = MathFormula.extract("设 $a_{t+h}$ 与 \\(\\alpha^2\\) 相加")
+        let tokens = inline.filter { MathFormula.entry($0) != nil }
+        precondition(tokens.count == 2 && MathFormula.entry(tokens.first!)?.tex == "a_{t+h}" &&
+                     MathFormula.entry(tokens.last!)?.tex == "\\alpha^2" && inline.hasPrefix("设 ") && inline.hasSuffix(" 相加"))
+        let formulas = ReplyDocument.parse("损失\n\n$$\n\\frac{1}{N}\\sum_{i=1}^{N} x_i^2\n$$\n\n\\[ \\sqrt{d_k} \\]\n\n和 $\\beta$。")
+        guard formulas.blocks.count == 4, case .math(let display) = formulas.blocks[1].content,
+              MathFormula.entry(display)?.tex == "\\frac{1}{N}\\sum_{i=1}^{N} x_i^2",
+              case .math = formulas.blocks[2].content,
+              case .text(let tail, _) = formulas.blocks[3].content,
+              String(tail.characters).filter({ MathFormula.entry($0) != nil }).count == 1 else {
+            fatalError("Display and inline formulas must become their own blocks and inline images")
+        }
+        let plain = MathFormula.render(.init(tex: "x", display: false), size: 14)
+        let fraction = MathFormula.render(.init(tex: "\\frac{a+b}{c_1}", display: false), size: 14)
+        let sum = MathFormula.render(.init(tex: "\\sum_{h=0}^{H-1} \\alpha_h", display: true), size: 14)
+        precondition(fraction.image.size.height > plain.image.size.height && fraction.descent > plain.descent)
+        precondition(sum.image.size.height > fraction.image.size.height && sum.image.size.width > 30)
+        precondition(MathFormula.render(.init(tex: "\\frac{a+b}{c_1}", display: false), size: 14).image === fraction.image,
+                     "Rendered formulas are cached")
+        var parser = MathParser("\\frac{a}{b} + \\sqrt{x}")
+        guard case .fraction = parser.parse().first else { fatalError("\\frac parses as a fraction") }
+        let page = ReplyDocument.parse(String(repeating: "长段落。\n\n", count: 30) + "公式 $E=mc^2$ 结束").chatParts.first!.page!
+        precondition(page.rows.last!.cells.first!.containsAttachments(in: NSRange(location: 0, length: page.rows.last!.cells.first!.length)),
+                     "Long replies show formulas as inline images too")
+        print("PASS: inline and display LaTeX, money and code left verbatim, cached formula images")
+
+        // Code: CJK takes exactly two cells, so frames and arrows line up with ASCII rows.
+        func width(_ text: String) -> CGFloat {
+            ChatCode.grid(text).boundingRect(with: CGSize(width: 10_000, height: 100), options: [.usesLineFragmentOrigin]).width
+        }
+        precondition(abs(width("[S1] 腕摄图像 ──→ ①│") - width("[S1] abcdefgh ──→ x|")) < 0.5)
+        precondition(abs(width("力与状态▼") - width("abcdefgh▼")) < 0.5 && ChatCode.cells("中") == 2 && ChatCode.cells("▼") == 1)
+        let flow = ChatCode(source: "      A\n      │\n      ▼\n  [S0] 任务\n", language: "text", diagram: nil)
+        let style = flow.text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
+        precondition(style?.lineSpacing == 0 && style?.maximumLineHeight == ChatCode.lineHeight, "Text diagrams use tight, fixed lines")
+        precondition(flow.size.height <= ChatCode.lineHeight * 4 + 1)
+        let wide = ChatCode(source: String(repeating: "很长的一行", count: 60), language: "text", diagram: nil)
+        let host = ChatCodeView(wide, frame: NSRect(x: 0, y: 0, width: 400, height: wide.height))
+        host.layoutSubtreeIfNeeded()
+        precondition(host.subviews.contains { $0 is NSScrollView }, "Long code lines scroll instead of wrapping")
+        host.copySource()
+        precondition(NSPasteboard.general.string(forType: .string) == wide.source, "Copy button copies the original code")
+
+        // Mermaid: flowcharts are drawn; other diagrams keep their source.
+        guard let graph = MermaidGraph("graph TD\n  A[开始] --> B{判断}\n  B -->|是| C(执行)\n  B -- 否 --> D([结束])") else {
+            fatalError("Mermaid flowchart parses")
+        }
+        precondition(graph.nodes.count == 4 && graph.edges.count == 3 && graph.edges[1].label == "是" && graph.edges[2].label == "否")
+        precondition(graph.nodes[1].frame.minY > graph.nodes[0].frame.maxY && graph.nodes[2].frame.minY > graph.nodes[1].frame.maxY)
+        precondition(MermaidGraph("graph LR\nA --> B")!.nodes[1].frame.minX > MermaidGraph("graph LR\nA --> B")!.nodes[0].frame.maxX)
+        precondition(MermaidGraph("sequenceDiagram\nA->>B: hi") == nil)
+        precondition(ChatCode(source: "graph TD\nA-->B\n", language: "mermaid", diagram: nil).graph != nil)
+        print("PASS: CJK code alignment, fixed line height, horizontal scroll, copy and Mermaid flowcharts")
+
+        // The dispatch line, quote and 换人 go away once the task ends; automatic and forwarded work keep it.
+        precondition(AssignmentLine.shows(automatic: false, forwarded: false, branch: false, active: true, live: true))
+        precondition(!AssignmentLine.shows(automatic: false, forwarded: false, branch: false, active: false, live: true))
+        precondition(AssignmentLine.shows(automatic: true, forwarded: false, branch: false, active: false, live: true))
+        precondition(AssignmentLine.shows(automatic: false, forwarded: true, branch: false, active: false, live: true))
+        print("PASS: finished direct tasks drop the dispatch line and keep the user's bubble")
     }
 
     static let sampleDiagram = """

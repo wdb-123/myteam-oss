@@ -130,6 +130,9 @@ extension LaunchMyteam {
         let shown = wanted.flatMap { name in store.workspace.employees.first { $0.title.contains(name) } }
         let reportWidth = Int(ProcessInfo.processInfo.environment["MYTEAM_REPORT_WIDTH"] ?? "")
         let showDiagram = mode == "--render-reply" && ProcessInfo.processInfo.environment["MYTEAM_DIAGRAM"] == "1"
+        // MYTEAM_REPLY_FILE renders any Markdown reply the way the chat shows it.
+        let replyFile = mode == "--render-reply" ? ProcessInfo.processInfo.environment["MYTEAM_REPLY_FILE"]
+            .flatMap { try? String(contentsOfFile: $0, encoding: .utf8) } : nil
         let size = switch mode {
         case "--render-secretary": NSSize(width:600,height:510)
         case "--render-form": NSSize(width:634,height:780)
@@ -139,6 +142,7 @@ extension LaunchMyteam {
         case "--render-small": NSSize(width:1050,height:690)
         case "--render-agenda" where ["rails", "focus"].contains(folded): NSSize(width:1800,height:1130)
         case "--render-reply" where reportWidth != nil: NSSize(width: CGFloat(min(1440,max(320,reportWidth ?? 900))),height:(reportWidth ?? 900) < 540 ? 1360 : 1810)
+        case "--render-reply" where replyFile != nil: NSSize(width:760,height:1600)
         case "--render-reply" where showDiagram: NSSize(width:720,height:550)
         case "--render-reply": NSSize(width:560,height:560)
         case "--render-member": NSSize(width:580,height:700)
@@ -166,6 +170,9 @@ extension LaunchMyteam {
             AnyView(ScrollView {
                 ReportCanvas(sampleReport, directory: FileManager.default.currentDirectoryPath, title: "内容表现周报").padding(16)
             }.foregroundStyle(Palette.ink))
+        case "--render-reply" where replyFile != nil:
+            AnyView(ChatReply(source: replyFile!, directory: nil).padding(18).frame(maxHeight: .infinity, alignment: .top)
+                .background(Palette.canvas).foregroundStyle(Palette.ink))
         case "--render-reply" where showDiagram: AnyView(MarkdownReply(sampleDiagram).padding(18).foregroundStyle(Palette.ink))
         case "--render-reply": AnyView(ChatReply(source: sampleReply, directory: nil).padding(18).foregroundStyle(Palette.ink))
         case "--render-member": AnyView(MemberCard(store:store,role:store.active[0]) {})

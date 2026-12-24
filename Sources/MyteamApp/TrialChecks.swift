@@ -76,6 +76,7 @@ import MyteamCore
         try! store.saveEmployee(form)
     }
     var item = try! Initiative(goal: "离线协作回归", ownerID: store.member(for: .plan)!.id)
+    item.record({ var buyer = Customer(); buyer.name = "示例客户"; return try! Initiative.Commitment(customer: buyer, level: .committed, amount: 299, decider: "采购负责人", due: Date(timeIntervalSince1970: 0), proof: "访谈/试点.md") }())
     while !item.ready().isEmpty {
         for work in item.ready() {
             let id = UUID()

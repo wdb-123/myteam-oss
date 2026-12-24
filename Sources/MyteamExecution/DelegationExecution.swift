@@ -3,7 +3,7 @@ import MyteamCore
 
 extension MemberExecution {
     /// The lead's helpers, started by Myteam itself so that every tool can lead a team.
-    func lead(_ squad: Squad, for task: Assignment, reply: AgentReply, engine: Engine, tool: URL, context: ProjectContext, access: EmployeeAccess,
+    func lead(_ squad: Squad, for task: Assignment, reply: AgentReply, engine: Engine, tool: URL, context: ProjectContext, access: EmployeeAccess, memberChat: Bool,
                       progress: @escaping @Sendable ([AgentStep]) -> Void) async throws -> AgentReply {
         let role = task.role
         coordinator.squads[role] = squad.helpers.map(\.name)
@@ -23,7 +23,7 @@ extension MemberExecution {
                     let (i, job) = (next, Assignment(role: role, instruction: Squad.instruction(for: squad.helpers[next], lead: task.instruction), references: task.references ?? []))
                     next += 1
                     group.addTask {
-                        do { return (i, try await client.run(job, directory: context.directory, thread: nil, model: model).text) }
+                        do { return (i, try await client.run(job, directory: context.directory, thread: nil, model: model, memberChat: memberChat).text) }
                         catch { try Task.checkCancellation(); return (i, nil) }
                     }
                 }
@@ -34,13 +34,13 @@ extension MemberExecution {
         let results = squad.helpers.enumerated().map { ($0.element, reports[$0.offset]) }
         let final = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
             .run(Assignment(role: role, instruction: Squad.report(results), references: task.references ?? []), directory: context.directory, thread: reply.thread, source: context.source,
-                 access: access, timeout: .seconds(1_800), model: task.modelChoice?.id, progress: progress)
+                 access: access, timeout: .seconds(1_800), model: task.modelChoice?.id, memberChat: memberChat, progress: progress)
         let failed = results.filter { $0.1 == nil }.count
         let note = "带了 \(results.count) 名助手：\(squad.helpers.map(\.name).joined(separator: "、"))" + (failed > 0 ? "，其中 \(failed) 名没有完成" : "") + "。"
         return AgentReply(text: note + "\n\n" + final.text, thread: final.thread)
     }
     /// The lead's own people do the work as themselves; the lead checks it and writes the summary.
-    func manage(_ first: Delegation, for run: Run, team: [Role], reply: AgentReply, engine: Engine, tool: URL, context: ProjectContext, access: EmployeeAccess) async throws -> AgentReply {
+    func manage(_ first: Delegation, for run: Run, team: [Role], reply: AgentReply, engine: Engine, tool: URL, context: ProjectContext, access: EmployeeAccess, memberChat: Bool = false) async throws -> AgentReply {
         let role = run.assignment.role
         var (plan, current, names) = (first, reply, [String]())
         defer { coordinator.squads[role] = nil }
@@ -57,7 +57,7 @@ extension MemberExecution {
             handoffReport = (handoffReport.map { $0 + "\n\n" } ?? "") + report
             current = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
                 .run(Assignment(role: role, instruction: report, references: run.assignment.references ?? []), directory: context.directory, thread: current.thread, source: context.source,
-                     access: access, team: last ? [] : team, timeout: .seconds(1_800), model: run.assignment.modelChoice?.id, progress: coordinator.watch(run, host: host))
+                     access: access, team: last ? [] : team, timeout: .seconds(1_800), model: run.assignment.modelChoice?.id, memberChat: memberChat, progress: coordinator.watch(run, host: host))
             guard !last, let next = Delegation(reply: current.text, team: team) else { break }
             plan = next
         }

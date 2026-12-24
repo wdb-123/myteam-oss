@@ -41,11 +41,11 @@ struct CapabilityPanel: View {
                         Text(watch.run != nil ? "评测中" : watch.paused ? "已暂停" : watch.rhythm + " " + watch.time)
                         Spacer()
                         if let file = watch.file {
-                            Menu("管理") {
+                            Menu("评测") {
                                 Button("最近报告") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file)]) }
                                 Button("评测设置…") { editingWatch = watch }
                             }.fixedSize()
-                        } else { Button("管理") { editingWatch = watch } }
+                        } else { Button("评测设置…") { editingWatch = watch } }
                         Button("立即评测") { store.perform(watch) }.disabled(watch.run != nil)
                     } else {
                         Text("对照现行做法，改善后交你审核").foregroundStyle(Palette.fine)
@@ -148,7 +148,7 @@ struct CapabilityPanel: View {
     @ViewBuilder private func versions(_ item: Capability) -> some View {
         let history = store.shelf.history(of: item.id)
         if !history.isEmpty {
-            Menu("管理") {
+            Menu("版本") {
                 ForEach(history) { version in
                     Button("\(version.number == item.version ? "正在用" : "换回")第 \(version.number) 版 · \(version.created.formatted(.dateTime.month().day().hour().minute()))") {
                         store.useSkill(version.number, of: item.id)

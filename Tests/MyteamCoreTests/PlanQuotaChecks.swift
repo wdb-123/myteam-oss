@@ -3,6 +3,11 @@ import MyteamCore
 
 @MainActor func checkPlanQuotas() throws {
     let now = Date(timeIntervalSince1970: 10_000)
+    let codex = try CodexUsage.parse(Data(#"{"rateLimits":{"primary":{"usedPercent":95,"resetsAt":10060},"secondary":{"usedPercent":48,"resetsAt":12000}}}"#.utf8), now: now)
+    expect(codex.activeWindows(at: now.addingTimeInterval(60))?.windows.map(\.remaining) == ["52%"], "drop reset Codex window from last reading")
+    expect(codex.outdated(at: now.addingTimeInterval(900)) && codex.activeWindows(at: now.addingTimeInterval(2000)) == nil, "expire old Codex readings")
+    expect(CodexUsage.ReadFailure.server("429 Too Many Requests connection") == .limited, "respect Codex throttling")
+    expect(CodexUsage.ReadFailure.server("error sending request") == .temporary, "distinguish transport failures")
     expect(CursorQuota.hasUsageCommand("  → /usage    Show plan and on-demand usage\r\n"), "only confirm built-in usage")
     expect(!CursorQuota.hasUsageCommand("/usage\nShow plan and on-demand usage"), "do not submit unmatched text")
     expect(!CursorQuota.hasUsageCommand(" /usage     Show plan and on-demand usage"), "must be selected")

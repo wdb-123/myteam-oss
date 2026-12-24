@@ -134,7 +134,7 @@ struct StageReview: View {
     @ViewBuilder private func blocked(_ review: UUID) -> some View {
         Text("建议先收尾，保留待核验项。补齐材料后，只交给原验收人复核。")
         Text("本轮验收尚未通过，暂不进入上线评审。").foregroundStyle(Palette.fine)
-        Button("收尾并保留待核验项") {
+        Button("收尾本阶段") {
             store.decide(item.id) { $0.parkRound(review) }
         }.buttonStyle(SoftButton(strong: true))
         DisclosureGroup("已有新证据，申请复验") {
@@ -165,7 +165,7 @@ struct StageReview: View {
                 }
             }
         }
-        Button("仅收尾本阶段") { store.decide(item.id) { $0.parkRound(review) } }.buttonStyle(.link)
+        Button("收尾本阶段") { store.decide(item.id) { $0.parkRound(review) } }.buttonStyle(.link)
         if let plan = store.phasePlan(item) {
             DisclosureGroup("后续建议 · \(plan.jobs.count) 项未派发") {
                 PhaseDecision(store: store, plan: plan).id(plan.source)

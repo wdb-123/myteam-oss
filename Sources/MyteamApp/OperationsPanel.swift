@@ -59,7 +59,6 @@ struct OperationsPanel: View {
                 Picker("板块", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 480)
                 Spacer(minLength: 0)
-                Button { store.openBoard() } label: { Image(systemName: "folder") }.buttonStyle(.plain).help("工作报告").accessibilityLabel("工作报告")
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {

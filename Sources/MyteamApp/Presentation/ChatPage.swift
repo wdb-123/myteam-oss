@@ -68,7 +68,15 @@ import SwiftUI
                 rows.append(Row(cells: [], inset: inset, quote: block.quote, gap: gap, table: nil, divider: true))
             case .code(let code):
                 rows.append(Row(cells: [], inset: inset, quote: block.quote, gap: gap, table: nil,
-                                divider: false, code: ChatCode(code)))
+                                divider: false, code: code.panel))
+            case .math(let token):
+                let style = NSMutableParagraphStyle()
+                style.alignment = .center
+                let text = NSMutableAttributedString(string: String(token), attributes: [
+                    .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style,
+                ])
+                MathFormula.resolve(text, size: 14)
+                rows.append(Row(cells: [text], inset: inset, quote: block.quote, gap: gap, table: nil, divider: false))
             case .media: preconditionFailure("Media stays in SwiftUI")
             }
         }
@@ -106,6 +114,7 @@ import SwiftUI
             if let url = run.link { attrs[.link] = url; attrs[.foregroundColor] = NSColor(Palette.blue) }
             output.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
+        MathFormula.resolve(output, size: size)
         return output
     }
 

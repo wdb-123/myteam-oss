@@ -74,20 +74,9 @@ struct TeamActions: View {
 
     var body: some View {
         let running = store.workspace.roles[role]?.current != nil
-        if !cached {
-            Button { store.mention(role) } label: { Label("在群聊里 @\(role.title)", systemImage: "at") }
-        }
         let count = store.routines.count { $0.member == role.id }
         Button(cached ? "员工卡片" : "员工卡片与定时任务" + (count > 0 ? " (\(count))" : "")) { store.expandedRole = role }
-        if !cached && store.live {
-            Button("查找本地项目") { store.localRequest = LocalProjectRequest(member: role) }
-        }
         Button("编辑资料") { store.editing = store.form(for: role) }.disabled(running)
-        if !cached, role.duty == "市场" { Button("宣发中心") { store.openStudio(member: role) } }
-        if role == store.workspace.deviceKeeper { Button("设备运维") { store.showDevices() } }
-        if store.workspace.capabilities.contains(where: { $0.available(to: role.duty) }) {
-            Button("岗位能力") { store.showCapabilities = true }
-        }
         Divider()
         Button(cached ? "调回在岗" : "移入缓存，会话保留") { store.toggleCache(role) }.disabled(running)
     }

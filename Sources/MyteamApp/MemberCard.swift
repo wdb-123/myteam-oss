@@ -64,18 +64,8 @@ struct MemberCard: View {
             } action: {
                 menu("工作设置") {
                     Button("编辑资料与权限…") { let form = store.form(for: role); store.expandedRole = nil; store.editing = form }
-                    Menu("AI 工具") {
-                        ForEach(Engine.allCases, id: \.self) { engine in
-                            Button { store.configure(role, engine) } label: {
-                                if engine == state.engine { Label(engine.rawValue, systemImage: "checkmark") } else { Text(engine.rawValue) }
-                            }
-                        }
-                    }
                     if let path = state.directory {
-                        Divider()
                         Button("在访达中打开项目") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-                        Button("更换项目文件夹…") { store.chooseDirectory(role) }
-                        Button("解绑项目") { store.unbind(role) }
                     }
                 }
             }

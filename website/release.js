@@ -1,18 +1,27 @@
 // 由 scripts/publish-site.sh 在每次 release 后自动生成，请勿手改。
 window.MYTEAM_RELEASE = {
-  "version": "0.26.39",
-  "build": "170",
-  "date": "2026-12-22",
+  "version": "0.26.46",
+  "build": "178",
+  "date": "2026-12-23",
   "minimumSystem": "14.0",
   "chip": "Apple 芯片",
-  "file": "downloads/Myteam-0.26.39-170.zip",
-  "size": 20644359,
-  "sha256": "ca931b93d62888f822938039bb030c243efb71c70e9b00bde0882beb7cac8eb5",
-  "title": "员工本机配音",
+  "file": "downloads/Myteam-0.26.46-178.dmg",
+  "size": 24312998,
+  "sha256": "ab8f14dcb08b868572dd89c7795596e384024fad993ab7cd94c5afa93357535c",
+  "title": "公式、流程图对齐与更快的聊天渲染",
   "notes": [
-    "在员工卡片中绑定项目并授权「工作区读写」，可以直接要求员工生成本机旁白并混音。只读任务、秘书和日报无此能力。已有脚本可用环境变量 `MYTEAM_SAY` 指向的本轮工具，按 `\"$MYTEAM_SAY\" -v Reed -r 215 -o 旁白.wav '解说内容'` 调用。它只生成新文件，支持 Reed、Tingting、Eddy 和英文 Samantha，输出为 22050 Hz 单声道 WAV。工具需要本机 Python 3。每段 1–400 字，语速 90–360，每次任务最多 80 段。",
-    "由 Myteam 使用系统语音生成并校验声音，员工继续在原有项目权限内完成剪辑。Cage 仅在已授权读写的共享副本中使用本轮文本请求，无权调用主机脚本。无需麦克风、云端语音账号或全盘访问。运行 `.build/debug/MyteamSmokeTests --check-member-speech` 可在安装了 Codex CLI 的 Mac 上，用临时目录验证本机语音和真实沙箱的协作，不调用模型。"
+    "公式",
+    "- 成员回复里的 `$…$`、`$$…$$`、`\\(…\\)`、`\\[…\\]` 按 LaTeX 排版：上下标、分式、根号、求和与积分上下限、希腊字母、`\\mathbb`/`\\mathcal`、`\\left…\\right` 括号、矩阵与 `aligned`/`cases` 等常用写法。行内公式与文字同一行，独立公式居中，过宽时横向滚动。",
+    "- 价格里的 `$5`、行内代码和代码块里的 `$` 原样显示。每条公式只排版一次，之后滚动和重开对话直接复用。",
+    "流程图与代码块",
+    "- 代码块按终端格子对齐：中文、全角标点和表情占两格，竖线、箭头、圈号占一格，中英文混排的 ASCII 流程图不再错位。行高固定，框线上下相连；长行横向滚动，不折行。",
+    "- 所有代码块右上角都有复制按钮，复制的是原文。",
+    "- `mermaid` 代码块中的 flowchart/graph 直接画成流程图（方框、圆角、菱形、箭头和连线标签）；其他 Mermaid 类型显示源码。",
+    "任务结束后收起投递行",
+    "- 发给成员的任务完成、失败或停止后，回复上方的「直发给 … · 换人」和原话引用不再显示，右侧你的原话气泡保留。自动派发和成员转交的任务仍保留这一行。",
+    "更快的聊天渲染",
+    "- 解析后的回复缓存从 96 条扩到 400 条，长对话来回切换不再重复解析。代码块在解析时排好版，短回复和长回复共用同一个原生代码视图。"
   ],
-  "github": "https://github.com/wdb-123/myteam-oss/releases/download/v0.26.39/Myteam-0.26.39-170.zip",
-  "releasePage": "https://github.com/wdb-123/myteam-oss/releases/tag/v0.26.39"
+  "github": "https://github.com/wdb-123/myteam-oss/releases/download/v0.26.46/Myteam-0.26.46-178.dmg",
+  "releasePage": "https://github.com/wdb-123/myteam-oss/releases/tag/v0.26.46"
 };

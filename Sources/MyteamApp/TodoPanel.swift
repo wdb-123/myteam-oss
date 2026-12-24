@@ -13,24 +13,10 @@ struct TodoPanel: View {
     @State private var wording = ""
     @State private var showingDone = false
     @State private var showAll = false
-    @State private var selectedDate = Calendar.current.startOfDay(for: Date())
-    @State private var month = Calendar.current.startOfDay(for: Date())
-    @State private var viewMode: ViewMode = .list
     @FocusState private var rewording: Bool
 
-    private enum ViewMode: String, CaseIterable { case calendar = "日历", list = "列表" }
-
     private var calendar: Calendar { Calendar.current }
-    private var monthDays: [Date] {
-        guard let range = calendar.range(of: .day, in: .month, for: month),
-              let first = calendar.date(from: calendar.dateComponents([.year, .month], from: month)) else { return [] }
-        return range.compactMap { calendar.date(byAdding: .day, value: $0 - 1, to: first) }
-    }
-    private var leadingDays: Int {
-        guard let first = monthDays.first else { return 0 }
-        return (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
-    }
-    private var day: Date { scheduleDate ?? selectedDate }
+    private var day: Date { scheduleDate ?? calendar.startOfDay(for: Date()) }
     private var selectedOpen: [Todo] { store.todos.filter { $0.done == nil && $0.isDue(on: day, calendar: calendar) }.sorted(by: Todo.earlier) }
     private var selectedDone: [Todo] { store.todos.filter { $0.done != nil && $0.isDue(on: day, calendar: calendar) }.sorted { $0.done! > $1.done! } }
     private var unscheduled: [Todo] { store.todos.filter { $0.due == nil && $0.done == nil } }
@@ -45,45 +31,11 @@ struct TodoPanel: View {
                 if scheduleDate != nil {
                     Button(showAll ? "当天" : "全部 \(store.todos.count { $0.done == nil })") { showAll.toggle() }
                         .buttonStyle(.link).fixedSize()
-                } else {
-                    Picker("视图", selection: $viewMode) {
-                        ForEach(ViewMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }.labelsHidden().pickerStyle(.segmented).frame(width: 86)
                 }
             }
-            if scheduleDate != nil {
-                if showAll { listView } else { dayList }
-            } else if viewMode == .calendar { calendarView } else { listView }
+            if scheduleDate != nil, !showAll { dayList } else { listView }
         }
         .onChange(of: scheduleDate) { showAll = false }
-    }
-
-    private var calendarView: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left") }.buttonStyle(.plain).accessibilityLabel("上个月")
-                Text(month.formatted(.dateTime.year().month())).fontWeight(.semibold).frame(maxWidth: .infinity)
-                Button { shiftMonth(1) } label: { Image(systemName: "chevron.right") }.buttonStyle(.plain).accessibilityLabel("下个月")
-            }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 3) {
-                ForEach(0..<7, id: \.self) { index in
-                    Text(["日", "一", "二", "三", "四", "五", "六"][(index + calendar.firstWeekday - 1) % 7])
-                        .font(.caption).foregroundStyle(Palette.fine)
-                }
-                ForEach(0..<(leadingDays + monthDays.count), id: \.self) { index in
-                    if index < leadingDays { Color.clear.frame(height: 24) }
-                    else if monthDays.indices.contains(index - leadingDays) { calendarDay(monthDays[index - leadingDays]) }
-                }
-            }
-            Divider()
-            HStack {
-                Text(selectedDate.formatted(date: .abbreviated, time: .omitted)).fontWeight(.medium)
-                Spacer()
-                Text("待办 \(selectedOpen.count)").font(.caption).foregroundStyle(Palette.fine)
-                if !unscheduled.isEmpty { Button("未安排 \(unscheduled.count)") { viewMode = .list }.buttonStyle(.link) }
-            }
-            dayList
-        }
     }
 
     private var dayList: some View { rows(open: selectedOpen, done: selectedDone, all: false) }
@@ -118,23 +70,6 @@ struct TodoPanel: View {
                 }
             }
         }
-    }
-
-    private func calendarDay(_ date: Date) -> some View {
-        let selected = calendar.isDate(date, inSameDayAs: selectedDate)
-        let count = store.todos.count { $0.done == nil && $0.isDue(on: date, calendar: calendar) }
-        return Button { selectedDate = date } label: {
-            VStack(spacing: 1) {
-                Text(String(calendar.component(.day, from: date))).font(.caption)
-                Circle().fill(count > 0 ? Palette.blue : .clear).frame(width: 4, height: 4)
-            }.frame(maxWidth: .infinity).frame(height: 27)
-                .background(selected ? Palette.blue : .clear, in: RoundedRectangle(cornerRadius: 5))
-                .foregroundStyle(selected ? .white : Palette.ink)
-        }.buttonStyle(.plain).accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，待办 \(count) 个")
-    }
-
-    private func shiftMonth(_ offset: Int) {
-        if let next = calendar.date(byAdding: .month, value: offset, to: month) { month = next }
     }
 
     private func row(_ item: Todo, showDate: Bool = false) -> some View {

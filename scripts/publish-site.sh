@@ -8,7 +8,7 @@ app=${1:-"$root/dist/Myteam.app"}
 site="$root/website"
 downloads="$site/downloads"
 keep=${MYTEAM_SITE_KEEP:-3}
-video_src=${MYTEAM_SITE_VIDEO:-"$root/宣传片/AI重度用户/V7/Myteam-官网改版演示.mp4"}
+video_src=${MYTEAM_SITE_VIDEO:-}
 
 [[ -d "$app/Contents" && -f "$app/Contents/Info.plist" ]] || { echo "找不到应用包：$app" >&2; exit 1; }
 [[ -f "$site/index.html" ]] || { echo "找不到官网目录：$site" >&2; exit 1; }
@@ -54,8 +54,8 @@ size=$(wc -c < "$downloads/$file_name" | tr -d ' ')
 sha=$(shasum -a 256 "$downloads/$file_name" | awk '{print $1}')
 
 # 宣传片有更新时同步到官网
-if [[ -f "$video_src" ]] && ! cmp -s "$video_src" "$site/assets/myteam-demo.mp4"; then
-  cp "$video_src" "$site/assets/myteam-demo.mp4"
+if [[ -f "$video_src" ]] && ! cmp -s "$video_src" "$site/assets/myteam-mac.mp4"; then
+  cp "$video_src" "$site/assets/myteam-mac.mp4"
   echo "已同步宣传片：$video_src"
 fi
 
@@ -69,20 +69,25 @@ github_repo=${MYTEAM_SITE_GITHUB-wdb-123/myteam-oss}
 python3 - "$notes_src" "$site" "$version" "$build" "$min_os" "$chip" "downloads/$file_name" "$size" "$sha" "$github_repo" <<'PY'
 import json, re, sys, datetime
 readme, site, version, build, min_os, chip, file, size, sha, repo = sys.argv[1:]
-title, notes, grab = '', [], False
+title, notes, level = '', [], None
 lines = open(readme, encoding='utf-8').read().splitlines()
 if not any(re.match(r'#+\s*Myteam\s+' + re.escape(version), l) for l in lines):
     lines = ['# Myteam ' + version] + lines  # 独立说明文件可以不写版本标题
 for line in lines:
     line = line.rstrip('\n')
-    if line.startswith('#'):
-        if grab:
-            break
+    h = re.match(r'^(#+)\s*(.*?)\s*$', line)
+    if h:
+        if level is not None:
+            if len(h.group(1)) <= level:
+                break  # 下一个版本
+            if h.group(2):
+                notes.append(h.group(2))  # 版本里的小标题，官网显示为一段
+            continue
         m = re.match(r'#+\s*Myteam\s+' + re.escape(version) + r'(?:\s*·\s*(.*))?\s*$', line)
         if m:
-            grab, title = True, (m.group(1) or '').strip()
+            level, title = len(h.group(1)), (m.group(1) or '').strip()
         continue
-    if grab and line.strip():
+    if level is not None and line.strip():
         notes.append(line.strip())
 info = {
     'version': version, 'build': build, 'date': datetime.date.today().isoformat(),

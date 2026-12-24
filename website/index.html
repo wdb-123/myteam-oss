@@ -11,7 +11,7 @@
 <meta property="og:image" content="assets/myteam-icon.png">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/myteam-icon.png">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=film6">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Myteam","operatingSystem":"macOS 14 或更高版本（Apple 芯片）","applicationCategory":"BusinessApplication","license":"https://www.gnu.org/licenses/agpl-3.0.html","codeRepository":"https://github.com/wdb-123/myteam-oss","description":"在 macOS 上按岗位配置 Codex、Cursor 或 Claude Code，在团队群聊分派任务、跟踪进度、验收结果并安排推广。"}
 </script>
@@ -45,7 +45,7 @@
 
 <div class="glow" aria-hidden="true"></div>
 <main id="top">
-  <!-- 滚动播放：左侧文字随滚动切换章节，右侧竖版演示片跟着跳到对应片段 -->
+  <!-- 滚动播放：左侧文字随滚动切换章节，右侧 Mac 演示片跟着跳到对应片段 -->
   <section class="story" id="flow">
     <div class="hero">
       <p class="eyebrow"><span class="dot"></span>macOS AI 团队工作台</p>
@@ -62,16 +62,31 @@
     </div>
 
     <div class="story-media">
-      <div class="phone">
-        <video id="demo" src="assets/myteam-demo.mp4" muted loop playsinline autoplay preload="metadata" aria-label="Myteam 产品演示：从群聊发需求到验收推广"></video>
-        <button class="sound" id="sound" type="button" aria-pressed="false">开声音</button>
+      <div class="mac-display">
+        <div class="display-panel">
+          <video id="demo" width="1280" height="720" muted loop playsinline preload="none" aria-label="Myteam Mac 版演示，从群聊发需求到验收推广">
+            <source src="assets/myteam-mac.mp4?v=2ac0f304" type="video/mp4">
+          </video>
+        </div>
+        <div class="display-base" aria-hidden="true"></div>
+        <div class="playback">
+            <button type="button" id="play" aria-label="播放" title="播放">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M7 4l12 8-12 8Z"/><path class="pause" d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+            </button>
+            <button type="button" id="sound" aria-pressed="false" aria-label="开声音" title="开声音">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="mute" d="M16 10l5 5m0-5l-5 5"/><path class="volume" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+            </button>
+            <button type="button" id="expand" aria-label="全屏播放" title="全屏播放" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+            </button>
+        </div>
       </div>
       <ol class="chapters" id="chapters">
-        <li data-at="14.5">发需求</li>
-        <li data-at="17">分任务</li>
-        <li data-at="21">交接</li>
-        <li data-at="28.2">验收</li>
-        <li data-at="32">推广</li>
+        <li data-at="14.96"><button type="button">发需求</button></li>
+        <li data-at="17"><button type="button">分任务</button></li>
+        <li data-at="20.75"><button type="button">交接</button></li>
+        <li data-at="28.15"><button type="button">验收</button></li>
+        <li data-at="31.35"><button type="button">推广</button></li>
       </ol>
       <div class="progress"><span id="progress"></span></div>
     </div>
@@ -87,12 +102,12 @@
         <h2>三个 AI 的额度，<em>一屏看清</em></h2>
         <p>账号被封、额度耗尽、又得重来？「AI 状态」集中显示 Codex、Cursor 和 Claude · Cage 的剩余额度与重置时间，换人干活前先看一眼。</p>
       </article>
-      <article class="step" data-at="11.6">
+      <article class="step" data-at="11.84">
         <span class="num">02</span>
         <h2>一个工作台，<em>一支团队</em></h2>
         <p>产品、市场、研发、测试、数据……每个岗位都是一位 AI 员工，各自绑定项目目录和擅长的工具。左边是在岗员工，中间是团队群聊。</p>
       </article>
-      <article class="step" id="step-02" data-at="14.5">
+      <article class="step" id="step-02" data-at="14.96">
         <span class="num">03</span>
         <h2>在群里说<em>「改版官网」</em></h2>
         <p>像在工作群里一样说一句「改版官网，帮我分工」。数据工程师的周报、产品总监的建议都在上面，需求和上下文不用再复制粘贴。</p>
@@ -102,27 +117,27 @@
         <h2>秘书分派<em>三项任务</em></h2>
         <p>秘书按岗位拆好分工：产品总监规划首页结构，市场总监写首屏文案，CTO 开发并测试新版首页。也可以直接 @ 指定成员，三件事同时开工。</p>
       </article>
-      <article class="step" data-at="21">
+      <article class="step" data-at="20.75">
         <span class="num">05</span>
         <h2>换个 AI，<em>接着干</em></h2>
         <p>决策、约定、进度写进共享的项目记忆。从 Codex 换到 Cursor 或 Claude Code，也知道「首页只保留一个免费试用按钮」这类约定。</p>
       </article>
-      <article class="step" data-at="23.8">
+      <article class="step" data-at="23.96">
         <span class="num">06</span>
         <h2>岗位分工，<em>你来定</em></h2>
         <p>产品定方向，市场写文案，研发做首页。员工的职责、工具和读写权限都由你配置，谁能看什么、能改哪里一目了然。</p>
       </article>
-      <article class="step" data-at="26.2">
+      <article class="step" data-at="26.09">
         <span class="num">07</span>
         <h2>团队的<em>工作电脑</em></h2>
         <p>给研发、设计、测试分配独立工作站。通过 Cage 虚拟环境运行，改动写回你授权的目录，不碰其他文件。</p>
       </article>
-      <article class="step" data-at="28.2">
+      <article class="step" data-at="28.15">
         <span class="num">08</span>
         <h2>从需求<em>到验收</em></h2>
         <p>项目页记录计划完成时间、预算和执行人。谁负责、谁交付、谁验收，项目里看得清；需要修改，直接追问负责人。</p>
       </article>
-      <article class="step" data-at="32">
+      <article class="step" data-at="31.35">
         <span class="num">09</span>
         <h2>验收通过，<em>安排推广</em></h2>
         <p>小红书、公众号、视频号三个版本分别改稿、排好发布时间。排期只做提醒，发布前由你确认。</p>
@@ -249,6 +264,6 @@
 </dialog>
 
 <script src="account.js"></script>
-<script src="site.js"></script>
+<script src="site.js?v=film6"></script>
 </body>
 </html>

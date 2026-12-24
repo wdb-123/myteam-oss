@@ -16,6 +16,7 @@ struct Workbench: View {
     @State private var voice = Dictation()
     @State private var desktop = DesktopPresentation()
     @State private var shown: [String: Int] = [:]
+    @State private var showAccount = false
     private static let messagePage = 12
     private static let memberPage = 6
     var body: some View {
@@ -74,18 +75,11 @@ struct Workbench: View {
             if voice.listening { voice.stop() }
         }
         .task(id:store.live) {
-            guard store.live, !rendering else { return }
+            guard store.live, !rendering, store.lastCheck == nil else { return }
             await store.checkLogin()
-            while !Task.isCancelled {
-                do { try await Task.sleep(for:.seconds(300)) } catch { break }
-                if NSApp.isActive { await store.checkLogin() }
-            }
         }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in
             if !rendering { store.receiveNotes() }
-            if store.live, !rendering, let last = store.lastCheck, Date().timeIntervalSince(last) >= 300 {
-                Task { await store.checkLogin() }
-            }
         }
         .task { if store.showHistory { await store.refreshHistory() } }
         .sheet(item: $store.expandedRole) { role in MemberCard(store: store, role: role) { store.returnToChat(); store.direct(to: role); inputFocused = true } }
@@ -103,6 +97,7 @@ struct Workbench: View {
         .sheet(isPresented: $store.showSetup) { SetupPanel(store: store) }
         .sheet(item: $store.editing) { form in EmployeeEditor(store: store, form: form) }
         .sheet(isPresented: $store.editingSecretary) { SecretaryEditor(store: store) }
+        .sheet(isPresented: $showAccount) { AccountPanel() }
         .alert("Myteam", isPresented: Binding(get: { store.warning != nil }, set: { if !$0 { store.warning = nil } })) {
             Button("好") { store.warning = nil }
         } message: { Text(store.warning ?? "") }
@@ -116,32 +111,17 @@ struct Workbench: View {
             Spacer(minLength: 4)
             if store.live {
                 let focused = store.classicRails.focused
-                Button {
-                    store.classicRails.focused.toggle()
-                } label: {
-                    Label(focused ? "退出专注" : "专注", systemImage: focused ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                }.help("隐藏两侧栏，再次点击恢复原布局").accessibilityIdentifier("focus-chat")
                 MessageBell(store: store, recording: voice.active)
                 AIStatusButton(store: store)
                 Menu {
                     Section("团队") {
                         Button { store.showCapabilities = true } label: { Label("岗位能力", systemImage: "wrench.and.screwdriver") }
-                        Menu {
-                            ForEach(store.active) { role in
-                                Button(role.title) { store.expandedRole = role }
-                            }
-                            if !store.cached.isEmpty {
-                                Section("已缓存") {
-                                    ForEach(store.cached) { role in
-                                        Button(role.title) { store.expandedRole = role }
-                                    }
-                                }
-                            }
-                        } label: { Label("员工卡片", systemImage: "person.text.rectangle") }
-                        .disabled(store.active.isEmpty && store.cached.isEmpty)
                         Button { store.editingSecretary = true } label: { Label("秘书设置…", systemImage: "person.crop.circle") }.disabled(store.plan != nil)
                     }
                     Section("工作台") {
+                        Button { store.classicRails.focused.toggle() } label: {
+                            Label(focused ? "退出专注" : "专注 · 隐藏两侧栏", systemImage: focused ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        }.accessibilityIdentifier("focus-chat")
                         Button { voice.stop(); store.classic.toggle() } label: {
                             Label(store.classic ? "切换为简洁风格" : "切换为经典风格", systemImage: "rectangle.3.group")
                         }
@@ -152,7 +132,10 @@ struct Workbench: View {
                         Button { store.switchMode(false) } label: { Label("看看演示", systemImage: "play.circle") }
                             .disabled(store.running || voice.active)
                     }
-                } label: { Label("设置", systemImage: "gearshape") }.fixedSize().help("团队、工作台风格、历史与备份")
+                    Section("账号") {
+                        Button { showAccount = true } label: { Label("Myteam 账号…", systemImage: "person.crop.circle.badge.checkmark") }
+                    }
+                } label: { Label("设置", systemImage: "gearshape") }.fixedSize().help("团队、专注、工作台风格、历史与备份、账号")
             } else {
                 Label("演示模式 · 不会调用 AI", systemImage: "circle.dotted").foregroundStyle(Palette.fine)
                 Button("回到我的团队") { store.switchMode(true) }.disabled(store.running || voice.active)
@@ -304,8 +287,8 @@ struct Workbench: View {
         let selected = store.groupFilter
         let title = store.workspace.employees.first(where:{ $0 == selected })?.title ?? selected?.title
         let heading = HStack(spacing: 8) {
-            Portrait(role: store.workspace.secretary, edge: 30)
-            Text(store.live && !store.personalOnly ? "群聊" : store.workspace.secretary.title)
+            Portrait(role: store.live && !store.personalOnly ? selected ?? store.workspace.secretary : store.workspace.secretary, edge: 30)
+            Text(store.live && !store.personalOnly ? title ?? "群聊" : store.workspace.secretary.title)
                 .font(.system(size: 14, weight: .semibold)).lineLimit(1)
             if store.personalOnly || !store.live {
                 Text(store.personalOnly ? "私人对话" : "· 团队群聊")
@@ -335,9 +318,8 @@ struct Workbench: View {
                 }.buttonStyle(.plain).foregroundStyle(Palette.blue).disabled(voice.active)
                     .accessibilityIdentifier("employee-desktop")
             }
-            if store.live && !store.personalOnly {
-                BranchMenu(store: store).disabled(voice.active)
-            }
+            // The live team picks a member in the rail or the composer.
+            if !store.live {
             Divider().frame(height:16)
             Menu {
                 Picker("筛选群聊",selection:Binding(get:{ store.groupFilter },set:{ store.filterGroup($0) })) {
@@ -357,6 +339,7 @@ struct Workbench: View {
             if selected != nil {
                 Button("群聊") { store.openChat(nil) }
                     .buttonStyle(.plain).foregroundStyle(Palette.fine).help("回到全部成员，恢复自动指派").accessibilityLabel("返回团队群聊").disabled(voice.active)
+            }
             }
             }
             if !store.live {
@@ -637,12 +620,11 @@ struct Workbench: View {
                     Divider()
                     Toggle("仅本机记日程（不调用模型）", isOn: Binding(get: { !store.prepareAgenda }, set: { store.prepareAgenda = !$0 }))
                 } else {
-                    Button { store.lookUp(store.draft); inputFocused = true } label: { Label("用草稿查找对话和记录", systemImage: "magnifyingglass") }
-                        .disabled(store.searching != nil || store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    BranchMenu(store: store)
                 }
             } label: { Image(systemName: "plus.circle").font(.system(size: 15)) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30, height: 28)
-                .accessibilityLabel("添加文件或查找").help("添加文件或查找对话").disabled(voice.active)
+                .accessibilityLabel("添加文件或开分支").help("添加文件，或打开历史分支").disabled(voice.active)
             tool(voice.active ? "stop.circle.fill" : "mic", voice.active ? "停止听写" : "听写") { voice.toggle(store) }
                 .foregroundStyle(voice.active ? Color.red : Palette.ink).help(voice.active ? "停止并填入草稿" : "普通话听写 · 本机识别")
         }
@@ -908,9 +890,13 @@ struct Workbench: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             ForEach(Array(assignments.enumerated()), id: \.offset) { index, task in
-                AssignmentLine(store: store, event: event, index: index, task: task,
-                               multiple: assignments.count > 1, latest: latest)
-                    .padding(.leading, 36)
+                if AssignmentLine.shows(event, task: task,
+                                        active: AssignmentLine.active(event, index: index, task: task, store: store),
+                                        live: store.live) {
+                    AssignmentLine(store: store, event: event, index: index, task: task,
+                                   multiple: assignments.count > 1, latest: latest)
+                        .padding(.leading, 36)
+                }
                 if assignments.count > 1 { sentAttachments(task, files: task.attachments ?? []) }
             }
         case let .report(role, message, _) where role == .secretary:

@@ -14,7 +14,7 @@ node --test "$site/server/server.test.mjs" >/dev/null || { echo '服务端测试
 
 # 宣传片不在 Git 里（CI 也没有）。本地没有这个文件时保留服务器上的那份，不让 --delete 删掉。
 keep_video=()
-[[ -f "$site/assets/myteam-demo.mp4" ]] || keep_video=(--filter 'P /assets/myteam-demo.mp4')
+[[ -f "$site/assets/myteam-mac.mp4" ]] || keep_video=(--filter 'P /assets/myteam-mac.mp4')
 
 echo "同步 $site/ → $host:$dest/"
 rsync -az --delete --human-readable ${keep_video[@]+"${keep_video[@]}"} \

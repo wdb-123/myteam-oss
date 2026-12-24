@@ -15,7 +15,7 @@ website/
 ├── release.js        下载信息（自动生成，页面用）
 ├── release.json      下载信息（自动生成，给其他程序用）
 ├── notes/            可选：面向用户的更新说明，<版本号>.md
-├── assets/           图标、宣传片 myteam-demo.mp4
+├── assets/           图标、宣传片 myteam-mac.mp4
 └── downloads/        安装包（自动生成，只保留最近 3 个）
 ```
 
@@ -26,7 +26,7 @@ website/
 1. 把 `dist/Myteam.app` 打成 `downloads/Myteam-<版本>-<构建号>.dmg`（拖到「应用程序」的安装盘）。
 2. 算出大小和 SHA-256，从 `Support/Info.plist` 读版本号、构建号和最低系统版本。
 3. 写入 `release.js` / `release.json`，页面上所有「下载」按钮、版本号和更新说明随之更新。
-4. 宣传片源文件有变化时，同步到 `assets/myteam-demo.mp4`。
+4. 官网使用 16:9 的 Mac 横版，9:16 竖版单独用于社交平台。将压缩后的横版放入 `assets/myteam-mac.mp4`，更新首页视频链接的版本参数。打包时默认保留轻量版，显式传入 `MYTEAM_SITE_VIDEO` 可替换。
 
 这一步失败不会影响应用本身的发布，可以单独补跑：
 

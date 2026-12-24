@@ -251,7 +251,6 @@ struct DesktopPanel: View {
                         }
                     }
                 }
-                setupNote
             }.padding(18)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }

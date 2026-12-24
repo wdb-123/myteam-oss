@@ -84,6 +84,10 @@ extension LaunchMyteam {
         let id = try! store.launch(store.newProject!, publicResearch: true)
         precondition((try? store.launch(request)) == nil)
         await settle()
+        // Demand research is back. Nothing else is handed out until the user records who pays what.
+        precondition(store.projects[0].awaitsCommitment && seen() == ["research"] && store.focus?.action == .project(id, "记录付费承诺"), "\(seen())")
+        store.decide(id) { $0.record({ var buyer = Customer(); buyer.name = "示例客户"; return try! Initiative.Commitment(customer: buyer, level: .committed, amount: 299, decider: "采购负责人", due: Date(timeIntervalSince1970: 0), proof: "访谈/试点.md") }()) }
+        await settle()
         precondition(store.projects[0].step(.plan).status == .asking && seen() == ["research", "ask"], "\(seen()) \(store.projects[0].step(.plan)) \(store.workspace.openDecisions)")
         precondition(store.focus?.action == .project(id, "查看问题"))
         precondition(store.answer(store.workspace.openDecisions[0], with: "国内"))

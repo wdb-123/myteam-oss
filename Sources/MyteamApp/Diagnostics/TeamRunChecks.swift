@@ -18,7 +18,7 @@ extension LaunchMyteam {
         case "$words" in
         *下属已交回*最后一轮*) note sum2; say '汇总：全部完成';;
         *下属已交回*) note sum1; say "返工\\n${fence}myteam-delegate\\n写文件-乙：乙返工一次\\n${fence}";;
-        *'部门负责人 总管'*)
+        *'你是 Myteam 的 只读-'*|*'你是 Myteam 的 写文件-'*)
           case "$words" in *'你是 Myteam 的 写文件-乙'*) who=乙;; *'你是 Myteam 的 写文件-丙'*) who=丙;; *) who=甲;; esac
           note "start $who"; sleep 1; note "end $who"; say "${who}的结果";;
         *你的下属*) note plan; say "分工\\n${fence}myteam-delegate\\n只读-甲：甲的任务内容\\n写文件-乙：乙的任务内容\\n写文件-丙：丙的任务内容\\n${fence}";;

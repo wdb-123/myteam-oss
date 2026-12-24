@@ -57,9 +57,18 @@ struct MarkdownReply: View, Equatable {
                     }
                 }.id([directory ?? "", url.absoluteString])
             case .text(let value, let level):
-                Text(value).font(textFont(level)).lineSpacing(bodySize * 0.36)
+                MathFormula.text(value, size: bodySize * Self.headingScale(level)).font(textFont(level)).lineSpacing(bodySize * 0.36)
                     .fixedSize(horizontal:false, vertical:true)
-            case .code(let code): CodePanel(code: code)
+            case .code(let code): CodeBlock(code: code.panel)
+            case .math(let token):
+                if let entry = MathFormula.entry(token) {
+                    let image = MathFormula.render(entry, size: bodySize).image
+                    // Centred like a typeset equation; a wide one scrolls instead of shrinking.
+                    ViewThatFits(in: .horizontal) {
+                        Image(nsImage: image).frame(maxWidth: .infinity)
+                        ScrollView(.horizontal) { Image(nsImage: image) }
+                    }.accessibilityLabel(Text(verbatim: entry.tex))
+                }
             case .rule: Palette.ink.opacity(0.16).frame(height: 1)
             case .table(let columns, let rows):
                 VStack(alignment:.leading,spacing:12) {
@@ -92,48 +101,6 @@ struct MarkdownReply: View, Equatable {
             }
         }.tint(Palette.blue)
             .frame(maxWidth:.infinity, alignment:report ? .center : .leading).textSelection(.enabled)
-    }
-}
-
-private struct CodePanel: View {
-    let code: ReplyDocument.Code
-    @State private var copied = false
-    var body: some View {
-        let language = code.language
-        VStack(spacing:0) {
-            HStack {
-                Text(verbatim: language.isEmpty ? "代码" : language).lineLimit(1)
-                Spacer()
-                Button {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(code.source, forType:.string)
-                } label: {
-                    Label(copied ? "已复制" : "复制代码", systemImage: copied ? "checkmark" : "doc.on.doc").labelStyle(.iconOnly)
-                }.buttonStyle(.plain).help(copied ? "已复制" : "复制原文")
-                 .task(id:copied) {
-                     guard copied else { return }
-                     try? await Task.sleep(for:.seconds(2))
-                     copied = false
-                 }
-            }
-            .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.fine)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            ScrollView(.horizontal) {
-                Group {
-                    if let diagram = code.diagram {
-                        Text(diagram.display).lineSpacing(1)
-                    } else {
-                        Text(verbatim: code.source.hasSuffix("\n") ? String(code.source.dropLast()) : code.source)
-                            .lineSpacing(4)
-                    }
-                }
-                .font(.system(size: ReplyDocument.Code.fontSize, design: .monospaced))
-                .fixedSize()
-                .padding(.horizontal, 14).padding(.bottom, 12)
-            }
-        }
-        .background(Palette.ink.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -186,7 +153,7 @@ struct ReplyTable: View {
                     HStack(alignment:.top,spacing:0) {
                         ForEach(columns.indices, id:\.self) { col in
                             let align = alignment(columns[col])
-                            Text(rows[row][col])
+                            MathFormula.text(rows[row][col], size: size)
                                 .font(.system(size:size,weight:row == 0 ? .semibold : .regular))
                                 .lineSpacing(4).monospacedDigit()
                                 .multilineTextAlignment(align == .trailing ? .trailing : align == .center ? .center : .leading)

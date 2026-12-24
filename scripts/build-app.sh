@@ -43,6 +43,8 @@ codesign --verify --deep --strict "$app"
 
 if [[ "$configuration" == release ]]; then
   bash "$root/scripts/install-app.sh" "$app"
+  # 本机验证时保留官网现有的下载包和发布信息。
+  if [[ "${MYTEAM_LOCAL_ONLY:-0}" == 1 ]]; then exit 0; fi
   # 官网下载包跟随 release 更新；失败不影响应用发布
   bash "$root/scripts/publish-site.sh" "$root/dist/Myteam.app" >&2 ||
     echo '官网下载包未更新，可稍后执行 bash scripts/publish-site.sh' >&2

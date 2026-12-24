@@ -79,7 +79,6 @@ struct MemoryPanel: View {
     private func content(_ projects: [String], _ project: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             toolbar(projects, project)
-            Text(about).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             if visible && tab == .memory { filters(projects) }
             Divider()
             pages(project)
@@ -132,6 +131,7 @@ struct MemoryPanel: View {
                     }.labelsHidden().frame(maxWidth: 160).help(project ?? "")
                 }
             }
+            Image(systemName: "info.circle").foregroundStyle(Palette.fine).help(about).accessibilityLabel(about)
             Spacer()
             if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).font(.callout) }
         }

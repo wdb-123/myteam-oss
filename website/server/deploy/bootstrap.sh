@@ -299,7 +299,7 @@ cat <<DONE
  登录验证码  还没接邮件服务，验证码写在服务日志里：
              journalctl -u myteam-site -f
  宣传片      不在 Git 里，需要从 Mac 上传一次：
-             scp 宣传片.mp4 $DEPLOY_USER@$ip:$SITE/assets/myteam-demo.mp4
+             scp website/assets/myteam-mac.mp4 $DEPLOY_USER@$ip:$SITE/assets/myteam-mac.mp4
 
  ---- GitHub Actions 自动部署 ----
  打开 https://github.com/$REPO/settings/secrets/actions ，新建 3 个 Secret：

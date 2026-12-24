@@ -5,6 +5,8 @@ public extension Initiative {
     struct Strategy: Sendable {
         public let gaps: [String]
         public let decision: String
+        /// What the research report says about investment. A member wrote it; it never opens the gate.
+        public let claim: String?
         public var allowsBuild: Bool { decision == "开发" && gaps.isEmpty }
 
         static let researchFormat = """
@@ -62,19 +64,17 @@ public extension Initiative {
             return (text as NSString).standardizingPath
         }
 
-        public init(research: String, proposal: String) {
+        public init(research: String, proposal: String, funded: Bool) {
             var missing: [String] = []
             if let gap = Initiative.researchGap(research) { missing.append(gap) }
             let examples = Self.rows(research, "【需求来源】").filter { $0.count == 2 && !$0[1].isEmpty }
             if Set(examples.compactMap { Self.source($0[0]) }).count < 2 || Set(examples.map { $0[1] }).count < 2 {
                 missing.append("补充两份独立的用户需求来源，写明谁在哪一步遇到了问题。")
             }
-            let signals = Self.rows(research, "【投入】")
-            if signals.count != 1 || !signals.contains(where: {
-                $0.count == 3 && ["已付款", "已有预算", "已承诺试点"].contains($0[0]) &&
-                    Self.source($0[1]) != nil && !$0[2].isEmpty
-            }) {
-                missing.append("缺本项目的付款、预算或具体试点承诺记录。")
+            let signals = Self.rows(research, "【投入】").filter { $0.count == 3 && $0[0] != "未验证" }
+            claim = signals.first.map { $0.joined(separator: " · ") }
+            if !funded {
+                missing.append("还没有你确认的付费承诺。先问到金额、拍板人和交付日期，再在项目页记录。")
             }
             let verdict = Self.rows(proposal, "【判断】")
             if verdict.count == 1, verdict[0].count == 2, ["开发","验证","停止"].contains(verdict[0][0]), !verdict[0][1].isEmpty {
@@ -96,7 +96,7 @@ public extension Initiative {
 
     var strategy: Strategy {
         Strategy(research: steps.first { $0.work == .research }?.result ?? "",
-                 proposal: steps.first { $0.work == .proposal }?.result ?? "")
+                 proposal: steps.first { $0.work == .proposal }?.result ?? "", funded: funded)
     }
 
     /// A new discovery pass cannot inherit the previous estimates or recommendation.

@@ -90,10 +90,10 @@ struct EmployeeEditor: View {
                     }
                 }.pickerStyle(.segmented).frame(width: 248).disabled(form.directory == nil)
                 if form.engine == .claude {
-                    Text(form.access == .readOnly ? "对话和附件发给 Cage，不共享员工目录" : "仅选择已在 Cage 共享的 Git 副本，改动会写回。").foregroundStyle(Palette.fine)
+                    Text(form.access == .readOnly ? "对话和附件发给 Cage，不共享员工目录" : "仅限已共享的 Git 副本，可写回文件、合成本机旁白。").foregroundStyle(Palette.fine)
                 } else {
                     Text(form.directory == nil ? "绑定项目后可开启读写" : form.access == .workspaceWrite
-                         ? (form.engine.runsCommands ? "可修改项目文件、编译和测试" : "可编辑项目文件，不执行命令") : "可查看和分析，不可改动文件")
+                         ? (form.engine.runsCommands ? "可修改项目、编译测试和合成本机旁白" : "可编辑项目文件，不执行命令") : "可查看和分析，不可改动文件")
                         .foregroundStyle(Palette.fine)
                 }
             }

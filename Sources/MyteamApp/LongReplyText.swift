@@ -44,6 +44,7 @@ struct LongReplyText: NSViewRepresentable {
             }
             previous = level
         }
+        MathFormula.resolve(result, size: size)
         return Prose(result)
     }
 

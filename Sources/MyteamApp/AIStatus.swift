@@ -5,7 +5,7 @@ import MyteamCore
 
 /// Can this tool work right now, and if not, what should the user do?
 enum AIHealth: Equatable {
-    case checking, ready, low(String), empty, signedOut, missing, unknown
+    case checking, ready, low(String), empty, signedOut, missing, unknown, previous
 
     var label: String {
         switch self {
@@ -16,6 +16,7 @@ enum AIHealth: Equatable {
         case .signedOut: "需要登录"
         case .missing: "未安装"
         case .unknown: "状态未知"
+        case .previous: "上次已登录"
         }
     }
     var usable: Bool {
@@ -40,11 +41,11 @@ extension DemoStore {
         case "未安装": return .missing
         case "未登录": return .signedOut
         case "已登录": break
-        default: return .unknown
+        default: return balances.confirmed[engine] == nil ? .unknown : .previous
         }
         if isExhausted(engine) { return .empty }
         if let warning = balances.reports[engine]?.warning(at: Date()) { return .low(warning) }
-        if engine == .codex, let quota {
+        if engine == .codex, codexQuotaError == nil, let quota, !quota.outdated(at: Date()) {
             let spare = quota.credits.map { $0 == "不限" || (Double($0) ?? 0) > 0 } ?? false
             if !spare, let tight = quota.windows.max(by: { $0.usedPercent < $1.usedPercent }) {
                 if tight.usedPercent >= 100 { return .empty }
@@ -107,6 +108,10 @@ struct AIStatusPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("AI 状态").font(.headline)
+                if let checked = store.lastCheck {
+                    Text(checked.formatted(date: .omitted, time: .shortened) + " 检查")
+                        .font(.caption).foregroundStyle(Palette.fine)
+                }
                 Spacer()
                 Button("连接设置") {
                     close()
@@ -175,7 +180,7 @@ struct AIStatusPanel: View {
                 if engine != .claude && store.status[engine] == "已登录" { Link("官网看额度 ↗", destination: usageURL(engine)).font(.callout) }
             }
             Text(duty(engine)).font(.callout).foregroundStyle(Palette.fine)
-            if engine == .claude && store.status[engine] != "已登录" {
+            if engine == .claude && store.status[engine] != "已登录" && health != .previous {
                 if health != .checking {
                     Button("检查虚拟环境") { close(); store.openDesktop() }.controlSize(.small)
                 }
@@ -200,12 +205,17 @@ struct AIStatusPanel: View {
         case .unknown:
             Text("没能确认登录状态（\(store.status[engine] ?? "")），请稍后重新检查。").font(.callout)
         case .checking: EmptyView()
-        case .ready, .low, .empty:
+        case .ready, .low, .empty, .previous:
+            if health == .previous, let time = store.balances.confirmed[engine] {
+                Text("本次未能确认，最近登录检查通过于 " + time.formatted(Self.stamp))
+                    .font(.caption).foregroundStyle(Palette.fine)
+            }
             if engine == .codex, let quota = store.quota {
+                let stale = store.codexQuotaError != nil || quota.outdated(at: Date()) || health == .previous
                 ForEach(Array(quota.windows.enumerated()), id: \.offset) { _, window in
                     HStack(spacing: 8) {
                         Text(period(window)).frame(width: 72, alignment: .leading)
-                        ProgressView(value: max(0, 100 - window.usedPercent), total: 100).tint(health.color)
+                        ProgressView(value: max(0, 100 - window.usedPercent), total: 100).tint(stale ? Palette.fine : health.color)
                         Text("剩 \(window.remaining)").monospacedDigit().frame(width: 76, alignment: .trailing)
                     }.font(.callout)
                     if let reset = window.resetsAt {
@@ -215,8 +225,17 @@ struct AIStatusPanel: View {
                 if let credits = quota.credits, credits == "不限" || (Double(credits) ?? 0) > 0 {
                     Text("用完后还可使用额外购买的点数：\(credits)").font(.callout)
                 }
+                HStack {
+                    if store.checking { Text("更新中…") }
+                    else if let error = store.codexQuotaError { Text(error) }
+                    Spacer(minLength: 0)
+                    Text((stale || store.checking ? "上次读数 " : "更新于 ") + quota.checked.formatted(Self.stamp))
+                        .fixedSize()
+                }.font(.caption).foregroundStyle(stale ? AIHealth.empty.color : Palette.fine)
+            } else if health == .previous && store.balances.reports[engine] == nil {
+                EmptyView()
             } else if engine == .codex {
-                Text(store.checking ? "正在读取剩余额度…" : "暂时读不到剩余额度。").font(.callout)
+                Text(store.checking ? "正在读取剩余额度…" : store.codexQuotaError ?? "请重新检查剩余额度。").font(.callout)
             } else {
                 if health == .empty, let until = store.exhausted[engine] {
                     Text("\(until.formatted(Self.stamp)) 后会再试一次。").font(.callout)
@@ -230,7 +249,7 @@ struct AIStatusPanel: View {
         let loading = store.balances.loading.contains(engine)
         if let report = store.balances.reports[engine] {
             let old = report.outdated(at: Date())
-            ForEach(report.meters, id: \.name) { meter in
+            ForEach(report.meters.filter { ($0.reset ?? .distantFuture) > Date() }, id: \.name) { meter in
                 HStack(spacing: 8) {
                     Text(meter.name).frame(width: 72, alignment: .leading)
                     ProgressView(value: meter.remaining, total: 100)
@@ -246,6 +265,9 @@ struct AIStatusPanel: View {
                 Spacer(minLength: 0)
                 Text(loading ? "更新中…" : (old ? "上次读数 " : "更新于 ") + report.observed.formatted(Self.stamp))
             }.font(.caption).foregroundStyle(old ? AIHealth.empty.color : Palette.fine)
+            if let error = store.balances.errors[engine], !loading {
+                Text(error).font(.caption).foregroundStyle(Palette.fine)
+            }
         } else if loading || store.checking {
             Text("正在读取剩余额度…").font(.callout).foregroundStyle(Palette.fine)
         } else {

@@ -39,7 +39,7 @@ extension DemoStore {
         set { settings.cursorNote = newValue }
     }
     var quota: CodexUsage? {
-        get { settings.quota }
+        get { settings.quota?.activeWindows(at: Date()) }
         set { settings.quota = newValue }
     }
 

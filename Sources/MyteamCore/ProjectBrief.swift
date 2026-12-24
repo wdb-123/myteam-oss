@@ -52,6 +52,9 @@ extension DailyBrief {
                 decision("\(step.work.rawValue)-\(step.status.rawValue)-\(step.question ?? step.run ?? item.id)",
                          asking ? "\(owner)在等你确认" : "\(owner)的任务中断了", String(task.prefix(72)),
                          asking ? "答复后就能接着做，不用重新派单。" : reason, asking ? "查看问题" : "查看中断原因")
+            } else if item.awaitsCommitment {
+                decision("commitment", "先问到有人愿意付多少", "找需求已交回，还没有你确认的付费承诺。",
+                         "联系提出需求的人，问清金额、拍板人和交付日期。记录后团队才接着做计划和评估。", "记录付费承诺")
             } else if item.stage == .deciding {
                 let strategy = item.strategy
                 decision("decision", "决定是否立项", strategy.gaps.first ?? "团队已交回立项材料。",

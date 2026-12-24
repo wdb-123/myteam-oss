@@ -128,7 +128,7 @@ struct ProjectsPanel: View {
         Button { store.showProject(item.id) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).fontWeight(.semibold).lineLimit(1)
-                Text(summary(item)).foregroundStyle(item.stage == .deciding || item.steps.contains { $0.status == .failed } ? alertOrange : Palette.fine).lineLimit(1)
+                Text(summary(item)).foregroundStyle(item.stage == .deciding || item.awaitsCommitment || item.steps.contains { $0.status == .failed } ? alertOrange : Palette.fine).lineLimit(1)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
                 .background(chosen ? Palette.paper : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { RoundedRectangle(cornerRadius: 8).stroke(chosen ? Palette.rule : .clear) }
@@ -138,6 +138,7 @@ struct ProjectsPanel: View {
     private func summary(_ item: Initiative) -> String {
         if item.needsCloseout || item.release != nil { return item.reviewStatus }
         guard [.preparing, .running].contains(item.stage) else { return item.stage.rawValue }
+        if item.awaitsCommitment { return "等付费承诺" }
         if let step = item.steps.first(where: { $0.status == .failed }) { return "\(step.work.name)没有完成" }
         if let step = item.steps.first(where: { $0.status == .asking }) { return "\(step.work.name)：等你回答" }
         let busy = item.steps.filter { $0.status == .running }.map(\.work.name)
@@ -192,6 +193,9 @@ struct ProjectsPanel: View {
                     Text("本轮 \(phase.jobs.count) 项 · 统一验收人 \(phase.reviewerName)").font(.headline)
                 }
                 if item.goal != item.title { Text(item.goal).foregroundStyle(Palette.fine).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if store.live, [.preparing, .deciding, .running].contains(item.stage), item.step(.research).status == .done || item.commitments != nil {
+                    CommitmentPanel(store: store, item: item).id(item.id)
+                }
                 if item.stage == .deciding { ProjectDecision(store: store, item: item, full: true) }
                 if item.canRepeat || item.stage == .deciding || item.trial != nil {
                     TrialControls(store: store, item: item)
@@ -292,7 +296,6 @@ struct ProjectsPanel: View {
                             .font(.headline)
                     }.buttonStyle(.plain).help(showPosts ? "收起登记" : "查看或手工登记发布与线索")
                     Spacer()
-                    Button("宣发中心") { store.openStudio(project: item.id) }.buttonStyle(SoftButton())
                 }
                 if showPosts {
                     Text("发布回执和浏览量会自动同步，也可手工登记。").foregroundStyle(Palette.fine)

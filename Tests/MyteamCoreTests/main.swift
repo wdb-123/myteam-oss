@@ -12,12 +12,18 @@ func makeDatabaseTestFolder() throws -> URL {
 // Use this binary as a deterministic stand-in for both CLIs, including stdin,
 // project cwd, separate output channels, session matching and cancellation.
 let args = CommandLine.arguments
+// What members' sessions were told stays out of the real Application Support folder.
+if ProcessInfo.processInfo.environment[PromptLedger.variable] == nil {
+    setenv(PromptLedger.variable, FileManager.default.temporaryDirectory.appendingPathComponent("myteam-prompts-\(getpid())").path, 1)
+}
+if args == [args[0], "--check-member-speech"] { try await checkMemberSpeech(); exit(0) }
 if args == [args[0], "--check-desktop"] { try checkDesktop(); exit(0) }
 if args == [args[0], "--check-command-palette"] { checkCommandPalette(); exit(0) }
 if args == [args[0], "--check-conversation-references"] { try await checkConversationReferences(); exit(0) }
 if args.count == 3, args[1] == "--check-reference-transport" {
     try await checkConversationReferences(program: URL(fileURLWithPath: args[2]).standardizedFileURL, cli: URL(fileURLWithPath: args[0]).standardizedFileURL); exit(0)
 }
+if args == [args[0], "--check-account"] { try await checkAccountClient(); print("PASS: account client"); exit(0) }
 if args == [args[0], "--check-distribution"] {
     do { try await checkDistribution(); try await checkCut(); exit(0) }
     catch { print(error as NSError); print((error as NSError).userInfo); exit(1) }
@@ -124,6 +130,40 @@ if args.count == 3, args[1] == "--check-lessons" {
     let kept = line.replacingOccurrences(of:"*",with:"").hasPrefix("结论")
     print(kept ? "PASS: the lesson carried over to Cursor" : "FAIL: first line is \(line)")
     exit(kept ? 0 : 1)
+}
+// Real Codex. The opening turn carries the handbook and material; later turns carry only the user's words.
+if args.count == 3, args[1] == "--check-prompts" {
+    setvbuf(stdout, nil, _IOLBF, 0)
+    let dir = URL(fileURLWithPath:args[2]).resolvingSymlinksInPath()
+    let database = try TeamDatabase(url:FileManager.default.temporaryDirectory.appendingPathComponent("myteam-prompts-\(UUID()).sqlite3"))
+    var office = try database.load()
+    var form = EmployeeForm()
+    (form.name,form.job,form.directory) = ("产品-小林","整理产品定位和定价",dir.path)
+    let member = try office.projects.upsert(form)
+    let handbook = "回复第一行必须是「结论：」开头的一句话，然后最多三条理由。"
+    let material = "项目代号：青鸟。目标客户：做机器人集成的小公司。"
+    @MainActor func ask(_ text: String) async throws -> String {
+        let run = office.projects.submit(text,to:member)[0]
+        var fields = try JSONSerialization.jsonObject(with:JSONEncoder().encode(run.assignment)) as! [String:Any]
+        fields["context"] = material
+        let task = try JSONDecoder().decode(Assignment.self,from:JSONSerialization.data(withJSONObject:fields))
+        // A throwaway folder made for this check, so the tool may enter it.
+        let reply = try await AgentClient(engine:.codex,executable:Engine.codex.installed!,trusted:true)
+            .run(task,directory:dir.path,thread:office.projects.roles[member]?.thread,handbook:handbook,timeout:.seconds(300))
+        office.projects.finish(run,summary:reply.text,thread:reply.thread)
+        print("== \(text)\n\(reply.text)\n")
+        return reply.text
+    }
+    func opens(_ reply: String) -> Bool { (reply.trimmingCharacters(in:.whitespacesAndNewlines).split(separator:"\n").first.map(String.init) ?? "").replacingOccurrences(of:"*",with:"").hasPrefix("结论") }
+    _ = try await ask("先读一下项目资料，回复收到即可。不用查看文件。")
+    let second = try await ask("我们的项目代号是什么？目标客户是谁？你是什么岗位？不用查看文件。")
+    let third = try await ask("定了：基础版定价每月 99 元。这是正式决策，按要求留给团队。不用查看文件。")
+    print("thread:",office.projects.roles[member]?.thread?.uuidString.lowercased() ?? "-")
+    let checks = [("remembers the material", second.contains("青鸟") && second.contains("集成")),
+                  ("keeps the handbook format", opens(second) && opens(third)),
+                  ("still leaves team notes", third.contains("```myteam-memory") && third.contains("99"))]
+    for (name, ok) in checks { print(ok ? "PASS:" : "FAIL:", name) }
+    exit(checks.allSatisfy { $0.1 } ? 0 : 1)
 }
 // Real CLIs and account quota. One member changes tools, then each tool is opened directly with the memory interface.
 // The connection is passed on the command line, so nobody's settings change. The folder must be trusted in Cursor.
@@ -366,6 +406,8 @@ if args.count > 1, args[1] == "exec" || args[1] == "--print" {
         String(decoding:try! JSONSerialization.data(withJSONObject:["session_id":id,"result":answer,"is_error":false].merging(extra) { $1 }),as:UTF8.self)
     }
     guard prompt.contains(writing ? "本次权限为工作区读写" : "本次权限为只读"),
+          prompt.contains("【本轮本机配音】") == writing,
+          (ProcessInfo.processInfo.environment["MYTEAM_SAY"] != nil) == (writing && !args.contains("--tools")),
           !args.contains("danger-full-access") else { exit(10) }
     if args.contains("--force") {
         guard writing, args.contains("--print"), !args.contains("--tools") else { exit(10) }
@@ -1099,7 +1141,7 @@ guard sqlite3_exec(versionHandle, "PRAGMA user_version=5", nil, nil, nil) == SQL
 sqlite3_close(versionHandle)
 expect((try? TeamDatabase(url:legacyCopy)) == nil, "a newer schema is refused instead of rewritten")
 guard sqlite3_open(legacyCopy.path, &versionHandle) == SQLITE_OK,
-      sqlite3_exec(versionHandle, "PRAGMA user_version=3", nil, nil, nil) == SQLITE_OK else { fatalError("version fixture") }
+      sqlite3_exec(versionHandle, "PRAGMA user_version=4", nil, nil, nil) == SQLITE_OK else { fatalError("version fixture") }
 sqlite3_close(versionHandle)
 upgradedTeam.projects.configure(lin, engine:.claude)
 try upgradedDB.save(upgradedTeam)
@@ -1773,7 +1815,7 @@ expect(Initiative.researchGap(research.replacingOccurrences(of: "b.example.org",
 checkProductStrategy(research)
 expect(Initiative.ownEvidenceGap(research) == nil && Initiative.ownEvidenceGap(research.replacingOccurrences(of: "【现有产品】", with: "【产品】")) != nil, "research names our own products")
 expect(Initiative.ownEvidenceGap("【现有用户】无 |  | 社群\n【现有产品】无 | 已查产品记录 | 新产品") != nil, "an empty field is not an answer")
-expect(Initiative.Strategy(research: research.replacingOccurrences(of: "【现有用户】", with: "旧"), proposal: "").gaps.allSatisfy { !$0.contains("现有用户") }, "older research is not judged by the new rule")
+expect(Initiative.Strategy(research: research.replacingOccurrences(of: "【现有用户】", with: "旧"), proposal: "", funded: true).gaps.allSatisfy { !$0.contains("现有用户") }, "older research is not judged by the new rule")
 do {
     let ask = venture.instruction(for: .research)
     var book = Business(), product = Product(), issue = Issue(), buyer = Customer()
@@ -1788,6 +1830,18 @@ do {
     expect(sheet.contains("示例商行") && sheet.contains("导入后总额对不上") && sheet.contains("对账助手"), "research sees our customers, tickets and products")
 }
 complete([.research], research)
+expect(venture.awaitsCommitment && venture.ready().isEmpty, "the member's report alone hands out nothing after demand research")
+venture.record(pledge(.verbal))
+expect(venture.awaitsCommitment && venture.ready().isEmpty && !venture.funded, "interest without a figure keeps the project waiting")
+let promise = pledge()
+venture.record(promise)
+expect(!venture.awaitsCommitment && venture.ready() == [.plan] && venture.background(for: .plan).contains("299 元") &&
+       !venture.background(for: .plan).contains("示例客户"), "a concrete commitment opens planning without naming the customer")
+venture.withdrawCommitment(promise.id)
+expect(venture.awaitsCommitment && venture.ready().isEmpty, "withdrawing it closes the gate again")
+venture.record(pledge(.deposit))
+let savedVenture = try JSONDecoder().decode(Initiative.self, from: JSONEncoder().encode(venture))
+expect(savedVenture == venture && savedVenture.funded && savedVenture.commitments?.count == 2, "commitments survive a save")
 complete([.plan])
 expect(Set(venture.ready()) == [.tech,.supply,.market,.sales], "reviews run side by side")
 venture.absent(.supply)
@@ -2232,6 +2286,7 @@ try firm.projects.approve(firm.projects.memories.first { $0.isCompany && $0.pend
 for role in [firmPromoter,closer,chief,engineer] { let text = try sheet(role); expect(text.contains("首选买家是独立开发者"), "approved knowledge reaches \(role.duty)") }
 try await radarChecks(sales:closer,other:chief)
 try lessonChecks(root:sharedRoot)
+try await promptChecks(root:sharedRoot)
 firmBook.setLevel(.read,.customers,for:"采购")
 firmBook.setLevel(.write,.accounts,for:"采购")
 do { let text = try sheet(chief); expect(text.contains("left7410") && !text.contains("利润目标"), "the user changes access; accounts stay read only") }
@@ -2275,6 +2330,7 @@ try checkResources()
 try await checkDiscovery()
 try checkMemberRecall()
 try await checkDistribution()
+try await checkAccountClient()
 try await checkWriteLock()
 checkParallelMentionAccess()
 try await checkQueuedProjectWriters()

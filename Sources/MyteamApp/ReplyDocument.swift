@@ -6,16 +6,19 @@ import MyteamCore
 @MainActor final class ReplyDocument {
     typealias Column = PresentationIntent.TableColumn
     // Measure mixed-script frames once, with the rest of the cached Markdown.
-    struct Code {
-        static let fontSize: CGFloat = 13
+    @MainActor struct Code {
+        nonisolated static let fontSize: CGFloat = 13
         let source: String
         let language: String
         let diagram: TextDiagram?
+        /// Laid out once with the document, shared by the SwiftUI and AppKit replies.
+        let panel: ChatCode
 
         init(_ source: String, language: String) {
             self.source = source
             self.language = language
             diagram = TextDiagram(source, language: language)
+            panel = ChatCode(source: source, language: language, diagram: diagram)
         }
     }
 
@@ -24,6 +27,8 @@ import MyteamCore
         case media(URL, String)
         case code(Code)
         case table([Column], [[AttributedString]])
+        /// A display formula on its own line, as its MathFormula token.
+        case math(Character)
         case rule
     }
     struct Block {
@@ -38,8 +43,9 @@ import MyteamCore
     private(set) lazy var reportCharts = Self.charts(in: blocks)
     private static let cache: NSCache<NSString, ReplyDocument> = {
         let result = NSCache<NSString, ReplyDocument>()
-        result.countLimit = 96
-        result.totalCostLimit = 1_000_000
+        // A long conversation reopens dozens of replies. Parsing them again is the slow part.
+        result.countLimit = 400
+        result.totalCostLimit = 8_000_000
         return result
     }()
 
@@ -51,8 +57,9 @@ import MyteamCore
     }
 
     private init(_ source: String) {
-        let plain = Block(content:.text(AttributedString(source), level:0), quote:false, depth:0, marker:nil)
-        guard let doc = try? AttributedString(markdown:source), !doc.characters.isEmpty else {
+        let plain = Block(content:.text(AttributedString(MathFormula.extract(source)), level:0), quote:false, depth:0, marker:nil)
+        let prepared = MathFormula.extract(source)
+        guard let doc = try? AttributedString(markdown:prepared), !doc.characters.isEmpty else {
             blocks = [plain]
             return
         }
@@ -117,6 +124,8 @@ import MyteamCore
             switch path.first?.kind {
             case .thematicBreak: content = .rule
             case .codeBlock(let language): content = .code(Code(String(part.characters), language: language ?? ""))
+            case .paragraph? where part.characters.count == 1 && MathFormula.entry(part.characters.first!)?.display == true:
+                content = .math(part.characters.first!)
             default:
                 var level = 0
                 if case .header(let value) = path.first?.kind { level = value }

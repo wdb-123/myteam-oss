@@ -54,7 +54,7 @@ import MyteamCore
                 let reply = try await AgentClient(engine: engine, executable: tool, trusted: trusted)
                     .run(message, directory: directory, thread: thread, access: seat.access, files: attachments,
                          handbook: seat.handbook, lessons: workspace.lessonBrief(for: role, directory: directory, task: task.instruction), referenceDatabase: host.referenceDatabase,
-                         model: branch.choice.id, progress: coordinator.watch(run, host: host))
+                         model: branch.choice.id, memberChat: true, progress: coordinator.watch(run, host: host))
                 if let before, let after = await FileSnapshot.capture(directory) { lastFiles = before.changes(to: after) }
                 return AgentAnswer(isolated: true, engine: engine, reply: reply, sync: nil,
                                    origin: nil, memory: nil, files: lastFiles)
@@ -75,6 +75,7 @@ import MyteamCore
             let finished = handoffReport
             if let finished { task = run.assignment.adding("你的下属已经做完，不要再派活，直接核对并汇总：\n" + finished) }
             let alone = task.readOnly == true
+            let memberChat = project == nil && parent == nil && !alone && task.web != false
             let step = project?.steps.first { $0.run == run.id }?.work
             let skillStep: Initiative.Work? = parent == nil ? step : .build
             let reviewing = step != nil && step != .build && step != .operations
@@ -140,14 +141,14 @@ import MyteamCore
                          company: company, records: Governance.instruction(for: role, business: business),
                          lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
                          referenceDatabase: host.referenceDatabase, discoverConversations: discover, recall: recall,
-                         model: task.modelChoice?.id,
+                         model: task.modelChoice?.id, memberChat: memberChat,
                          progress: coordinator.watch(run, host: host))
                 if !team.isEmpty, let plan = Delegation(reply: reply.text, team: team) {
                     multipleCalls = true
-                    reply = try await manage(plan, for: run, team: team, reply: reply, engine: engine, tool: tool, context: context, access: seat.access)
+                    reply = try await manage(plan, for: run, team: team, reply: reply, engine: engine, tool: tool, context: context, access: seat.access, memberChat: memberChat)
                 } else if leads, let squad = Squad(reply: reply.text) {
                     multipleCalls = true
-                    reply = try await lead(squad, for: task, reply: reply, engine: engine, tool: tool, context: context, access: seat.access, progress: coordinator.watch(run, host: host))
+                    reply = try await lead(squad, for: task, reply: reply, engine: engine, tool: tool, context: context, access: seat.access, memberChat: memberChat, progress: coordinator.watch(run, host: host))
                 }
                 if (step == .proposal || step == .research), ProjectTrial.needsReview(reply.text) {
                     multipleCalls = true

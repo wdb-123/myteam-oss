@@ -71,9 +71,6 @@ struct CageWorkspace: View {
             }
         }
         .foregroundStyle(Palette.ink).card()
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            if expanded && activity == nil { perform() }
-        }
         .onDisappear { activity?.cancel() }
     }
 

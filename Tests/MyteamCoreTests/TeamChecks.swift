@@ -166,6 +166,7 @@ import SQLite3
     precondition(office.roles[data]?.thread == seat.thread && office.roles[data]?.access == seat.access)
     precondition(Delegation.report([(data, office.outcome(of: job.id))], last: true).contains("交付尾标"))
     var item = try Initiative(goal: "验收长篇交付物", ownerID: chief.id)
+    item.record(pledge())
     func finishRound(_ result: String) {
         let ready = item.ready()
         precondition(!ready.isEmpty)

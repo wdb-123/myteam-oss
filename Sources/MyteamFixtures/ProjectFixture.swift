@@ -13,6 +13,10 @@ extension DemoFixtures {
             try workspace.upsert(form)
         }
         var item = try Initiative(goal: "给小电商团队做自动对账工具，先验证他们愿不愿意每月付费")
+        var buyer = Customer()
+        buyer.name = "示例客户"
+        item.record(try Initiative.Commitment(customer: buyer, level: .committed, amount: 199, decider: "店主",
+                                              due: Date(timeIntervalSince1970: 0), proof: "演示数据"))
         let words: [Initiative.Work: String] = [
             .research: "【竞品】示例甲 | https://a.example.org | 批量导入缺逐行记录\n【竞品】示例乙 | https://b.example.org | 单行核对耗时\n【现有用户】无 | 已查客户和工单记录 | 先在采购社群找试点\n【现有产品】无 | 已查产品记录 | 新产品\n【用户证据】合成访谈，付费待验证\n【差异】用同批数据核对异常留痕\n【需求来源】访谈/甲.md | 采购每周手工核价三次\n【需求来源】反馈/乙.md | 报价员逐项查找原表\n【投入】已承诺试点 | 访谈/试点.md | 采购负责人约定周二提供脱敏清单\n演示数据，3 家已经在为对账付钱，5 家只是抱怨。", .plan: "先做一个平台的订单对账，按月收费。",
             .tech: "两个工作包，先接一个平台。\n\n【评审】工期：18 天；成本：6000 元；结论：支持",

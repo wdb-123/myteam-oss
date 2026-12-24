@@ -2,6 +2,7 @@
 projects/
 docs/inquiry/
 docs/geo/
+docs/WEBSITE_HANDOFF_CLAUDE.md
 .claude/
 .agents/skills/ai-search-visibility-check/
 设备运维/

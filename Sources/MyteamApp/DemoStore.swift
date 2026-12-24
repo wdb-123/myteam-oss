@@ -17,6 +17,7 @@ import MyteamCore
 @MainActor @Observable
 final class DemoStore {
     let balances = PlanBalances()
+    var codexQuotaError: String?
     let chat = ChatSession()
     let inbox: MessageInbox
     var unreadTarget: UUID?

@@ -3,13 +3,36 @@ import MyteamCore
 
 let strategyFixture = "【判断】开发 | 现有模板无法回溯，先验证试点\n【市场】采购主管审批 | 访谈两家，市场规模未知 | 现有表格缺来源追溯\n【定价】按批99元或按月199元 | 试点报价假设 | 每月贡献100元，68份回本 | 两家拒绝就停\n【宣发】采购社群 | 漏项和耗时引导试用 | 一周零投放 | 三条有效线索无试用则停"
 
+/// A customer who named a figure, a decider and a date.
+func pledge(_ level: Initiative.Commitment.Level = .committed) -> Initiative.Commitment {
+    var buyer = Customer()
+    buyer.name = "示例客户"
+    if level == .deposit { buyer.received = 100 }
+    return try! Initiative.Commitment(customer: buyer, level: level, amount: level == .verbal ? nil : 299,
+                                      decider: "采购负责人", due: Date(timeIntervalSince1970: 0), proof: "访谈/试点.md")
+}
+
 func checkProductStrategy(_ research: String) {
-    func allows(_ sources: String, _ plan: String = strategyFixture) -> Bool {
-        Initiative.Strategy(research: sources, proposal: plan).allowsBuild
+    func allows(_ sources: String, _ plan: String = strategyFixture, funded: Bool = true) -> Bool {
+        Initiative.Strategy(research: sources, proposal: plan, funded: funded).allowsBuild
     }
     precondition(allows(research))
-    precondition(!allows(research.replacingOccurrences(of: "已承诺试点", with: "未验证")))
-    precondition(!allows(research.replacingOccurrences(of: "访谈/试点.md", with: "只有点赞")))
+    // A member's line about investment is shown to the user. It never opens the gate by itself.
+    let unconfirmed = Initiative.Strategy(research: research, proposal: strategyFixture, funded: false)
+    precondition(!unconfirmed.allowsBuild && unconfirmed.claim?.contains("已承诺试点") == true && unconfirmed.gaps.count == 1)
+    precondition(allows(research.replacingOccurrences(of: "已承诺试点", with: "未验证")))
+    precondition(Initiative.Strategy(research: research.replacingOccurrences(of: "已承诺试点", with: "未验证"), proposal: strategyFixture, funded: true).claim == nil)
+    var buyer = Customer()
+    buyer.name = "示例客户"
+    func refused(_ level: Initiative.Commitment.Level, amount: Decimal? = 299, decider: String = "老板", due: Date? = Date(), proof: String = "合同.pdf") -> Bool {
+        (try? Initiative.Commitment(customer: buyer, level: level, amount: amount, decider: decider, due: due, proof: proof)) == nil
+    }
+    precondition(!refused(.committed) && refused(.committed, amount: nil) && refused(.committed, amount: 0) &&
+                 refused(.committed, decider: " ") && refused(.committed, due: nil) && refused(.committed, proof: ""))
+    precondition(!refused(.verbal, amount: nil, decider: "", due: nil, proof: "") && refused(.deposit))
+    precondition((try? Initiative.Commitment(customer: Customer(), level: .verbal)) == nil)
+    buyer.received = 100
+    precondition(!refused(.deposit, due: nil))
     for decision in ["验证","停止"] {
         precondition(!allows(research, strategyFixture.replacingOccurrences(of: "开发", with: decision)))
     }
@@ -24,7 +47,7 @@ func checkProductStrategy(_ research: String) {
     let repost = research.replacingOccurrences(of: "访谈/甲.md", with: "https://www.reddit.com/r/example/comments/test123/topic/")
                          .replacingOccurrences(of: "反馈/乙.md", with: "https://old.reddit.com/r/example/comments/test123/topic/comment2/")
     precondition(!allows(repost))
-    print("PASS: independent sources, commitment, counterevidence, pricing and launch checks")
+    print("PASS: independent sources, confirmed commitment, counterevidence, pricing and launch checks")
 }
 
 func checkDiscovery(_ original: Workspace, planner: Role, modules: [Capability]) throws {

@@ -75,7 +75,47 @@
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!video) return;
 
-  if (reduce) { video.removeAttribute('autoplay'); video.pause(); }
+  var pausedByUser = reduce;
+  function playVideo() {
+    var p = video.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+  // Local previews must show the new edit even while the public CDN serves the previous one.
+  var original = video.querySelector('source');
+  if (original && location.hostname === 'myteam.sale') {
+    var edge = original.cloneNode();
+    edge.src = new URL(original.getAttribute('src'), 'https://media.myteam.sale/').href;
+    video.prepend(edge);
+  }
+  video.preload = 'metadata';
+  video.autoplay = !reduce;
+  video.load();
+
+  // Browsers try the second source on load failure, but not after playback begins.
+  var sources = video.querySelectorAll('source');
+  if (sources.length === 2) {
+    var originURL = sources[1].src, fallbackTimer;
+    function clearFallback() { clearTimeout(fallbackTimer); }
+    function useOrigin() {
+      clearFallback();
+      if (video.currentSrc !== sources[0].src || video.src === originURL) return;
+      var position = video.currentTime;
+      video.src = originURL;
+      if (position > 0) video.currentTime = position;
+      if (!pausedByUser && media.getBoundingClientRect().bottom > 0) playVideo();
+    }
+    function monitorBuffer() {
+      clearFallback();
+      if (!pausedByUser && video.currentSrc === sources[0].src) {
+        fallbackTimer = setTimeout(function () {
+          if (!video.paused && video.readyState < 3) useOrigin();
+        }, 6000);
+      }
+    }
+    video.addEventListener('error', useOrigin);
+    ['waiting', 'stalled', 'play'].forEach(function (event) { video.addEventListener(event, monitorBuffer); });
+    ['playing', 'pause', 'ended'].forEach(function (event) { video.addEventListener(event, clearFallback); });
+  }
 
   function at(el) { return parseFloat(el.getAttribute('data-at')) || 0; }
   function segmentEnd(i) {
@@ -85,11 +125,13 @@
   function seek(t) {
     if (Math.abs(video.currentTime - t) < 0.3) return;
     try { video.currentTime = t; } catch (e) { /* 元数据还没加载时忽略 */ }
-    if (!reduce) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
+    if (!pausedByUser) playVideo();
   }
 
-  var active = -1;
+  var active = -1, chapterTarget = null;
   function activate(i) {
+    if (chapterTarget !== null && i !== chapterTarget) return;
+    chapterTarget = null;
     if (i === active) return;
     active = i;
     steps.forEach(function (s, k) { s.classList.toggle('active', k === i); });
@@ -143,31 +185,79 @@
     if (video.duration) bar.style.width = (t / video.duration * 100).toFixed(2) + '%';
   });
 
+  var chapterTimeout;
+  function jumpToChapter(c) {
+    var t = at(c);
+    T.track('chapter_click', { label: c.textContent });
+    var target = steps.filter(function (s) { return at(s) === t; })[0];
+    if (target) {
+      chapterTarget = steps.indexOf(target);
+      clearTimeout(chapterTimeout);
+      chapterTimeout = setTimeout(function () { chapterTarget = null; }, 1500);
+      target.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth', block: 'center' });
+    }
+    seek(t);
+  }
   chapters.forEach(function (c) {
-    c.addEventListener('click', function () {
-      var t = at(c);
-      T.track('chapter_click', { label: c.textContent });
-      var target = steps.filter(function (s) { return at(s) === t; })[0];
-      if (target) target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-      seek(t);
-    });
+    c.addEventListener('click', function () { jumpToChapter(c); });
+  });
+  var jump = document.querySelector('[data-cta="hero_flow"]');
+  if (jump) jump.addEventListener('click', function (event) {
+    var article = document.getElementById(jump.hash.slice(1));
+    var chapter = article && chapters.find(function (c) { return at(c) === at(article); });
+    if (!chapter) return;
+    event.preventDefault();
+    jumpToChapter(chapter);
   });
 
+  var play = document.getElementById('play');
   var sound = document.getElementById('sound');
+  var expand = document.getElementById('expand');
+  function labelControl(button, text) {
+    button.title = text;
+    button.setAttribute('aria-label', text);
+  }
+  function syncControls() {
+    play.classList.toggle('playing', !video.paused);
+    labelControl(play, video.paused ? '播放' : '暂停');
+    labelControl(sound, video.muted ? '开声音' : '静音');
+    sound.setAttribute('aria-pressed', String(!video.muted));
+  }
+  ['play', 'pause', 'volumechange'].forEach(function (event) {
+    video.addEventListener(event, syncControls);
+  });
+  syncControls();
+  play.addEventListener('click', function () {
+    pausedByUser = !video.paused;
+    if (pausedByUser) video.pause();
+    else playVideo();
+  });
   sound.addEventListener('click', function () {
     video.muted = !video.muted;
-    sound.setAttribute('aria-pressed', String(!video.muted));
-    sound.textContent = video.muted ? '开声音' : '静音';
     T.track(video.muted ? 'video_mute' : 'video_unmute', { at: Math.round(video.currentTime) });
-    if (!video.muted) video.play();
+    if (!video.muted && !pausedByUser) playVideo();
   });
+  expand.hidden = !(video.requestFullscreen || video.webkitEnterFullscreen || video.webkitRequestFullscreen);
+  expand.addEventListener('click', function () {
+    video.controls = true;
+    try {
+      var request = video.requestFullscreen || video.webkitEnterFullscreen || video.webkitRequestFullscreen;
+      var result = request.call(video);
+      if (result && result.catch) result.catch(function () { video.controls = false; });
+    } catch (e) { video.controls = false; }
+  });
+  function leaveFullscreen() {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) video.controls = false;
+  }
+  document.addEventListener('fullscreenchange', leaveFullscreen);
+  document.addEventListener('webkitfullscreenchange', leaveFullscreen);
+  video.addEventListener('webkitendfullscreen', leaveFullscreen);
 
-  // 离开视口时暂停，省电省流量
-  if ('IntersectionObserver' in window && !reduce) {
+  if ('IntersectionObserver' in window) {
     new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
-        if (e.isIntersecting) { var p = video.play(); if (p && p.catch) p.catch(function () {}); }
-        else video.pause();
+        if (!e.isIntersecting) video.pause();
+        else if (!pausedByUser) playVideo();
       });
     }).observe(video);
   }

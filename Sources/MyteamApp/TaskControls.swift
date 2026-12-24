@@ -12,6 +12,22 @@ struct AssignmentLine: View {
     let latest: Bool
     @State private var expanded = false
 
+    /// The user's own bubble already shows a direct or secretary dispatch. Its
+    /// routing line, quote and controls matter only until the task finishes,
+    /// fails or is stopped. Automatic and forwarded work has no bubble, so it keeps its line.
+    static func shows(_ event: GroupEvent, task: Assignment, active: Bool, live: Bool) -> Bool {
+        shows(automatic: event.automatic == true, forwarded: event.by != nil, branch: task.branch != nil, active: active, live: live)
+    }
+
+    static func shows(automatic: Bool, forwarded: Bool, branch: Bool, active: Bool, live: Bool) -> Bool {
+        !live || active || automatic || forwarded || branch
+    }
+
+    static func active(_ event: GroupEvent, index: Int, task: Assignment, store: DemoStore) -> Bool {
+        guard let runs = event.runs, runs.indices.contains(index) else { return false }
+        return store.workspace.progress(of: runs[index], by: task.role) != nil || store.stopping.contains(runs[index])
+    }
+
     private var route: String {
         let target = task.role.title
         if task.branch != nil { return "分支 · " + target }

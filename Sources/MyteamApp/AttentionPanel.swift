@@ -302,7 +302,7 @@ struct AttentionPanel: View {
             }
         case .accounts:
             Button("填写账目") { showingTip = false; editingAccounts = true }.buttonStyle(SoftButton(strong: true))
-            Button("今天不做") { store.skip(focus) }.buttonStyle(SoftButton())
+            Button("今天略过") { store.skip(focus) }.buttonStyle(SoftButton())
         case .hire:
             Button("新增销售") {
                 showingTip = false
@@ -311,7 +311,7 @@ struct AttentionPanel: View {
                 form.job = "寻找潜在客户，了解需求，跟进报价，为成交和回款负责"
                 store.editing = form
             }.buttonStyle(SoftButton(strong: true))
-            Button("今天不做") { store.skip(focus) }.buttonStyle(SoftButton())
+            Button("今天略过") { store.skip(focus) }.buttonStyle(SoftButton())
         }
     }
 
