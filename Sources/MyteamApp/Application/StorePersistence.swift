@@ -2,7 +2,7 @@ import MyteamMigration
 import Foundation
 import MyteamCore
 
-/// Keeps DemoStore's UI-facing mutations separate from database scheduling.
+/// Keeps AppStore's UI-facing mutations separate from database scheduling.
 ///
 /// Calls are ordered by `tail`, while the actual SQLite transaction runs on the
 /// DatabaseWriteQueue actor. A failed write locks further edits so the in-memory

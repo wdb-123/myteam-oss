@@ -25,7 +25,8 @@ extension TeamDatabase {
                 for (place, task) in tasks.enumerated() where known.contains(task.role.id) {
                     // Chats from before tasks had an ID get one made of the message and the place in it.
                     let key = event.runs.flatMap { $0.indices.contains(place) ? $0[place].uuidString : nil } ?? "\(id)/\(place)"
-                    try sql("INSERT INTO message_tasks VALUES(?,?,?,?,?,?)", [key, id, String(place), task.role.id, parent, task.instruction])
+                    // Several messages to a busy member share one 补充 task; the first message keeps it.
+                    try sql("INSERT OR IGNORE INTO message_tasks VALUES(?,?,?,?,?,?)", [key, id, String(place), task.role.id, parent, task.instruction])
                 }
             case .report(let role, let text, _) where role == .secretary:
                 let question = events[..<i].last { $0.secretaryReplyID == event.id }

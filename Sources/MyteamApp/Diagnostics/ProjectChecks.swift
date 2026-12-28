@@ -41,7 +41,7 @@ extension LaunchMyteam {
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         func seen() -> [String] { ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         let file = dir.appendingPathComponent("project.sqlite3")
-        let store = DemoStore(storage: file)
+        let store = AppStore(storage: file)
         store.locate = { $0 == .claude ? tool : nil }
         store.signedIn = { _ in true }
         store.status = [.claude: "已登录"]
@@ -56,7 +56,7 @@ extension LaunchMyteam {
         }
         for duty in ["市场", "销售", "财务"] { hire(duty) }
         hire("研发", write: true)
-        precondition((try? store.launch("给小电商做对账工具")) == nil && store.projects.isEmpty, "product has to lead")
+        precondition((try? store.projectSession.launch("给小电商做对账工具")) == nil && store.projects.isEmpty, "product has to lead")
         hire("产品")
         var ops = newMember("运维")
         ops.name = "平台运维-云"
@@ -81,12 +81,12 @@ extension LaunchMyteam {
         precondition(store.draft == request && store.onDesk && store.projectGoal(request) == nil)
         store.draft = ""
         store.prepareProject(request, owner: product)
-        let id = try! store.launch(store.newProject!, publicResearch: true)
-        precondition((try? store.launch(request)) == nil)
+        let id = try! store.projectSession.launch(store.newProject!, publicResearch: true)
+        precondition((try? store.projectSession.launch(request)) == nil)
         await settle()
         // Demand research is back. Nothing else is handed out until the user records who pays what.
         precondition(store.projects[0].awaitsCommitment && seen() == ["research"] && store.focus?.action == .project(id, "记录付费承诺"), "\(seen())")
-        store.decide(id) { $0.record({ var buyer = Customer(); buyer.name = "示例客户"; return try! Initiative.Commitment(customer: buyer, level: .committed, amount: 299, decider: "采购负责人", due: Date(timeIntervalSince1970: 0), proof: "访谈/试点.md") }()) }
+        store.projectSession.decide(id) { $0.record({ var buyer = Customer(); buyer.name = "示例客户"; return try! Initiative.Commitment(customer: buyer, level: .committed, amount: 299, decider: "采购负责人", due: Date(timeIntervalSince1970: 0), proof: "访谈/试点.md") }()) }
         await settle()
         precondition(store.projects[0].step(.plan).status == .asking && seen() == ["research", "ask"], "\(seen()) \(store.projects[0].step(.plan)) \(store.workspace.openDecisions)")
         precondition(store.focus?.action == .project(id, "查看问题"))
@@ -98,7 +98,7 @@ extension LaunchMyteam {
         precondition(item.step(.sales).estimate?.verdict == .oppose && item.step(.sales).estimate?.days == nil)
         precondition(!seen().contains { $0.hasPrefix("build") }, "nothing is built before the decision")
         precondition(!store.workspace.events.contains { if case .user(let text) = $0.kind { text.contains("项目「") } else { false } }, "the chat never puts words in the user's mouth")
-        store.decide(id) { $0.approve() }
+        store.projectSession.decide(id) { $0.approve() }
         await settle()
         item = store.projects[0]
         precondition(item.step(.leads).status == .done && item.step(.build).result.contains("带了 2 名助手") && item.step(.build).result.contains("其中 1 名没有完成"), "\(item.step(.build)) \(seen())")
@@ -112,7 +112,7 @@ extension LaunchMyteam {
         precondition(seen().contains("helper read") && seen().contains("build write") && seen().contains("lead write") && !seen().contains("unexpected"), "one writer, helpers only read")
         precondition(store.business.products.map(\.stage) == [.building], "an approved project is on the dashboard")
         await store.waitForSaves()
-        let again = DemoStore(storage: file)
+        let again = AppStore(storage: file)
         precondition(again.projects == store.projects && !again.running, "project lost on restart")
         print("PASS: project from demand to leads, question inside a step, missing seat, decision, lead with read-only helpers, restart")
     }

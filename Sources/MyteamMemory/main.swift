@@ -14,13 +14,22 @@ let references = referenceJSON.flatMap { try? JSONDecoder().decode([String].self
 if !references.isEmpty, let meter = value("--meter") {
     setenv(MemoryUsage.variable, meter, 1)
 }
+let member = ProcessInfo.processInfo.environment[MemoryInterface.memberFlag] != nil
+let boundProject = value("--ssh-project") ?? ProcessInfo.processInfo.environment["MYTEAM_SSH_PROJECT"]
+let sshProject = boundProject ?? (!member && referenceJSON == nil && value("--database") == nil ? FileManager.default.currentDirectoryPath : nil)
+let scope = value("--mac-projects") ?? (member ? ProcessInfo.processInfo.environment[MacProjectFiles.variable] : nil)
+let projects = scope.flatMap { try? Data(contentsOf: URL(fileURLWithPath: $0)) }
+    .flatMap { try? JSONDecoder().decode(Set<String>.self, from: $0) } ?? []
 let interface = MemoryInterface(engine: engine, database: (value("--database") ?? ProcessInfo.processInfo.environment["MYTEAM_REFERENCE_DATABASE"]).map { URL(fileURLWithPath: $0) } ?? MemoryInterface.teamFile,
-                                quiet: ProcessInfo.processInfo.environment[MemoryInterface.memberFlag] != nil || referenceJSON != nil,
+                                quiet: member || referenceJSON != nil,
                                 references: Set(references),
                                 history: value("--home").map { ToolHistory(home: URL(fileURLWithPath: $0)) } ?? .shared,
                                 // A member's lookup snapshot. Cursor starts this program itself, so it arrives in the environment.
                                 recall: (value("--recall") ?? ProcessInfo.processInfo.environment[MemberRecall.variable]).map { URL(fileURLWithPath: $0) },
-                                proposals: (value("--proposals") ?? ProcessInfo.processInfo.environment[MemberRecall.proposalVariable]).map { URL(fileURLWithPath: $0) })
+                                proposals: (value("--proposals") ?? ProcessInfo.processInfo.environment[MemberRecall.proposalVariable]).map { URL(fileURLWithPath: $0) },
+                                sshProject: sshProject, explicitProject: boundProject != nil, projectRoots: projects,
+                                desktopPort: value(FreefallPort.flag) ?? (member ? ProcessInfo.processInfo.environment[FreefallPort.variable] : nil),
+                                imageSSH: args.contains("--image-ssh") || (member && ProcessInfo.processInfo.environment["MYTEAM_IMAGE_SSH"] == "1"))
 while let line = readLine() {
     if let reply = interface.answer(line) { FileHandle.standardOutput.write(Data((reply + "\n").utf8)) }
 }

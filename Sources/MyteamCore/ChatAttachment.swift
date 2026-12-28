@@ -109,4 +109,5 @@ public struct ChatFile: Sendable {
     }
 
     public var imageData: Data? { ref.image ? bytes : nil }
+    public var movieData: Data? { ref.video ? bytes : nil }
 }

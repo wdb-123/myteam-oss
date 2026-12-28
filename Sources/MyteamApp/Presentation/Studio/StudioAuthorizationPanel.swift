@@ -1,6 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamAccounts
+import MyteamStudio
 
 struct StudioAuthorizationPanel: View {
     @Bindable var studio: StudioSession

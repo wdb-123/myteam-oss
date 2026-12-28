@@ -14,6 +14,8 @@ import MyteamCore
         await refresh(real ? sourceDatabase : nil, project: project, real: real && sourceDatabase != nil)
     }
 
+    /// Device approvals whose connection check is running now.
+    package var checking: Set<UUID> = []
     package private(set) var cards: [DeviceCard] = []
     package private(set) var items: [Credential] = []
     /// Where each password belongs, worked out once per change.

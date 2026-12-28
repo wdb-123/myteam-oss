@@ -12,6 +12,12 @@ package final class EmployeeDirectory {
     package var lastTeamSwitch: [String: EngineAssignment]?
     @ObservationIgnored package var hiring: Decision?
     @ObservationIgnored private var rosterCache: (tail: UUID?, ids: [String])?
+    /// The member whose card is open, if any.
+    package var expandedRole: Role?
+    /// The project the memory page is showing.
+    package var memoryProject: String?
+    /// The app side, for team-wide changes. Set once by the root store.
+    @ObservationIgnored package weak var host: (any TeamHost)?
 
     package init() {}
 

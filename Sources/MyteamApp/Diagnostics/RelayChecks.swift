@@ -21,7 +21,7 @@ extension LaunchMyteam {
         let ask = #"页面完成\n\n```myteam-ask\n问题：现在发布吗？\n选项：发布\n选项：先不发\n```"#
         let codex = script("codex",empty)
         let claude = script("claude","cat <<'END'\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"\(session)\",\"result\":\"\(ask)\"}\nEND\n")
-        let store = DemoStore(storage:dir.appendingPathComponent("relay.sqlite3"))
+        let store = AppStore(storage:dir.appendingPathComponent("relay.sqlite3"))
         store.locate = { $0 == .codex ? codex : $0 == .claude ? claude : nil }
         store.signedIn = { $0 == .claude }
         store.status = [.codex:"已登录",.claude:"已登录"]
@@ -76,7 +76,7 @@ extension LaunchMyteam {
         precondition(!prompt("claude").contains(DeviceRequest.guidance))
         store.workspace.openDecisions.filter { $0.employeeID == seller.id }.forEach(store.dismiss)
         await store.waitForSaves()
-        let rechecked = DemoStore(storage:dir.appendingPathComponent("relay.sqlite3"))
+        let rechecked = AppStore(storage:dir.appendingPathComponent("relay.sqlite3"))
         precondition(rechecked.focus?.id != focus.id && rechecked.assigned(focus), "focus state lost")
         // Looking something up stays in the same chat, starts nobody and keeps the next message a task if asked.
         store.searchHome = dir.appendingPathComponent("no-transcripts")
@@ -106,7 +106,7 @@ extension LaunchMyteam {
         let reply = "while [ $# -gt 0 ]; do [ \"$1\" = --output-last-message ] && printf 已发布 > \"$2\"; shift; done\necho '{\"type\":\"thread.started\",\"thread_id\":\"\(UUID().uuidString)\"}'\n"
         _ = script("codex",reply)
         await store.waitForSaves()
-        let reopened = DemoStore(storage:dir.appendingPathComponent("relay.sqlite3"))
+        let reopened = AppStore(storage:dir.appendingPathComponent("relay.sqlite3"))
         reopened.locate = store.locate
         reopened.signedIn = store.signedIn
         reopened.status = store.status

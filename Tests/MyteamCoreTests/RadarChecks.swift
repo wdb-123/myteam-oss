@@ -1,5 +1,6 @@
 import Foundation
 import MyteamCore
+import MyteamRadar
 
 /// Customer radar: only public links and excerpts are kept, never a person's phone or chat ID.
 @MainActor func radarChecks(sales: Role, other: Role) async throws {

@@ -7,6 +7,10 @@ import MyteamCore
 @MainActor @Observable
 package final class ProjectSession {
     package init() {}
+    /// The app side, for operations that change the book. Set once by the root store.
+    @ObservationIgnored package weak var host: (any ProjectHost)?
+    /// A member is about to pick a local project folder.
+    package var localRequest: LocalProjectRequest?
     package var selectedProject: UUID?
     package var newProject: String? {
         didSet {
@@ -34,6 +38,17 @@ package final class ProjectSession {
 
     package func member(for work: Initiative.Work, in team: Workspace) -> Role? {
         team.projectMember(for: work, owner: owner)
+    }
+}
+
+package struct LocalProjectRequest: Identifiable {
+    package let id = UUID()
+    package let member: Role
+    package var query = ""
+
+    package init(member: Role, query: String = "") {
+        self.member = member
+        self.query = query
     }
 }
 

@@ -95,8 +95,13 @@ public enum EmployeeAccess: String, Sendable, CaseIterable {
     case workspaceWrite = "workspace-write"
 
     public var label: String { self == .readOnly ? "只读" : "工作区读写" }
+    /// What a member gets without anyone choosing: read and write in a folder that can be granted.
+    /// A shared Mac grant also works for projects outside the Cage VM.
+    public static func byDefault(_ engine: Engine, in directory: String?) -> EmployeeAccess {
+        canGrant(in: directory) ? .workspaceWrite : .readOnly
+    }
     public static func canGrant(in directory: String?) -> Bool {
-        guard let directory, directory.hasPrefix("/"), directory != "/",
+        guard let directory, directory.hasPrefix("/"), directory != "/", directory != CageRuntime.chatURL.path,
               directory != FileManager.default.homeDirectoryForCurrentUser.path else { return false }
         let url = URL(fileURLWithPath: directory, isDirectory: true)
         return url.resolvingSymlinksInPath().path == directory &&
@@ -114,12 +119,12 @@ public struct EmployeeForm: Identifiable, Sendable {
     public var unit: Department?
     public var directory: String? { didSet {
         guard directory != oldValue else { return }
-        access = .readOnly
-        backups = backups.map { BackupEngine(engine: $0.engine) }
+        // Every member reads and writes in the project it is bound to. Only a folder that cannot be granted stays read-only.
+        access = EmployeeAccess.byDefault(engine, in: directory)
     } }
     public var engine: Engine { didSet {
         guard engine != oldValue else { return }
-        access = .readOnly
+        access = EmployeeAccess.byDefault(engine, in: directory)
         backups.removeAll { $0.engine == engine }
     } }
     /// Tools that may continue this member's work when the preferred one has no quota left.

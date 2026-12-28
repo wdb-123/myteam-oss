@@ -31,13 +31,18 @@ jobs:
 
   app:
     name: 应用构建与自测
-    # macOS 机器只在开源仓库免费；私有仓库只跑上面的 Linux 检查
-    if: github.repository == 'wdb-123/myteam-oss'
-    runs-on: macos-15
+    # 开源仓库用 GitHub 的 macOS 机器（免费）；私有主仓库用自己的 Mac（标签 myteam），不花 Actions 分钟。
+    runs-on: ${{ github.repository == 'wdb-123/myteam-oss' && 'macos-15' || fromJSON('["self-hosted", "macOS", "myteam"]') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          clean: false
+      # 自己的 Mac 上保留 .build 做增量编译，其余未跟踪文件全部清掉，免得上一个 PR 的文件混进来。
+      - name: 清理工作区（保留 .build）
+        run: git clean -ffdx -e .build
       - uses: actions/cache@v4
+        if: github.repository == 'wdb-123/myteam-oss'
         with:
           path: .build
           key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}-${{ github.sha }}

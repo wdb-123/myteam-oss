@@ -5,8 +5,7 @@ import Foundation
 /// conversation still holds the opening identity, rules and material, so the
 /// next turn carries only the user's words and what changed since.
 package struct PromptLedger: Sendable {
-    /// Long sessions get compacted by the tool, which may drop the opening
-    /// rules. Every few turns the whole set is sent again.
+    /// Periodic refresh for non-chat workflows only. Member chat uses session identity and deltas.
     package static let refreshEvery = 8
     package static let variable = "MYTEAM_PROMPT_LEDGER"
 
@@ -22,6 +21,12 @@ package struct PromptLedger: Sendable {
         package let key: String
         package let text: String
         package let stable: Bool
+        var contextSize: Int {
+            switch key {
+            case "companyRules", "company", "notes", "relay", "delta", "original", "references": text.count
+            default: 0
+            }
+        }
         /// Said when a stable piece the session holds is gone, so its old copy stops applying.
         package let retired: String?
         /// Said in place of an unchanged stable piece, for rules the reply format depends on.
@@ -82,14 +87,15 @@ package struct PromptLedger: Sendable {
 
     /// The text to send and the record to keep once the turn succeeds.
     /// Without a record the session is new, or unknown to Myteam, and gets everything.
-    package static func compose(_ parts: [Part], known: Entry?, opener: String) -> (text: String, entry: Entry, full: Bool) {
-        let full = known == nil || known!.turns >= refreshEvery
+    package static func compose(_ parts: [Part], known: Entry?, opener: String, chat: Bool = false) -> (text: String, entry: Entry, full: Bool, characters: Int) {
+        let full = known == nil || (!chat && known!.turns >= refreshEvery)
         var kept: [String: String] = [:]
         var lines: [String] = []
+        var characters = 0
         for part in parts {
             let text = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard part.stable else {
-                if !text.isEmpty { lines.append(part.text) }
+                if !text.isEmpty { lines.append(part.text); characters += part.contextSize }
                 continue
             }
             if text.isEmpty {
@@ -98,10 +104,10 @@ package struct PromptLedger: Sendable {
             }
             let print = fingerprint(text)
             kept[part.key] = print
-            if full || known?.parts[part.key] != print { lines.append(part.text) }
+            if full || known?.parts[part.key] != print { lines.append(part.text); characters += part.contextSize }
             else if let reminder = part.reminder { lines.append(reminder) }
         }
         let body = lines.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: "\n")
-        return (full ? body : opener + "\n" + body, Entry(parts: kept, turns: full ? 1 : known!.turns + 1), full)
+        return (full ? body : opener + "\n" + body, Entry(parts: kept, turns: full ? 1 : min(known!.turns, refreshEvery) + 1), full, characters)
     }
 }

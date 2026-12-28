@@ -3,7 +3,7 @@ import MyteamCore
 import Observation
 
 package enum Page: String, CaseIterable {
-    case desk, projects, customers, books, studio, memory, desktops
+    case desk, projects, research, customers, books, studio, memory, desktops
 }
 
 package enum FileBoardRoute {

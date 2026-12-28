@@ -12,6 +12,8 @@ package final class ChatSession {
     private var projectRecipientID: String?
     private var demoRecipient: Role?
     @ObservationIgnored private var draftSave: Task<Void, Never>?
+    /// Last keystroke with text in the composer. A member's next task waits briefly while the owner is still typing.
+    @ObservationIgnored package private(set) var typedAt: Date?
 
     package var plan: Plan? {
         didSet { if plan?.id != oldValue?.id { leftOut = [:] } }
@@ -27,6 +29,18 @@ package final class ChatSession {
     package var asTask: String?
     package var searching: String?
     @ObservationIgnored package var search: Task<Void, Never>?
+
+    /// The unread reply the conversation scrolled to last; cleared when the view changes.
+    package var unreadTarget: UUID?
+    /// Demo mode only: whether the chat column is unfolded.
+    package var demoChatExpanded = true
+    /// A branch the user is about to open from a catalog session or a report.
+    package var branchRequest: BranchRequest?
+    package var activeBranch: ConversationBranch?
+    /// History that goes with the next message sent in `activeBranch`.
+    package var pendingHistory: BranchHistory?
+    /// The secretary's reply in the group chat that is still being written.
+    package var groupSecretaryTurn: SecretaryTurn?
 
     private struct ChatKey: Hashable { let member: String?; let project: String? }
     private var models: [ChatKey: ModelChoice] = [:]
@@ -57,12 +71,19 @@ package final class ChatSession {
         restore(state)
     }
 
+    package func leaveBranch() {
+        unreadTarget = nil
+        activeBranch = nil
+        pendingHistory = nil
+    }
+
     package func draft(live: Bool) -> String { live ? projectDraft : demoDraft }
 
     package func edit(_ text: String, live: Bool, personal: Bool, save: @escaping @MainActor () -> Void) {
         guard text != draft(live: live) else { return }
         resetInput(personal: personal)
         if live { projectDraft = text } else { demoDraft = text }
+        typedAt = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : Date()
         draftSave = Task {
             do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
             save()
@@ -95,10 +116,10 @@ package final class ChatSession {
         return true
     }
 
-    package func setSecretaryDefault(_ model: ModelChoice?) {
+    package func setSecretaryDefault(_ model: ModelChoice?, selectInChat: Bool = true) {
         routingJob?.cancel()
         preferredSecretaryModel = model
-        models[Self.secretaryKey] = model
+        if selectInChat { models[Self.secretaryKey] = model }
     }
 
     private func key(in team: Workspace) -> ChatKey {
@@ -115,6 +136,20 @@ package final class ChatSession {
     }
 
     package func resetModels(for role: Role) {
-        models = models.filter { $0.key.member != role.id }
+        models = models.filter { $0.key.member != role.id && $0.key != Self.secretaryKey }
+    }
+}
+
+package struct BranchRequest: Identifiable {
+    package enum Source { case catalog(CatalogEntry), report(UUID) }
+    package let id = UUID()
+    package let source: Source
+    package let title: String
+    package let prefill: String
+
+    package init(source: Source, title: String, prefill: String) {
+        self.source = source
+        self.title = title
+        self.prefill = prefill
     }
 }

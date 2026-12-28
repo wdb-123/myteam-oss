@@ -1,4 +1,4 @@
-import MyteamAssets
+import MyteamStudio
 import Foundation
 import MyteamCore
 

@@ -104,13 +104,13 @@ public enum CodexHistory {
     }
 }
 
-final class HistoryRPC {
+package final class HistoryRPC {
     let process = Process()
     let input = Pipe(), output = Pipe()
     var buffer = Data()
     var serial = 0
 
-    init(executable: URL? = Engine.codex.installed, options: [String] = []) throws {
+    package init(executable: URL? = Engine.codex.installed, options: [String] = []) throws {
         guard let cli = executable else { throw ClientError("未找到本机 Codex CLI") }
         process.executableURL = cli
         process.arguments = ["app-server", "--listen", "stdio://"] + options
@@ -122,13 +122,13 @@ final class HistoryRPC {
         try process.run()
     }
 
-    func close() {
+    package func close() {
         try? input.fileHandleForWriting.close()
         try? output.fileHandleForReading.close()
         if process.isRunning { process.terminate() }
     }
 
-    func initialize() throws {
+    package func initialize() throws {
         _ = try request("initialize", ["clientInfo":["name":"myteam","version":"0.3.0"], "capabilities":["experimentalApi":true]])
         try send(["method":"initialized"])
     }
@@ -139,7 +139,7 @@ final class HistoryRPC {
         try input.fileHandleForWriting.write(contentsOf: line)
     }
 
-    func request(_ method: String, _ params: [String: Any]) throws -> [String: Any] {
+    package func request(_ method: String, _ params: [String: Any]) throws -> [String: Any] {
         serial += 1
         try send(["id":serial,"method":method,"params":params])
         let deadline = ContinuousClock.now.advanced(by: .seconds(20))

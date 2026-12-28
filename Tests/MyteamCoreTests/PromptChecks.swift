@@ -69,3 +69,84 @@ import MyteamCore
     expect(refreshed == 1, "the whole set is sent again once every \(PromptLedger.refreshEvery) turns: \(refreshed)")
     print("PASS: continued sessions get only the user's words and what changed")
 }
+
+/// Exercise the real stdin, seat switching, ledger and per-task MCP snapshot without model calls.
+@MainActor func checkChatContext() async throws {
+    let home = try makeDatabaseTestFolder().resolvingSymlinksInPath()
+    defer { try? FileManager.default.removeItem(at: home) }
+    let cli = home.appendingPathComponent("context-cli")
+    let cursor = home.appendingPathComponent(".cursor")
+    try FileManager.default.createDirectory(at: cursor, withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: ["mcpServers": ["myteam": ["command": cli.path, "args": ["--tool", "cursor"]]]])
+        .write(to: cursor.appendingPathComponent("mcp.json"))
+    try JSONSerialization.data(withJSONObject: ["permissions": ["allow": ["Mcp(myteam:*)"]]])
+        .write(to: cursor.appendingPathComponent("cli-config.json"))
+    try #"""
+    #!/bin/sh
+    set -eu
+    cat > prompt
+    cp "$MYTEAM_MEMBER_RECALL" snapshot
+    id=$(uuidgen | tr A-Z a-z)
+    out=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        resume|--resume) id=$2;;
+        --resume=*) id=${1#--resume=};;
+        --output-last-message) out=$2;;
+      esac
+      shift
+    done
+    if [ -n "$out" ]; then
+        echo done > "$out"
+        echo "{\"type\":\"thread.started\",\"thread_id\":\"$id\"}"
+    else
+        echo "{\"type\":\"result\",\"subtype\":\"success\",\"session_id\":\"$id\",\"result\":\"done\"}"
+    fi
+    """#.write(to: cli, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+    var w = Workspace(live: true), form = EmployeeForm()
+    form.name = "接手验证"; form.job = "研发"; form.directory = home.path
+    let role = try w.upsert(form)
+    try w.add("构建标记 Pine-8392", kind: .progress, project: home.path, readers: [])
+    try w.add("不准外发 Crimson-5", kind: .convention, project: ProjectMemory.company, readers: [], topic: .rules)
+    let snapshot = home.appendingPathComponent("snapshot")
+    func read(_ args: String) -> String {
+        let mcp = MemoryInterface(engine: .codex, database: home.appendingPathComponent("unused"), quiet: true, recall: snapshot)
+        return mcp.answer(#"{"id":1,"method":"tools/call","params":{"name":"myteam_recall","arguments":\#(args)}}"#) ?? ""
+    }
+    var last: Engine?
+    for engine in [Engine.codex, .claude, .cursor, .codex] {
+        let client = AgentClient.$offlineFixture.withValue(true) {
+            AgentClient(engine: engine, executable: cli, trusted: true, memoryProgram: cli, memoryHome: home)
+        }
+        let previous = w.roles[role]?.seat(on: engine).thread
+        for i in 0...1 {
+            let run = w.submit("继续", to: role)[0], task = run.assignment
+            let thread = w.roles[role]?.seat(on: engine).thread
+            let response = try await client.run(task, directory: home.path, thread: thread, access: .workspaceWrite,
+                memory: w.memoryBrief(for: role, on: engine), handoff: w.handoff(for: role, on: engine, continuing: task),
+                recall: w.recall(for: task, business: Business()), memberChat: true, allowHandoff: true)
+            let sent = try String(contentsOf: home.appendingPathComponent("prompt"), encoding: .utf8)
+            precondition(!sent.contains("Pine-8392") && read(#"{"query":"Pine-8392"}"#).contains("Pine-8392"))
+            precondition(sent.contains("Crimson-5") == (thread == nil))
+            if let thread { precondition(response.thread == thread) }
+            if i == 0, let last {
+                precondition(sent.contains("job-\(last.rawValue)") && sent.contains("main.cpp") && !sent.contains("deep-middle"))
+                precondition(read(#"{"handoff":1,"offset":3600}"#).contains("deep-middle"))
+                if previous != nil { precondition(!sent.contains("job-Codex")) }
+            } else {
+                precondition(!sent.contains("【对话交接") && read(#"{"handoff":1}"#).contains("没有这条交接记录"))
+            }
+            if i == 1 {
+                precondition(sent.count < 150 && sent.contains("用户任务：\n继续") && response.memoryUsage.characters == 0)
+                var known = PromptLedger.standard.entry(response.thread, engine)!
+                known.turns = PromptLedger.refreshEvery
+                PromptLedger.standard.save(known, response.thread, engine)
+            }
+            let report = String(repeating: "甲", count: 4000) + "deep-middle" + String(repeating: "乙", count: 700) + "job-" + engine.rawValue
+            w.finish(run, summary: report, on: engine, thread: response.thread, files: ["main.cpp"])
+        }
+        last = engine
+    }
+    print("PASS: Codex → Cage → Cursor → Codex, delta prompts, memory lookup, paged handoff and resume")
+}

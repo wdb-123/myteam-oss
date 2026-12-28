@@ -2,7 +2,7 @@ import MyteamProjects
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var projects: [Initiative] { business.initiatives ?? [] }
     var newProject: String? {
         get { projectSession.newProject }

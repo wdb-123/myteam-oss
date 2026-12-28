@@ -2,7 +2,7 @@ import MyteamSettings
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     static var localFile: URL { AppSettings.localFile }
 
     var infoTab: String {
@@ -45,13 +45,17 @@ extension DemoStore {
 
     var usesLocalFile: Bool { settings.usesLocalFile }
     var trustedProjects: Set<String> { settings.trustedProjects }
+    var sharedProjects: Set<String> { settings.sharedProjects }
     var setupConfirmed: Bool { settings.setupConfirmed }
     var preparing: [Engine: String] { settings.preparing }
     var setupNotes: [Engine: String] { settings.setupNotes }
 
     var boundProjects: [String] { Set(workspace.roles.values.compactMap(\.directory)).sorted() }
     func isTrusted(_ project: String) -> Bool { settings.isTrusted(project) }
-    func trust(_ projects: Set<String>) { settings.trust(projects) }
+    func grantProject(_ folder: String) {
+        settings.trust(settings.trustedProjects.union([folder]))
+        settings.shareProjects(settings.sharedProjects.union([folder]))
+    }
     func install(_ engine: Engine) { settings.install(engine) }
     func signIn(_ engine: Engine) { settings.signIn(engine) }
     func cancelSetup(_ engine: Engine) { settings.cancelSetup(engine) }

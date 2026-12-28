@@ -49,6 +49,28 @@ import SQLite3
     precondition(!Delegation.closing(withMemory).contains("myteam-delegate"))
     precondition(Delegation(reply: reply + "\n还有话\n```myteam-memory\n进度：x\n```", team: team) == nil, "text between the blocks still cancels it")
 
+    var peers = archive.projects
+    let sender = peers.submit("检查远端环境", to: data)[0]
+    let receiver = peers.submit("检查任务状态", to: ops)[0]
+    precondition(peers.canRequestHandoff(sender) && peers.collaborators(for: sender).contains(ops))
+    let queued = peers.delegate(plan.items[1], from: sender)!
+    precondition(queued.started.isEmpty && peers.progress(of: queued.run, by: ops) == .queued)
+    precondition(peers.delegate(plan.items[0], from: receiver) == nil, "concurrent peer requests must not deadlock")
+    var direct = archive.projects
+    let original = direct.submit("让同事核对日志", to: data)[0]
+    let child = direct.delegate(plan.items[1], from: original)!.started[0]
+    precondition(!direct.canRequestHandoff(child) && direct.collaborators(for: child).isEmpty)
+    let switchBlock = "```myteam-handoff\ncodex\n继续检查主机\n```"
+    precondition(AgentHandoff(reply: switchBlock + "\n```myteam-memory\n进度：已交接\n```")?.engine == .codex)
+    precondition(AgentHandoff(reply: switchBlock + "\n仅举例") == nil)
+    precondition(AgentHandoff(reply: switchBlock.replacingOccurrences(of: "codex", with: "unknown")) == nil)
+    for tool in Engine.allCases {
+        let check = TaskPreflight(task: "ssh worker", member: data.title, engine: tool, access: .workspaceWrite,
+                                  canGrant: true, brief: DeviceBrief.make(task: "ssh worker", cards: [], credentials: []),
+                                  deviceCheck: false, macSSH: true)
+        precondition(check.needs == [.device] && check.gaps.isEmpty)
+    }
+
     let top = archive.projects.submit("整理数据", to: chief)[0]
     let (run, started) = archive.projects.delegate(plan.items[0], from: top)!
     precondition(started.count == 1 && archive.projects.events.last?.by == chief.id && archive.projects.recentRecipients == [chief.id], "a hand-out does not reorder the list")

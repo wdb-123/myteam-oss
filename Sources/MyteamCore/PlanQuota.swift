@@ -18,7 +18,7 @@ package struct PlanQuota: Sendable {
     package var cached = false
 
     package func outdated(at now: Date) -> Bool {
-        cached || now.timeIntervalSince(observed) > 900 || meters.contains { ($0.reset ?? .distantFuture) <= now }
+        cached || !(0..<900).contains(now.timeIntervalSince(observed)) || meters.contains { ($0.reset ?? .distantFuture) <= now }
     }
 
     package func warning(at now: Date) -> String? {

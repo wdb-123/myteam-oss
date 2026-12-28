@@ -2,7 +2,7 @@ import MyteamOperations
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     static func period(_ date: Date = Date()) -> String { OperatingRecords.period(date) }
     static var daysLeft: Int { OperatingRecords.daysLeft(on: Date()) }
     func operatingMonth(_ key: String) -> OperatingMonth { records.month(key) }
@@ -93,17 +93,19 @@ extension DemoStore {
     }
 
     /// The company's knowledge and the records this job may see, as they are now.
-    func companyBackground(for role: Role, task: Assignment) throws -> String {
+    func companyBackground(for role: Role, task: Assignment, onDemand: Bool = false) throws -> String {
         let query = task.instruction + (task.context ?? "")
         let base = try Governance.background(for: role, task: query, business: business, customers: customers, month: thisMonth,
-                                             company: workspace.companyMemories(for: role.duty), relevantOnly: true)
-        guard task.memoryDemand != .continuation else { return base }
+                                             company: onDemand ? [] : workspace.companyMemories(for: role.duty), relevantOnly: true)
+        let known = preflightBackground(for: role, task: task)
+        guard task.memoryDemand != .continuation else { return base + known }
         if role.duty == "财务", business.level(.accounts, for: role.duty) != .none,
            ["记忆用量", "记忆消耗", "记忆调用", "记忆命中", "token"].contains(where: query.lowercased().contains) {
             let rows = business.memoryReport(members: workspace.employees)
-            return base + "\n近28天最近1000次内的成功单次任务，token为整次用量，命中仅表示搜到记录。\n" + (rows.isEmpty ? "暂无记录" : rows.joined(separator: "\n"))
+            return base + "\n近28天最近1000次内的成功单次任务，token为整次用量，命中仅表示搜到记录。\n" + (rows.isEmpty ? "暂无记录" : rows.joined(separator: "\n")) + known
         }
-        return base + workspace.resourceBackground(for: role, business: business, task: query) + workspace.deviceBackground(for: role, task: query)
+        let excerpts = onDemand ? "" : workspace.resourceBackground(for: role, business: business, task: query)
+        return base + excerpts + workspace.deviceBackground(for: role, task: query) + known
     }
 
     /// Everything that waits for the user, shown as one number.

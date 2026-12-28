@@ -4,7 +4,7 @@ import MyteamNavigation
 
 /// Resolve application data and preferences here. The router has no storage
 /// dependencies and never touches the composer, reports or user defaults.
-extension DemoStore {
+extension AppStore {
     var page: Page { navigation.page }
     var activePage: Page? { navigation.activePage }
     var fileBoard: FileBoardRoute? { navigation.fileBoard }
@@ -25,7 +25,7 @@ extension DemoStore {
 
     func openBoard(_ route: FileBoardRoute = .library(nil)) {
         guard live else { return }
-        expandedRole = nil
+        employees.expandedRole = nil
         showHistory = false
         if case .run(let id) = route, let entry = reportEntries.first(where: { $0.id == id }) {
             navigation.openBoard(.result(.assigned(entry.task, entry.day)))

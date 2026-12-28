@@ -2,7 +2,7 @@ import MyteamConversations
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var catalog: [CatalogEntry] { conversations.catalog }
     var catalogBusy: Bool { conversations.catalogBusy }
     var catalogUnread: Set<Engine> { conversations.catalogUnread }
@@ -67,8 +67,8 @@ extension DemoStore {
 
     func openMemory(_ project: String? = nil) {
         if project != nil { infoTab = "notes" }
-        expandedRole = nil
-        memoryProject = project ?? memoryProject ?? workspace.memoryProjects.first
+        employees.expandedRole = nil
+        employees.memoryProject = project ?? employees.memoryProject ?? workspace.memoryProjects.first
         navigate(to: .memory)
     }
 

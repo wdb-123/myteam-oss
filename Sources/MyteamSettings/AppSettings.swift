@@ -65,7 +65,13 @@ package final class AppSettings {
     private static let setupKey = "setupConfirmed2"
     private static let shareKey = "sharesMemory"
     package var trustedProjects: Set<String> { Set(defaults?.stringArray(forKey: Self.trustKey) ?? []) }
-    package func isTrusted(_ project: String) -> Bool { usesLocalFile && trustedProjects.contains(project) }
+    package var sharedProjects: Set<String> { Set(defaults?.stringArray(forKey: MacProjectFiles.key) ?? []) }
+    package func isTrusted(_ project: String) -> Bool {
+        usesLocalFile && (trustedProjects.contains(project) || MacProjectFiles.includes(project, in: sharedProjects))
+    }
+    package func shareProjects(_ projects: Set<String>) {
+        defaults?.set(projects.filter(MacProjectFiles.validRoot).sorted(), forKey: MacProjectFiles.key)
+    }
     package func trust(_ projects: Set<String>) {
         guard usesLocalFile else { return }
         defaults?.set(projects.sorted(), forKey: Self.trustKey)
@@ -107,7 +113,8 @@ package final class AppSettings {
             do { if share { try await setup.connect(engine, tool: tool) } else { try await setup.disconnect(engine, tool: tool) } }
             catch { setupNotes[engine] = error.localizedDescription; complete = false }
         }
-        trust(trustedProjects.subtracting(boundProjects).union(projects))
+        trust(trustedProjects.subtracting(boundProjects).union(projects.intersection(boundProjects)))
+        shareProjects(projects)
         defaults?.set(share, forKey: Self.shareKey)
         defaults?.set(true, forKey: Self.setupKey)
         return complete

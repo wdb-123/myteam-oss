@@ -67,6 +67,36 @@ const MIGRATIONS = [
      views INTEGER, view_uniques INTEGER, clones INTEGER, clone_uniques INTEGER,
      updated_at INTEGER NOT NULL
    );`,
+  // 4：手机遥控。已登记的设备、手机与 Mac 的配对、待转发的消息。
+  //    消息内容由两端加密，服务器只转发不解读，送达后即删除。
+  `CREATE TABLE IF NOT EXISTS remote_devices (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     pid TEXT NOT NULL UNIQUE,
+     user_id INTEGER NOT NULL,
+     session_id INTEGER NOT NULL UNIQUE,
+     kind TEXT NOT NULL,
+     name TEXT NOT NULL DEFAULT '',
+     public_key TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     last_seen_at INTEGER NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS remote_devices_user ON remote_devices(user_id);
+   CREATE TABLE IF NOT EXISTS remote_links (
+     mac_id INTEGER NOT NULL,
+     phone_id INTEGER NOT NULL,
+     status TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     approved_at INTEGER,
+     PRIMARY KEY (mac_id, phone_id)
+   );
+   CREATE TABLE IF NOT EXISTS remote_messages (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     to_id INTEGER NOT NULL,
+     from_id INTEGER NOT NULL,
+     body TEXT NOT NULL,
+     created_at INTEGER NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS remote_messages_to ON remote_messages(to_id, id);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 
@@ -99,6 +129,8 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   migrate(db);
 
+  // 设备只在它的登录会话有效时才算数：退出登录或会话过期后，设备和配对一起失效
+  const LIVE = 'EXISTS (SELECT 1 FROM sessions s WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > ?)';
   const codeHash = (email, code) => crypto.createHmac('sha256', secret).update(`${email}:${code}`).digest('hex');
   const q = (sql) => db.prepare(sql);
 
@@ -114,7 +146,7 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
     touchUser: q("UPDATE users SET last_login_at = ?, name = CASE WHEN name = '' THEN ? ELSE name END WHERE id = ?"),
     setName: q('UPDATE users SET name = ? WHERE id = ?'),
     insertSession: q('INSERT INTO sessions (token_hash, user_id, client, device, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-    sessionUser: q(`SELECT u.*, s.id AS sid, s.last_seen_at AS seen FROM sessions s JOIN users u ON u.id = s.user_id
+    sessionUser: q(`SELECT u.*, s.id AS sid, s.last_seen_at AS seen, s.client AS client FROM sessions s JOIN users u ON u.id = s.user_id
                     WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ?`),
     seen: q('UPDATE sessions SET last_seen_at = ? WHERE id = ?'),
     revoke: q('UPDATE sessions SET revoked_at = ? WHERE token_hash = ?'),
@@ -128,12 +160,49 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
     dropCodes: q('DELETE FROM login_codes WHERE email = ?'),
     anonymize: q("UPDATE events SET user_id = NULL WHERE user_id = ?"),
     dropUser: q('DELETE FROM users WHERE id = ?'),
+
+    // 手机遥控
+    deviceBySession: q('SELECT * FROM remote_devices WHERE session_id = ?'),
+    deviceByPid: q(`SELECT d.* FROM remote_devices d WHERE d.pid = ? AND d.user_id = ? AND ${LIVE}`),
+    devices: q(`SELECT d.* FROM remote_devices d WHERE d.user_id = ? AND ${LIVE} ORDER BY d.created_at`),
+    insertDevice: q(`INSERT INTO remote_devices (pid, user_id, session_id, kind, name, public_key, created_at, last_seen_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
+    updateDevice: q('UPDATE remote_devices SET name = ?, public_key = ?, last_seen_at = ? WHERE id = ?'),
+    touchDevice: q('UPDATE remote_devices SET last_seen_at = ? WHERE id = ?'),
+    dropDevice: q('DELETE FROM remote_devices WHERE id = ?'),
+    dropDeviceLinks: q('DELETE FROM remote_links WHERE mac_id = ? OR phone_id = ?'),
+    dropDeviceMessages: q('DELETE FROM remote_messages WHERE to_id = ? OR from_id = ?'),
+    link: q('SELECT * FROM remote_links WHERE mac_id = ? AND phone_id = ?'),
+    linksOf: q('SELECT * FROM remote_links WHERE mac_id = ? OR phone_id = ?'),
+    insertLink: q("INSERT OR IGNORE INTO remote_links (mac_id, phone_id, status, created_at) VALUES (?, ?, 'pending', ?)"),
+    approveLink: q("UPDATE remote_links SET status = 'approved', approved_at = ? WHERE mac_id = ? AND phone_id = ? AND status = 'pending'"),
+    dropLink: q('DELETE FROM remote_links WHERE mac_id = ? AND phone_id = ?'),
+    dropPairMessages: q('DELETE FROM remote_messages WHERE (to_id = ? AND from_id = ?) OR (to_id = ? AND from_id = ?)'),
+    queued: q('SELECT COUNT(*) n FROM remote_messages WHERE to_id = ?'),
+    insertMessage: q('INSERT INTO remote_messages (to_id, from_id, body, created_at) VALUES (?, ?, ?, ?)'),
+    ackMessages: q('DELETE FROM remote_messages WHERE to_id = ? AND id <= ?'),
+    messages: q(`SELECT m.id, m.body, m.created_at AS ts, d.pid AS "from" FROM remote_messages m JOIN remote_devices d ON d.id = m.from_id
+                 WHERE m.to_id = ? ORDER BY m.id LIMIT ?`),
+    purgeMessages: q('DELETE FROM remote_messages WHERE created_at < ?'),
+    deadDevices: q(`SELECT d.id FROM remote_devices d WHERE NOT ${LIVE}`),
+    userDevices: q('SELECT id FROM remote_devices WHERE user_id = ?'),
   };
+
+  function dropDevice(id) {
+    st.dropDeviceLinks.run(id, id);
+    st.dropDeviceMessages.run(id, id);
+    st.dropDevice.run(id);
+  }
 
   /** 日常清理：一天前的验证码、过期或已退出一个月的会话、超过保留期的事件 */
   function maintain() {
     const t = now();
+    // 先清掉会话已失效的设备，再清会话：会话编号可能被复用，不能让新会话接手旧设备
+    const dead = st.deadDevices.all(t);
+    for (const d of dead) dropDevice(d.id);
     return {
+      remoteMessages: Number(st.purgeMessages.run(t - 86400_000).changes),
+      remoteDevices: dead.length,
       codes: Number(st.purgeCodes.run(t - 86400_000).changes),
       sessions: Number(st.purgeSessions.run(t - 30 * 86400_000, t - 30 * 86400_000).changes),
       events: retentionDays > 0 ? Number(st.purgeEvents.run(t - retentionDays * 86400_000).changes) : 0,
@@ -196,6 +265,7 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
       if (!user) return false;
       db.exec('BEGIN');
       try {
+        for (const d of st.userDevices.all(userId)) dropDevice(d.id);
         st.dropSessions.run(userId);
         st.dropCodes.run(user.email);
         st.anonymize.run(userId);
@@ -231,6 +301,67 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
     },
 
     revokeSession(token) { st.revoke.run(now(), sha(token)); },
+
+    /* ---- 手机遥控 ---- */
+
+    /** 当前登录会话登记的设备；没有登记过返回 null */
+    deviceForSession(sid) { return st.deviceBySession.get(sid) || null; },
+
+    /** 登记或更新本会话的设备。换了公钥等于换了身份：原有配对和排队消息作废 */
+    registerDevice(userId, sid, kind, name, publicKey, maxPerUser = 10) {
+      const t = now();
+      const old = st.deviceBySession.get(sid);
+      if (old) {
+        if (old.kind !== kind) return { error: 'kind_mismatch' };
+        if (old.public_key !== publicKey) { st.dropDeviceLinks.run(old.id, old.id); st.dropDeviceMessages.run(old.id, old.id); }
+        st.updateDevice.run(name, publicKey, t, old.id);
+        return { device: st.deviceBySession.get(sid), created: false };
+      }
+      if (st.devices.all(userId, t).length >= maxPerUser) return { error: 'too_many_devices' };
+      st.insertDevice.run(crypto.randomBytes(12).toString('base64url'), userId, sid, kind, name, publicKey, t, t);
+      return { device: st.deviceBySession.get(sid), created: true };
+    },
+
+    /** 这个账号下会话仍有效的全部设备 */
+    devicesForUser(userId) { return st.devices.all(userId, now()); },
+
+    deviceByPid(userId, pid) { return st.deviceByPid.get(String(pid || ''), userId, now()) || null; },
+
+    touchDevice(id) { st.touchDevice.run(now(), id); },
+
+    /** 移除设备，连同它的配对和排队消息 */
+    removeDevice(id) { dropDevice(id); },
+
+    linksOf(deviceId) { return st.linksOf.all(deviceId, deviceId); },
+
+    linkStatus(macId, phoneId) { return st.link.get(macId, phoneId)?.status || 'none'; },
+
+    /** 手机申请连接某台 Mac；已有申请或已配对时不变。返回当前状态 */
+    requestLink(macId, phoneId) {
+      st.insertLink.run(macId, phoneId, now());
+      return st.link.get(macId, phoneId).status;
+    },
+
+    /** Mac 同意某台手机；没有待处理的申请时返回 false */
+    approveLink(macId, phoneId) { return Number(st.approveLink.run(now(), macId, phoneId).changes) > 0; },
+
+    /** 解除配对（或拒绝申请），并清掉两台设备之间排队的消息 */
+    removeLink(macId, phoneId) {
+      st.dropPairMessages.run(macId, phoneId, phoneId, macId);
+      return Number(st.dropLink.run(macId, phoneId).changes) > 0;
+    },
+
+    /** 给对端排一条消息；对端积压太多时返回 null */
+    addMessage(toId, fromId, body, maxQueued = 200) {
+      if (st.queued.get(toId).n >= maxQueued) return null;
+      return Number(st.insertMessage.run(toId, fromId, body, now()).lastInsertRowid);
+    },
+
+    /** 确认收到 after 及之前的消息（删除），再取之后的消息 */
+    takeMessages(deviceId, after, limit = 50) {
+      if (after > 0) st.ackMessages.run(deviceId, after);
+      return st.messages.all(deviceId, limit);
+    },
 
     addEvent(e) {
       const t = now();

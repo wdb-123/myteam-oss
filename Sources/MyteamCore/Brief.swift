@@ -5,6 +5,8 @@ public extension Role {
     var duty: String {
         if self == .secretary { return "秘书" }
         let parts = title.split(separator: "-", maxSplits: 1)
+        // "机械专家-维克托" and "机械工程师-…" share the mechanical design methods.
+        if parts.count == 2, parts[0].hasPrefix("机械"), !parts[1].isEmpty { return "机械设计" }
         // "采购总监-金算盘" does the same job as "采购": same methods, same records.
         if parts.count == 2, (1...4).contains(parts[0].count), !parts[1].isEmpty { return DataSet.duties.first { parts[0].localizedCaseInsensitiveContains($0) } ?? String(parts[0]) }
         if title == "产品" || title.hasPrefix("产品经理") { return "产品" }

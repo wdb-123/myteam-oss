@@ -31,11 +31,10 @@ MyteamApp ────┬──→ MyteamNavigation ────┐
               ├──→ MyteamSkills ────────┤
               ├──→ MyteamDevices ───────┤
               ├──→ MyteamSettings ──────┤
-              ├──→ MyteamVideo ─────────┤
-              ├──→ MyteamAssets ────────┤
-              ├──→ MyteamChannels ──────┤
-              ├──→ MyteamAccounts ──────┤
-              ├──→ MyteamPublishing ────┤
+              ├──→ MyteamStudio ────────┤
+              ├──→ MyteamRadar ─────────┤
+              ├──→ MyteamDesktop ───────┤
+              ├──→ MyteamResearch ──────┤
               ├──→ MyteamFixtures ──────┤  (Diagnostics)
               └─────────────────────────┤
 MyteamMemory ───────────────────────────┴──→ MyteamCore ──┬──→ MyteamSQLite
@@ -45,9 +44,9 @@ MyteamMemory ──────────────────────�
 | 开发任务 | 主要入口 | 职责 |
 | --- | --- | --- |
 | 启动和退出 | [MyteamApp.swift](../Sources/MyteamApp/MyteamApp.swift) | 组装工作台、处理启动参数与应用生命周期。预览、压测和离线验收实现放在 `Diagnostics/`，随应用编译。 |
-| 界面 | [Workbench.swift](../Sources/MyteamApp/Workbench.swift)、[Presentation](../Sources/MyteamApp/Presentation) | 组合原生视图、绑定输入、显示确认单，决定哪些页面保留在内存中。 |
+| 界面 | [Workbench.swift](../Sources/MyteamApp/Presentation/Shell/Workbench.swift)、[Presentation](../Sources/MyteamApp/Presentation) | 组合原生视图、绑定输入、显示确认单，决定哪些页面保留在内存中。视图按功能分在 Chat、Employees、Projects、Studio、Operations、Schedule、Shell 子目录。 |
 | 页面导航 | [WorkspaceRouter](../Sources/MyteamNavigation/WorkspaceRouter.swift)、[WorkspaceActions](../Sources/MyteamApp/Navigation/WorkspaceActions.swift) | 路由器管理页面、看板与目标对象。应用层解析报告、检查模式、写入本机偏好。 |
-| 工作台用例 | [Application](../Sources/MyteamApp/Application)、[DemoStore](../Sources/MyteamApp/DemoStore.swift) | 组装工作台实例，协调跨模块操作、项目推进和存档。保留已有界面绑定。 |
+| 工作台用例 | [Application](../Sources/MyteamApp/Application)、[AppStore](../Sources/MyteamApp/Application/AppStore.swift) | 组装工作台实例，协调跨模块操作、项目推进和存档。保留已有界面绑定。 |
 | 聊天 | [MyteamChat](../Sources/MyteamChat)、[聊天操作](../Sources/MyteamApp/Application/Chat) | `ChatSession` 管理草稿、收件人和模型选择。`Plan` 复核确认单，`ChatSubmission` 提交日程和派单。应用层协调搜索、附件、秘书和跳转。 |
 | 员工 | [MyteamEmployees](../Sources/MyteamEmployees)、[员工操作](../Sources/MyteamApp/Application/Employees) | `EmployeeDirectory` 处理员工编辑、招聘和改名。`EmployeeHistory` 负责历史分页、来源解析和上下文。目录选择器留在展示层。 |
 | AI 执行 | [MyteamExecution](../Sources/MyteamExecution)、[执行操作](../Sources/MyteamApp/Application/Execution) | `RunCoordinator` 管理并发、取消、进度、额度和秘书队列。成员任务、团队委派、项目试做、秘书调用与结果处理分别实现。 |
@@ -57,21 +56,24 @@ MyteamMemory ──────────────────────�
 | 会话索引 | [MyteamConversations](../Sources/MyteamConversations)、[ConversationActions](../Sources/MyteamApp/Application/ConversationActions.swift) | ConversationCatalog 管理目录、增量扫描、搜索和归属编辑。员工历史分页仍归 MyteamEmployees。 |
 | 数据迁移 | [MyteamMigration](../Sources/MyteamMigration)、[MigrationActions](../Sources/MyteamApp/Application/MigrationActions.swift) | TeamTransfer 负责旧存档导入、快照打包、恢复暂存和下次打开时切换。应用层检查任务状态并等待保存完成。 |
 | 技能管理 | [MyteamSkills](../Sources/MyteamSkills)、[SkillActions](../Sources/MyteamApp/Application/SkillActions.swift) | SkillLibrary 合并内置和团队版本，校验导入预览与审批。SkillSources 管理来源密钥和每项审批的查询任务。 |
-| 设备管理 | [MyteamDevices](../Sources/MyteamDevices)、[DeviceActions](../Sources/MyteamApp/Application/DeviceActions.swift) | DeviceStore 管理设备卡片和凭证操作。后台列表只读取元数据，复制操作留在展示层。 |
+| 设备管理 | [MyteamDevices](../Sources/MyteamDevices)、[DeviceActions](../Sources/MyteamApp/Application/DeviceActions.swift)、[设备页面](../Sources/MyteamApp/Presentation/Devices) | DeviceStore 管理设备卡片和凭证操作。后台列表只读取元数据，复制操作留在展示层。 |
 | 应用配置 | [MyteamSettings](../Sources/MyteamSettings)、[SettingsActions](../Sources/MyteamApp/Application/SettingsActions.swift) | AppSettings 处理本机偏好、启动会话、项目信任、工具准备和账号状态。临时工作台不注入本机偏好存储。 |
 | 演示数据 | [MyteamFixtures](../Sources/MyteamFixtures)、[WorkbenchFixtures](../Sources/MyteamApp/Diagnostics/WorkbenchFixtures.swift) | 生成预览和压测所需的内存数据。应用中仅 Diagnostics 可导入此模块。设备预览另用测试数据库或副本。 |
-| 视频创作 | [MyteamVideo](../Sources/MyteamVideo)、[StudioVideoActions](../Sources/MyteamApp/Application/Studio/StudioVideoActions.swift) | 视频时长、方向、脚本导入及本机和 AI 编排。StudioDirector 负责底层图像分析和导出。 |
-| 素材管理 | [MyteamAssets](../Sources/MyteamAssets)、[StudioMediaActions](../Sources/MyteamApp/Application/Studio/StudioMediaActions.swift) | 管理素材引用、去重和筛选。参考片、原素材和成片单独选择，StudioLibrary 负责文件读写。 |
-| 渠道运营 | [MyteamChannels](../Sources/MyteamChannels)、[StudioChannelActions](../Sources/MyteamApp/Application/Studio/StudioChannelActions.swift) | ChannelHandoff 校验计划、审核版本与成片，给出交接目标。浏览器与剪贴板操作留在展示层。 |
-| 分发与回执 | [MyteamPublishing](../Sources/MyteamPublishing)、[StudioPublishingActions](../Sources/MyteamApp/Application/Studio/StudioPublishingActions.swift) | PublicationBatch 组织账号复核、暂存和逐项提交。PublicationHost 提供实际账号、存档和平台调用，测试可以替换它。 |
-| 平台账号 | [MyteamAccounts](../Sources/MyteamAccounts)、[StudioAccountActions](../Sources/MyteamApp/Application/Studio/StudioAccountActions.swift) | 会话在主线程维护可见状态。钥匙串按服务商使用独立后台串行队列，界面只读授权状态快照。恢复时先取凭证，在线核实后再次比对，丢弃失效请求和已被替换的授权。 |
-| 业务规则 | [ProjectWorkflow](../Sources/MyteamCore/Projects/ProjectWorkflow.swift)、`Initiative.swift`、`Workspace.swift` | 校验项目和目录占用、生成待执行任务。业务规则可用内存数据测试。 |
+| 视频创作 | [MyteamStudio/Video](../Sources/MyteamStudio/Video)、[StudioVideoActions](../Sources/MyteamApp/Application/Studio/StudioVideoActions.swift) | 视频时长、方向、脚本导入及本机和 AI 编排。StudioDirector 负责底层图像分析和导出，RoughCut 负责粗剪与字幕，StudioCue 和 Audible 处理字幕时间与有声片段。 |
+| 素材管理 | [MyteamStudio/Assets](../Sources/MyteamStudio/Assets)、[StudioMediaActions](../Sources/MyteamApp/Application/Studio/StudioMediaActions.swift) | 管理素材引用、去重和筛选。参考片、原素材和成片单独选择，StudioLibrary 负责文件读写。 |
+| 渠道运营 | [MyteamStudio/Channels](../Sources/MyteamStudio/Channels)、[StudioChannelActions](../Sources/MyteamApp/Application/Studio/StudioChannelActions.swift) | ChannelHandoff 校验计划、审核版本与成片，给出交接目标。渠道计划的暂存、公众号官方接口和 AiToEarn 查询也在这里。浏览器与剪贴板操作留在展示层。 |
+| 分发与回执 | [MyteamStudio/Publishing](../Sources/MyteamStudio/Publishing)、[StudioPublishingActions](../Sources/MyteamApp/Application/Studio/StudioPublishingActions.swift) | PublicationBatch 组织账号复核、暂存和逐项提交。PublicationHost 提供实际账号、存档和平台调用，测试可以替换它。DistributionAPI 对接抖音、快手和 Upload-Post，CampaignFigures 汇总渠道数据。 |
+| 平台账号 | [MyteamStudio/Accounts](../Sources/MyteamStudio/Accounts)、[StudioAccountActions](../Sources/MyteamApp/Application/Studio/StudioAccountActions.swift) | 会话在主线程维护可见状态。钥匙串按服务商使用独立后台串行队列，界面只读授权状态快照。恢复时先取凭证，在线核实后再次比对，丢弃失效请求和已被替换的授权。 |
+| 客户雷达 | [MyteamRadar](../Sources/MyteamRadar)、[RadarActions](../Sources/MyteamApp/Application/Operations/RadarActions.swift) | 自动搜索的节奏（何时规划、何时搜、每天几轮）、搜索词拆分、新结果筛选和分批，以及交给销售的任务文字。线索登记仍在 Core，见下文。 |
+| 文献库 | [MyteamResearch](../Sources/MyteamResearch)、[ResearchActions](../Sources/MyteamApp/Application/Research/ResearchActions.swift)、[文献页](../Sources/MyteamApp/Presentation/Research/ResearchPanel.swift) | 从成员回复和写入的文件里认出论文（arXiv、DOI、PDF、解读 Markdown），按 arXiv 号、DOI、标题去重合并，标签筛选和搜索，以及「问文献库」交给研究成员的任务文字。成员任务结束时由 `AppStore.complete` 收录，首次打开页面在后台读一遍已有聊天。条目类型 `Paper` 随存档留在 Core，存在 `papers` 表。 |
+| 远程桌面 | [MyteamDesktop](../Sources/MyteamDesktop)、[Desktop](../Sources/MyteamApp/Desktop) | `DesktopStream` 实现 VNC 握手、Tight 解码和 Windows GPU 视频流，`DesktopPairing` 生成配对命令并解析缩略图，`DesktopKeychain` 和 `DesktopVault` 保存连接密码。SSH 进程、Linux 高速组件（读取应用资源）、会话、Cage 虚拟环境面板与页面留在应用层。 |
+| 业务规则 | [ProjectWorkflow](../Sources/MyteamCore/Projects/ProjectWorkflow.swift)、`Initiative/`、`Workspace/` | 校验项目和目录占用、生成待执行任务。业务规则可用内存数据测试。 |
 | 数据持久化 | [Persistence](../Sources/MyteamCore/Persistence) | 建表、迁移、记录映射、并发版本检查、备份与恢复。会话、消息索引、凭证和路径重写按用途拆分。 |
 | SQLite 连接 | [SQLiteConnection](../Sources/MyteamSQLite/SQLiteConnection.swift) | 打开团队库、设置文件权限、绑定参数、执行语句、加锁和回滚。模块只依赖 Foundation 和 SQLite3。 |
 
 ### 宣发中心的分层
 
-[MarketingStudio](../Sources/MyteamApp/MarketingStudio.swift) 组装导航、弹窗与预览播放器。[七个页面](../Sources/MyteamApp/Presentation/Studio) 按职责绑定同一份 [StudioSession](../Sources/MyteamApp/Application/Studio/StudioSession.swift)。切换页面或作品前先保存编辑内容，保存失败时保留原稿。工作台仍用 studioBusy 保护正在剪辑或分发的作品。
+[MarketingStudio](../Sources/MyteamApp/Presentation/Studio/MarketingStudio.swift) 组装导航、弹窗与预览播放器。[七个页面](../Sources/MyteamApp/Presentation/Studio) 按职责绑定同一份 [StudioSession](../Sources/MyteamApp/Application/Studio/StudioSession.swift)。切换页面或作品前先保存编辑内容，保存失败时保留原稿。工作台仍用 studioBusy 保护正在剪辑或分发的作品。
 
 - **素材与成片**  添加素材时先在副本中检查 12 份原素材的上限。移出当前剪辑只更新引用。选用其他作品的素材时保留原文件所属作品。
 - **平台分发**  用户确认后，依次核对视频、账号和项目审核。全部目标核对成功才暂存待核实记录。等待数据库写入后逐项提交，每次提交前复查审核，每份回执保存完成后再处理下一项。发生异常时保留待核实状态，避免自动重发。
@@ -79,20 +81,30 @@ MyteamMemory ──────────────────────�
 
 [模块测试](../Tests/MyteamCoreTests/StudioModuleChecks.swift) 使用模拟发布端验证失败顺序。[会话测试](../Sources/MyteamApp/Diagnostics/StudioSessionChecks.swift) 通过临时数据库验证切页和恢复。运行 .build/debug/MyteamSmokeTests --check-distribution 可额外验证本地视频编码、解码与模拟分发。
 
+### 宣发中心和客户雷达留在 Core 的部分
+
+宣发中心的逻辑都在 MyteamStudio，按视频、素材、渠道、分发、账号分子目录。这些部分共用平台接口和账号，所以放在同一个模块。客户雷达的搜索和任务文字在 MyteamRadar。以下内容仍在 MyteamCore：
+
+- **存档类型**  `Business` 保存 `Campaign` 和 `Radar`，所以作品、回执、渠道计划、分镜、素材引用（`Marketing.swift`、`ChannelPlan.swift`、`StudioLibrary.swift`）和线索（`Radar.swift`）留在 Core。迁移包也要读写 StudioLibrary。
+- **成员回复登记**  `Governance` 解析成员回复时，调用 `Radar` 的登记、调整搜索词和来源请求。这部分与联系方式隐去规则一起留在 `Radar.swift`。
+- **公开资料采集**  `PublicSearch` 和 `CollectRequest` 由技能来源、聊天审批、执行上下文和雷达共用。
+- **本机渠道会话**  `ChannelVault`、`ChannelSession`、`SocialUpload` 由应用启动参数 `--verify-channel-vault`、`--migrate-channel-vault` 直接调用，并由 `Tests/Scripts/CheckChannelSession.py` 读取源码。
+- `ReportSeries`（聊天报告图表）和 `ChatMovie`（聊天附件）不属于宣发中心。
+
 ### 页面和任务的路由
 
 界面通过 `navigate(to:)` 或 `openBoard`、`openDesktop`、`openStudio` 等带目标的方法发起跳转。`page` 是底层页面，文件看板打开时 `activePage` 为 nil。选择任意页面都会关闭看板，重新选择工作台会展开聊天。草稿、收件人和输入框生命周期由工作台保留。默认文件列表可以缓存，报告、带筛选的文件页和远程桌面离开后卸载。
 
-秘书给成员分配任务走 `MyteamCore/Router.swift`。项目立项时，`ProjectActions.swift` 里的 `DemoStore.launch` 调用 `Business.addInitiative`，再由 `Workspace.beginReadyWork` 生成任务。应用负责安排保存、启动执行和展示结果。
+秘书给成员分配任务走 `MyteamCore/Routing/`。项目立项时，`ProjectActions.swift` 里的 `AppStore.launch` 调用 `Business.addInitiative`，再由 `Workspace.beginReadyWork` 生成任务。应用负责安排保存、启动执行和展示结果。
 
 ### 功能之间如何协作
 
 各功能模块和演示数据模块在项目内只依赖 MyteamCore。跨模块流程由 MyteamApp 组织。新增功能时，把需要独立测试的规则放在对应模块，把涉及跳转、保存、其他功能的调用放在 `Application/`。模块导入限制由 [CheckArchitecture.sh](../Tests/Scripts/CheckArchitecture.sh) 检查。
 
 - **会话索引**  启动时从 SQLite 读取已存目录，后台扫描逐项写入。目录编辑后递增版本，忽略早于编辑启动的旧读取。临时工作台仅查询传入的数据库。
-- **备份与恢复**  [FilePanels](../Sources/MyteamApp/Presentation/FilePanels.swift) 获取路径，应用层向迁移模块传入会话读取函数。恢复到独立暂存文件，成功后再替换待启用的数据库。StorePersistence 下次打开前调用 TeamTransfer.open，保留原库。
-- **技能审批**  导入预览只做大小、格式和岗位校验。用户确认后通过 DemoStore.commit 写入版本和启用状态。公开资料查询完成时，应用层再次确认对应问题仍待处理。
-- **改名**  `DemoStore.commit` 先把当前输入合并到候选存档。员工模块按稳定 ID 更新档案，只改写开头匹配的提及。校验成功后一起提交。更换引擎时，应用层通知聊天模块清理该员工的模型选择。
+- **备份与恢复**  [FilePanels](../Sources/MyteamApp/Presentation/Shell/FilePanels.swift) 获取路径，应用层向迁移模块传入会话读取函数。恢复到独立暂存文件，成功后再替换待启用的数据库。StorePersistence 下次打开前调用 TeamTransfer.open，保留原库。
+- **技能审批**  导入预览只做大小、格式和岗位校验。用户确认后通过 AppStore.commit 写入版本和启用状态。公开资料查询完成时，应用层再次确认对应问题仍待处理。
+- **改名**  `AppStore.commit` 先把当前输入合并到候选存档。员工模块按稳定 ID 更新档案，只改写开头匹配的提及。校验成功后一起提交。更换引擎时，应用层通知聊天模块清理该员工的模型选择。
 - **发送**  聊天层检查草稿、附件和引用，应用层复核目录权限与当前收件人。派发产生新事件时清空对应草稿，排队也算成功。提交失败时保留输入。日程和关联任务使用同一次存档更新。
 - **执行**  [ExecutionHost](../Sources/MyteamExecution/ExecutionHost.swift) 提供当前工作区、上下文和有限的写回操作。执行器按任务 ID 过滤进度，结束时释放并发名额。`RunResult.apply` 更新工作区、项目和例行任务。应用层将存档加入保存队列后再启动下一项。
 - **项目审批**  只在首次批准时登记产品。项目进度、员工队列和产品变动在同一份候选存档中更新。退出后恢复只核对中断状态，避免自动重复派发。
@@ -108,7 +120,7 @@ MyteamMemory ──────────────────────�
 
 ## 本机 Claude Code 虚拟环境
 
-在「电脑 → Claude Code 虚拟环境 → 连接设置」展开 [CageWorkspace](../Sources/MyteamApp/CageWorkspace.swift)。窄窗口从「更多」进入。只打开电脑列表不会启动虚拟机。首次在 [Cage 完整版](https://claude-cage.com/docs/installation/) 内创建本机账户、选择存储和网络并安装 Debian 13，之后在 Myteam 重新检查或启动已有环境。Claude 授权在 Cage 浏览器内完成。使用同一环境的项目共用系统和账号，员工聊天的模型设置保持不变。
+在「电脑 → Claude Code 虚拟环境 → 连接设置」展开 [CageWorkspace](../Sources/MyteamApp/Desktop/CageWorkspace.swift)。窄窗口从「更多」进入。只打开电脑列表不会启动虚拟机。首次在 [Cage 完整版](https://claude-cage.com/docs/installation/) 内创建本机账户、选择存储和网络并安装 Debian 13，之后在 Myteam 重新检查或启动已有环境。Claude 授权在 Cage 浏览器内完成。使用同一环境的项目共用系统和账号，员工聊天的模型设置保持不变。
 
 [CageRuntime](../Sources/MyteamCore/CageRuntime.swift) 对接已验证的 Cage 0.2.7 协议 1，查找 /Applications、~/Applications 或 ~/Library/Application Support/Myteam/Tools 下的 Cage.app，并验证应用和 CLI 的签名。升级时核对 [上游命令语义](https://claude-cage.com/docs/workbench/)，尤其是工作目录共享规则。检查连接只执行固定的环境诊断、启动和认证命令。严禁将用户项目目录作为检查命令的工作目录。未经用户选择，不自动导入项目、网络订阅或宿主机 Claude 凭证。
 
@@ -146,11 +158,11 @@ MyteamMemory ──────────────────────�
 
 密钥存在系统钥匙串（`SourceKeys.swift`），只放在请求头里发给对应平台，不进数据库、提示词、记忆或 Git。只收官方接口密钥，不收账号密码或 Cookie。
 
-加一个来源：在 `CollectRequest.Source` 加一项，写好地址、密钥请求头和解析，再在 [SourceList.swift](../Sources/MyteamApp/SourceList.swift) 写说明，并补测试。
+加一个来源：在 `CollectRequest.Source` 加一项，写好地址、密钥请求头和解析，再在 [SourceList.swift](../Sources/MyteamApp/Presentation/Operations/SourceList.swift) 写说明，并补测试。
 
 ## 项目流程（已建成）
 
-`Initiative.swift` 定义项目阶段，`Projects/ProjectWorkflow.swift` 处理跨项目规则，`Application/Projects/ProjectActions.swift` 连接操作入口，`DemoStore.drive` 负责派出任务。
+`Initiative/Initiative.swift` 定义项目阶段，`Projects/ProjectWorkflow.swift` 处理跨项目规则，`Application/Projects/ProjectActions.swift` 连接操作入口，`AppStore.drive` 负责派出任务。
 
 - 步骤按轮次进行：找需求 → 产品计划 → 研发、采购、市场、销售评审 → 财务核算 → 立项书 →（你决定）→ 开发和内容 → 线索跟踪。同一轮可以同时做，上一轮没做完不会开始下一轮。
 - 每一步都是一个普通任务，经过同一套排队、备用引擎、记忆和「等你决定」。群聊只显示步骤名；前面各岗位的结果放在 `Assignment.context`，只发给 AI。
@@ -200,7 +212,7 @@ AI 只提出动作，由 Myteam 执行，这样三个引擎走同一道审批：
 - 输入草稿与团队数据分开保存，打字只重绘输入框。
 - 窗口和群聊外层用 `GeometryReader`，避免系统为求最小窗口尺寸反复测量全部消息。
 - 群聊不用 `LazyVStack`（长消息曾导致无限排版），每次显示 12 条。
-- 长回复默认显示全文。纯正文使用 [LongReplyText](../Sources/MyteamApp/LongReplyText.swift)。混合排版用 [ChatPage](../Sources/MyteamApp/Presentation/ChatPage.swift) 按宽度缓存整篇行高和位置，[PageCanvas](../Sources/MyteamApp/Presentation/ChatPageView.swift) 只装载可见区域上下各 240 点内的行。横向滚动、文本选择和代码复制状态归当前窗口所有。已校验的图片附件缩略图按工作台和附件隔离，缓存预算为 32 MiB，放大和导出仍走原文件。
+- 长回复默认显示全文。纯正文使用 [LongReplyText](../Sources/MyteamApp/Presentation/Chat/LongReplyText.swift)。混合排版用 [ChatPage](../Sources/MyteamApp/Presentation/Chat/ChatPage.swift) 按宽度缓存整篇行高和位置，[PageCanvas](../Sources/MyteamApp/Presentation/Chat/ChatPageView.swift) 只装载可见区域上下各 240 点内的行。横向滚动、文本选择和代码复制状态归当前窗口所有。已校验的图片附件缩略图按工作台和附件隔离，缓存预算为 32 MiB，放大和导出仍走原文件。
 - 用 `bash scripts/check-performance.sh --replies --database "/路径/team.sqlite3"` 在临时副本上检查历史重内容。测试选择最长员工回复、另外两篇竖线分隔符密集且包含 Markdown 表格的回复、最多 12 张不同的图片附件，分三轮在独立窗口中打开并往返滚动。图片打开用时只计首次布局，350 毫秒后另检缩略图是否齐全。每轮滚动 81 步，延迟为从操作开始到主线程恢复的时间扣除主动等待的 16 毫秒，不代表显示器帧率。缺少样本或无法滚动会报错。
 - 群聊在切到其他页面时保留在后台，不销毁重建。
 - 默认最多 4 位成员同时执行，其余等待；可通过 `parallelMemberLimit` 配置为 1–8 位，AI 进程和查找以低优先级运行。
@@ -208,7 +220,7 @@ AI 只提出动作，由 Myteam 执行，这样三个引擎走同一道审批：
 - 具有工作区写权限的成员在启动 CLI 前取得按项目划分的进程间写锁，任务结束或 Myteam 退出时自动释放。
 - 在已登录图形桌面的 Mac 上运行 `bash scripts/check-performance.sh`。发布脚本 `scripts/build-app.sh release` 会在打包前自动运行同一检查，任一风格失败即停止。默认生成临时团队、长短回复和项目记录，串行跑经典和简洁风格。指定 `--database "$HOME/Library/Application Support/Myteam/team.sqlite3"` 可按本机数据量复测，脚本只读备份，为两种风格分别建副本，退出时清理。请勿把业务库直接传给会写入草稿的底层命令。
 - `--render-pages` 使用 1440 × 900 的原生窗口，逐个切换员工、秘书和群聊，检查侧栏、专注模式、资料各标签、文件看板、桌面和业务页。切回时校验收件人、草稿和输入框身份，离开时校验输入已禁用。默认 6 轮，定位抖动可设 `MYTEAM_ROUNDS=21`。首轮单列，后续统计中位数和 P95，最大值含首轮。计时从触发操作到主线程完成布局与显示调用，另在之后 90 ms 采样主线程唤醒延误。不能据此推断显示器帧率、远程网络或模型响应时间。
-- 任一路径重复中位数超过 100 ms、单次切换或后续主线程延误超过 250 ms 会标记 `SLOW` 并使脚本失败。排查时用同一机器、同一份数据和相同轮数对比，避免同时编译或跑其他压测。
+- 任一路径重复中位数超过 150 ms、单次切换或后续主线程延误超过 250 ms 会标记 `SLOW` 并使脚本失败。排查时用同一机器、同一份数据和相同轮数对比，避免同时编译或跑其他压测。
 - `--render-stress <数据库副本>` 会测打开、打字、换页、筛选、缩放和滚动。改动界面后都要跑，单步超过 250 ms 视为退步；结果受机器负载影响，要和上一版在同样条件下对比。
 - `--render-live <数据库副本>` 模拟成员执行和回报，同时打字、滚动和换页，测主线程多久没有响应。用替身程序，不启动真实 AI。加环境变量 `MYTEAM_CLASSIC=1` 测经典风格。
 

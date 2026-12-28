@@ -2,7 +2,7 @@ import MyteamRoutines
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var routineForm: Routine? {
         get { routineSession.form }
         set { routineSession.form = newValue }

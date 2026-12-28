@@ -6,6 +6,8 @@ import MyteamCore
 @MainActor package protocol ExecutionHost: AnyObject, Sendable {
     var live: Bool { get }
     var workspace: Workspace { get }
+    var tokenBook: TokenArchive { get }
+    func archiveTokens(_ receipt: TokenReceipt)
     var business: Business { get }
     var status: [Engine: String] { get }
     var usesLocalFile: Bool { get }
@@ -19,9 +21,22 @@ import MyteamCore
     func keepConversations(atMostEvery pause: TimeInterval) async
     func receiveNotes()
     func directTurns(in project: String) async -> [ToolTurn]
-    func companyBackground(for role: Role, task: Assignment) throws -> String
+    func companyBackground(for role: Role, task: Assignment, onDemand: Bool) throws -> String
     func recordHandoff(_ run: Run, from: Engine, to: Engine, because: String, started: Date?, files: [String]?) throws
     func delegate(_ item: Delegation.Item, from run: Run) -> UUID?
     func withdraw(_ id: UUID, from role: Role, reason: String)
     func complete(_ run: Run, started: Date, result: RunResult)
+    /// The running task read these owner messages itself.
+    func absorb(_ ids: [UUID], into run: Run)
+    /// The owner is still typing to this member, so a task that has not started waits for the rest.
+    func holdsLaunch(_ role: Role) -> Bool
+}
+
+extension ExecutionHost {
+    func meter(_ role: Role, message: UUID = UUID(), activity: String) -> TokenCapture {
+        TokenCapture { [weak self] engine, model, usage, failed in
+            self?.archiveTokens(TokenReceipt(message: message, role: role, engine: engine, model: model,
+                                             activity: activity, usage: usage, failed: failed))
+        }
+    }
 }

@@ -53,7 +53,8 @@ import MyteamExecution
     expect(state.projectDraft == "保留这条", "a previous dispatch cannot consume a rejected draft")
     let stopped = RunResult.failure(message: "", cancelled: true, stopNote: "", engine: nil, files: nil)
     let next = stopped.apply(to: &state, run: first, started: Date()).next
-    expect(next?.assignment.instruction == "第二条", "single cancellation advances the member queue")
+    // Words sent while the member worked wait as a 补充 bundle and go out after the stop.
+    expect(next?.assignment.followups?.map(\.text) == ["第二条"] && next?.assignment.instruction.contains("第二条") == true, "single cancellation advances the member queue")
     _ = stopped.apply(to: &state, run: first, started: Date())
     expect(state.projects.roles[renamed]?.current?.id == next?.id, "a late stop leaves the next run intact")
     chat.resetModels(for: renamed)

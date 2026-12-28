@@ -52,7 +52,7 @@ import MyteamCore
         precondition(p.title == "产品总监-喷火龙" && p.duty == "产品" && p.keywords == ["原型"] && p.responsibility == "需求与验收")
         precondition(m.title == "市场总监-水箭龟" && m.duty == "市场" && m.keywords == ["渠道"])
         precondition(w.roles[a]?.handbook == "产品新配置" && w.roles[b]?.handbook == "市场新配置")
-        precondition(w.roles[p]?.thread == thread && w.roles[p]?.access == .readOnly)
+        precondition(w.roles[p]?.thread == thread && w.roles[p]?.access == .workspaceWrite) // a transfer keeps the conversation and the member's default read-write access
         precondition(w.memories.contains { $0.employeeID == a.id && $0.text == "原记录保留" })
         guard case let .dispatch(tasks) = w.plan("原型",to:a) else { fatalError() }
         precondition(tasks.first?.role.title == p.title)

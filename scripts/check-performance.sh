@@ -22,6 +22,7 @@ fi
 [[ -x "$app" ]] || { echo "Missing executable: $app" >&2; exit 2; }
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/myteam-navigation.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
+export MYTEAM_PROMPT_LEDGER="$tmp/prompts"
 export MYTEAM_PERF_GATE=1 MYTEAM_PERF_SEED=1
 if [[ -n "$source_db" ]]; then
   if ! (cd "$tmp" && sqlite3 -readonly "$source_db" '.backup snapshot.sqlite3') 2>"$tmp/backup-error"; then
@@ -63,6 +64,10 @@ for style in classic simple; do
   fi
 done
 if (( failed )); then exit 1; fi
+# Remember which committed source tree passed, so a release build of the same code need not repeat it.
+if [[ -z "$source_db" && -z "${MYTEAM_PERF_APP:-}" ]] && tree=$(bash "$root/scripts/perf-stamp.sh" tree); then
+  echo "$tree" >"$(bash "$root/scripts/perf-stamp.sh" path)"
+fi
 if (( stress )); then
   echo '=== Myteam stress ==='
   # Stress writes to the draft. Reuse only a disposable fixture, never the source.

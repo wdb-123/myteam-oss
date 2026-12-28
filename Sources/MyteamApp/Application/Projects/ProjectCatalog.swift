@@ -1,11 +1,8 @@
+import MyteamProjects
 import Foundation
 import MyteamCore
 
-struct LocalProjectRequest: Identifiable {
-    let id = UUID()
-    let member: Role
-    var query = ""
-}
+typealias LocalProjectRequest = MyteamProjects.LocalProjectRequest
 
 /// Only the application service has a database connection. The view receives
 /// a value and whether conversation evidence was available.
@@ -38,7 +35,7 @@ struct ProjectCatalog: Sendable {
     }
 }
 
-extension DemoStore {
+extension AppStore {
     func discoverProducts() async throws -> ProductDiscovery {
         try await projectCatalog.discover(sessions: catalog, events: workspace.events, book: business)
     }

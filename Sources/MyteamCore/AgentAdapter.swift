@@ -13,6 +13,7 @@ struct AgentRequest: Sendable {
     let images: [String]
     /// Codex writes its final answer here. Other tools answer on stdout.
     let replyFile: URL
+    var launchedAt: Date?
     var web = false
     var ephemeral = false
     var chatOnly = false
@@ -20,8 +21,12 @@ struct AgentRequest: Sendable {
     var referenceCommand: URL? = nil
     var referenceArguments: [String] = []
     var referenceConfig: URL? = nil
+    var sshConfig: String? = nil
+    var memberConfig: String? = nil
     /// The member may look up shared memory and suggest new memories through the same interface.
     var recall = false
+    /// Claude Code reads more user messages from stdin while it works.
+    var liveInput = false
 }
 
 public typealias LoginState = (label: String, noteKey: String?)
@@ -125,7 +130,15 @@ extension AgentAdapter {
               let text = obj["result"] as? String, !text.isEmpty else {
             throw ClientError("未能核对 \(engine.rawValue) 返回结果与会话。")
         }
-        return AgentReply(text: text, thread: id, usage: TokenUsage.read(obj["usage"] as? [String: Any], engine: engine))
+        var reply = AgentReply(text: text, thread: id, usage: TokenUsage.read(obj["usage"] as? [String: Any], engine: engine))
+        for line in output.split(separator: 10) {
+            if let event = try? JSONSerialization.jsonObject(with: Data(line)) as? [String:Any],
+               event["type"] as? String == "system", let model = event["model"] as? String {
+                reply.actualModel = model
+                break
+            }
+        }
+        return reply
     }
 }
 
@@ -156,6 +169,21 @@ struct CodexAdapter: AgentAdapter {
             let quoted = String(decoding: (try! encoder.encode(command.path)), as: UTF8.self)
             let values = String(decoding: (try! encoder.encode(request.referenceArguments)), as: UTF8.self)
             args += ["-c", "mcp_servers.myteam.command=\(quoted)", "-c", "mcp_servers.myteam.args=\(values)"]
+            if request.access == .workspaceWrite, !request.ephemeral, command == MemoryInterface.installed,
+               request.referenceArguments.contains("--mac-projects") {
+                args += ["-c", #"mcp_servers.myteam.tools.myteam_projects.approval_mode="approve""#]
+            }
+            if request.access == .workspaceWrite, !request.ephemeral, command == MemoryInterface.installed,
+               request.referenceArguments.contains(FreefallPort.flag) {
+                args += ["-c", #"mcp_servers.myteam.tools.myteam_desktop.approval_mode="approve""#]
+            }
+            // exec (including resume) cannot display an interactive MCP approval.
+            // Apply the project's existing SSH grant only to this bundled tool for this run.
+            if request.access == .workspaceWrite, !request.ephemeral,
+               command == MemoryInterface.installed,
+               request.referenceArguments.starts(with: ["--tool", "codex", "--ssh-project", request.directory]) {
+                args += ["-c", #"mcp_servers.myteam.tools.myteam_ssh.approval_mode="approve""#]
+            }
         }
         if let thread = request.thread { args += ["resume", thread.uuidString.lowercased()] }
         if let source = request.forkFrom { args += ["fork", source.uuidString.lowercased()] }
@@ -188,7 +216,13 @@ struct CodexAdapter: AgentAdapter {
             usage = TokenUsage.read(event["usage"] as? [String: Any], engine: engine)
             break
         }
-        return AgentReply(text: text, thread: id, usage: usage)
+        let turn = usage.flatMap { total in
+            request.launchedAt.flatMap { CodexTurnUsage.read(thread: id, started: $0, total: total) }
+        }
+        let fresh = request.thread == nil && request.forkFrom == nil
+        var reply = AgentReply(text: text, thread: id, usage: fresh ? usage : turn?.usage)
+        reply.actualModel = turn?.model
+        return reply
     }
 }
 
@@ -300,15 +334,26 @@ struct ClaudeAdapter: AgentAdapter {
                     "--settings", #"{"disableAllHooks":true}"#, "--strict-mcp-config",
                     "--disable-slash-commands", "--permission-mode", request.access == .readOnly ? "dontAsk" : "acceptEdits",
                     "--tools", activeTools.joined(separator: ",")]
-        if !request.images.isEmpty { args += ["--input-format", "stream-json"] }
+        if !request.images.isEmpty || request.liveInput { args += ["--input-format", "stream-json"] }
+        // Each message read from stdin comes back on stdout, which confirms it reached the running turn.
+        if request.liveInput { args.append("--replay-user-messages") }
         var allowed = webTools
         if request.ephemeral {
             args.append("--no-session-persistence")
         }
-        if let config = request.referenceConfig {
+        if let config = request.memberConfig ?? request.sshConfig {
+            args += ["--mcp-config", config]
+            if request.sshConfig != nil { allowed.append("mcp__myteam__myteam_ssh") }
+        } else if let config = request.referenceConfig {
             args += ["--mcp-config", config.path]
             allowed.append("mcp__myteam__myteam_conversation")
             if request.recall { allowed += ["mcp__myteam__myteam_recall", "mcp__myteam__myteam_propose"] }
+        }
+        if request.memberConfig != nil {
+            if request.referenceArguments.contains(FreefallPort.flag) { allowed.append("mcp__myteam_context__myteam_desktop") }
+            if request.referenceArguments.contains("--mac-projects") { allowed.append("mcp__myteam_context__myteam_projects") }
+            if request.recall { allowed += ["mcp__myteam_context__myteam_recall", "mcp__myteam_context__myteam_propose"] }
+            if request.referenceArguments.contains("--references") { allowed.append("mcp__myteam_context__myteam_conversation") }
         }
         if !allowed.isEmpty { args += ["--allowedTools", allowed.joined(separator: ",")] }
         if let thread = request.thread { args += ["--resume", thread.uuidString.lowercased()] }
@@ -317,10 +362,34 @@ struct ClaudeAdapter: AgentAdapter {
     }
 
     func reply(_ output: Data, _ request: AgentRequest) throws -> AgentReply {
-        try jsonReply(output, request) { $0["type"] as? String == "result" && $0["subtype"] as? String == "success" }
+        let reply = try jsonReply(output, request) { $0["type"] as? String == "result" && $0["subtype"] as? String == "success" }
+        guard request.liveInput else { return reply }
+        // A message that arrived after an answer gets its own answer in the same process. Keep both.
+        var counters: [TokenUsage] = []
+        let answers = output.split(separator: 10).compactMap { line -> String? in
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  obj["type"] as? String == "result", obj["subtype"] as? String == "success", obj["is_error"] as? Bool != true,
+                  (obj["session_id"] as? String).flatMap(UUID.init(uuidString:)) == reply.thread,
+                  let text = obj["result"] as? String, !text.isEmpty else { return nil }
+            if let usage = TokenUsage.read(obj["usage"] as? [String: Any], engine: .claude) { counters.append(usage) }
+            return text
+        }
+        guard answers.count > 1 else { return reply }
+        let known = counters.count == answers.count
+        let cache = counters.compactMap(\.cached)
+        let usage = known ? TokenUsage(input: counters.reduce(0) { $0 + $1.input },
+                                       cached: cache.count == counters.count ? cache.reduce(0,+) : nil,
+                                       output: counters.reduce(0) { $0 + $1.output }) : nil
+        var whole = AgentReply(text: answers.joined(separator: "\n\n"), thread: reply.thread, usage: usage)
+        whole.actualModel = reply.actualModel
+        whole.memoryUsage = reply.memoryUsage
+        return whole
     }
 
-    func steps(_ event: [String: Any]) -> [AgentStep] { spoken(event) }
+    func steps(_ event: [String: Any]) -> [AgentStep] {
+        // Replayed owner messages are confirmations, not something the member did.
+        spoken(event)
+    }
 }
 
 extension Engine {

@@ -1,15 +1,12 @@
 import MyteamNavigation
-import MyteamVideo
-import MyteamAssets
-import MyteamAccounts
-import MyteamPublishing
+import MyteamStudio
 import Observation
 import Foundation
 import MyteamCore
 
 private extension StudioTarget {
-    @MainActor func author(in store: DemoStore) -> Role? {
-        member ?? store.member(for: .content) ?? store.active.first { $0.duty == "市场" }
+    @MainActor func author(in host: any StudioHost) -> Role? {
+        member ?? host.contentAuthor
     }
 }
 
@@ -40,10 +37,10 @@ final class StudioSession {
         }
     }
 
-    let store: DemoStore
+    let host: any StudioHost
     private let target: StudioTarget
     // Retained pages must follow roster changes unless an author was explicitly chosen.
-    var member: Role? { target.author(in: store) }
+    var member: Role? { target.author(in: host) }
     let library: StudioLibrary
     let accounts = PlatformAccounts()
     var selection = PublicationSelection()
@@ -51,7 +48,7 @@ final class StudioSession {
     var draft: Campaign
     var tab: Tab
     var status = ""
-    var busy: Bool { store.studioBusy }
+    var busy: Bool { host.studioBusy }
 
     var assetFilter = "全部"
     var writing = false
@@ -72,15 +69,15 @@ final class StudioSession {
     var promoSource: [String] = []
     var promoScannedAt: Date?
 
-    init(store: DemoStore, target: StudioTarget, start: Tab, library: StudioLibrary = StudioLibrary()) {
-        self.store = store
+    init(host: any StudioHost, target: StudioTarget, start: Tab, library: StudioLibrary = StudioLibrary()) {
+        self.host = host
         self.library = library
         self.tab = start
         self.target = target
-        let work = store.business.campaigns?.first { target.project == nil || $0.project == target.project }
+        let work = host.business.campaigns?.first { target.project == nil || $0.project == target.project }
             ?? Campaign(project: target.project)
         draft = work
-        settings = VideoSettings(draft: work, cloud: target.author(in: store) != nil)
+        settings = VideoSettings(draft: work, cloud: target.author(in: host) != nil)
     }
 
     var materials: CampaignAssets { CampaignAssets(draft) }
@@ -92,7 +89,7 @@ final class StudioSession {
         accounts.invalidate()
         key = ""
         profile = ""
-        if !busy, !saveIfNeeded() { store.warning = status }
+        if !busy, !saveIfNeeded() { host.warning = status }
     }
 
     var area: Area { Area.allCases.first { $0.tabs.contains(tab) } ?? .create }
@@ -104,7 +101,7 @@ final class StudioSession {
 
     /// Unsaved edits; the save button only appears then.
     var dirty: Bool {
-        let saved = store.business.campaigns?.first { $0.id == draft.id }
+        let saved = host.business.campaigns?.first { $0.id == draft.id }
         if saved == nil { return titled || !brief.isEmpty || !draft.caption.isEmpty || !draft.script.isEmpty }
         return draft != saved || settings.duration != (draft.studioDuration ?? 30) || settings.vertical != (draft.portrait ?? true)
     }
@@ -118,12 +115,12 @@ final class StudioSession {
     func save(_ updated: Campaign) throws {
         var next = updated
         next.studioDuration = settings.duration; next.portrait = settings.vertical
-        try store.updateBusiness { $0.put(next) }
-        draft = store.business.campaigns?.first { $0.id == updated.id } ?? updated
+        try host.updateBusiness { $0.put(next) }
+        draft = host.business.campaigns?.first { $0.id == updated.id } ?? updated
     }
 
     func saveIfNeeded() -> Bool {
-        if draft == store.business.campaigns?.first(where:{ $0.id == draft.id }), settings.duration == (draft.studioDuration ?? 30), settings.vertical == (draft.portrait ?? true) { return true }
+        if draft == host.business.campaigns?.first(where:{ $0.id == draft.id }), settings.duration == (draft.studioDuration ?? 30), settings.vertical == (draft.portrait ?? true) { return true }
         if !titled && brief.isEmpty && materials.assets.isEmpty && draft.caption.isEmpty && draft.script.isEmpty && draft.releases.isEmpty && (draft.channelPlans ?? []).isEmpty { return true }
         if !titled { draft.title = !brief.isEmpty ? String(brief.prefix(25)) : "未命名草稿 " + String(draft.id.uuidString.prefix(5)) }
         do { try save(draft); status = "已保存 · " + draft.title; return true }
@@ -145,16 +142,16 @@ final class StudioSession {
 
     /// An external action must not start if its pending receipt failed to save.
     func waitForReceipt() async throws {
-        await store.waitForSaves()
-        guard !store.locked else { throw ClientError(store.savingError ?? "发布记录保存失败。") }
+        await host.waitForSaves()
+        guard !host.locked else { throw ClientError(host.savingError ?? "发布记录保存失败。") }
     }
 
     func run(_ label:String, task:@escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
-        store.studioBusy = true
+        host.studioBusy = true
         status = label
         Task { @MainActor [self] in
-            defer { store.studioBusy = false }
+            defer { host.studioBusy = false }
             do { try await task() }
             catch { status = error is ClientError || error is Stalled ? error.localizedDescription : "操作未完成，请检查网络、授权或文件权限。" }
         }

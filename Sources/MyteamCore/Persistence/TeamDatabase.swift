@@ -35,6 +35,8 @@ public final class TeamDatabase: @unchecked Sendable {
     func decode<T: Decodable>(_ text: String?) throws -> T {
         try decoder.decode(T.self, from: Data((text ?? "").utf8))
     }
+    /// Says the library was filled from the chat once, even when nothing was found or everything was removed.
+    static let papersFilled = "filled"
     private struct Queue: Codable {
         let current: Run?
         let pending: [Run]
@@ -43,6 +45,8 @@ public final class TeamDatabase: @unchecked Sendable {
         let readMemory: Int?
         let owedMemory: [Int]?
         let freshStart: [String: Int]?
+        let preferredModelID: String?
+        let pendingSwitch: PendingSwitch?
     }
     private func seconds(_ date: Date?) -> String? { date.map { String($0.timeIntervalSince1970) } }
     private func date(_ text: String?) -> Date? { text.flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) }
@@ -80,6 +84,10 @@ public final class TeamDatabase: @unchecked Sendable {
             try sql("SELECT data FROM customers ORDER BY position") { row in
                 if state.customers == nil { state.customers = [] }
                 state.customers?.append(try self.decode(row[0]))
+            }
+            try sql("SELECT id,data FROM papers ORDER BY position") { row in
+                if state.papers == nil { state.papers = [] }
+                if row[0] != Self.papersFilled { state.papers?.append(try self.decode(row[1])) }
             }
             try sql("SELECT data FROM business_records WHERE id=1") { row in state.business = try self.decode(row[0]) }
             var shelf = CapabilityShelf()
@@ -129,6 +137,8 @@ public final class TeamDatabase: @unchecked Sendable {
                 value.readMemory = queue.readMemory
                 value.owedMemory = queue.owedMemory
                 value.freshStart = queue.freshStart
+                value.preferredModelID = queue.preferredModelID
+                value.pendingSwitch = queue.pendingSwitch
                 byID[id] = employee
                 state.projects.roles[employee] = value
             }
@@ -172,13 +182,19 @@ public final class TeamDatabase: @unchecked Sendable {
                 state.projects.decisions.append(Decision(id: id, employeeID: owner, employee: name, project: project, question: question,
                     options: try self.decode(r[5]), created: created, status: status, answer: r[8]))
             }
-            try sql("SELECT id,employee_id,employee,tool,project,thread,started,finished,outcome,instruction,files FROM agent_runs ORDER BY seq") { r in
+            var ledger = TokenArchive()
+            try sql("""
+                SELECT id,message_id,employee_id,employee,duty,tool,model,activity,created,
+                       input_tokens,cached_tokens,output_tokens,failed FROM token_receipts ORDER BY rowid
+                """) { row in ledger.append(try TokenReceipt(columns: row)) }
+            if !ledger.rows.isEmpty { state.tokenArchive = ledger }
+            try sql("SELECT id,employee_id,employee,tool,project,thread,started,finished,outcome,instruction,files,reason FROM agent_runs ORDER BY seq") { r in
                 guard let id = r[0].flatMap(UUID.init(uuidString:)), let owner = r[1], let name = r[2],
                       let engine = Engine(rawValue: r[3] ?? ""), let project = r[4], let finished = self.date(r[7]),
                       let outcome = RunRecord.Outcome(rawValue: r[8] ?? ""), let task = r[9] else { throw CocoaError(.fileReadCorruptFile) }
                 state.projects.runs.append(RunRecord(id: id, employeeID: owner, employee: name, engine: engine, directory: project,
                     thread: r[5].flatMap(UUID.init(uuidString:)), started: self.date(r[6]), finished: finished, outcome: outcome,
-                    instruction: task, files: try r[10].map { try self.decode($0) }))
+                    instruction: task, files: try r[10].map { try self.decode($0) }, reason: r[11].flatMap(StopCause.init(rawValue:))))
             }
             try sql("SELECT seq,project,kind,body,employee_id,employee,tool,thread,run_id,created,hidden,pending,detail FROM project_memories ORDER BY seq") { r in
                 // Company knowledge and conversation extracts have neither a writer nor a run.
@@ -275,7 +291,11 @@ public final class TeamDatabase: @unchecked Sendable {
     private func saveLocked(_ state: Archive, adding files: [ChatFile] = []) throws {
         let project = state.projects
         let old = prior.projects
-        guard project.live, !state.demo.live, Set(old.roles.keys).isSubset(of: project.roles.keys),
+        let receipts = state.tokenArchive?.rows ?? []
+        let savedCount = prior.tokenArchive?.rows.count ?? 0
+        guard savedCount <= receipts.count,
+              savedCount == 0 || receipts[savedCount-1].id == prior.tokenArchive?.rows.last?.id,
+              project.live, !state.demo.live, Set(old.roles.keys).isSubset(of: project.roles.keys),
               old.events.count <= project.events.count, old.artifacts.count <= project.artifacts.count,
               old.runs.count <= project.runs.count, old.memories.count <= project.memories.count,
               old.decisions.count <= project.decisions.count else {
@@ -318,7 +338,8 @@ public final class TeamDatabase: @unchecked Sendable {
             for (employee, value) in project.roles {
                 guard EmployeeAvatar.supports(employee.index) else { throw ClientError("无法保存未知头像。") }
                 let robot = EmployeeAvatar.robots.contains(employee.index)
-                let queue = Queue(current:value.current,pending:value.pending,retry:value.retry,syncedTurn:value.syncedTurn,readMemory:value.readMemory,owedMemory:value.owedMemory,freshStart:value.freshStart)
+                let queue = Queue(current:value.current,pending:value.pending,retry:value.retry,syncedTurn:value.syncedTurn,readMemory:value.readMemory,owedMemory:value.owedMemory,freshStart:value.freshStart,
+                                  preferredModelID:value.preferredModelID, pendingSwitch:value.pendingSwitch)
                 try sql("""
                     INSERT INTO employees VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     name=excluded.name,name_key=excluded.name_key,job=excluded.job,keywords=excluded.keywords,
@@ -384,11 +405,20 @@ public final class TeamDatabase: @unchecked Sendable {
             let moved = project.roles.filter { $0.value.lead != old.roles[$0.key]?.lead }
             for employee in moved.keys { try sql("DELETE FROM employee_leads WHERE employee_id=?", [employee.id]) }
             for (employee, value) in moved { if let lead = value.lead { try sql("INSERT INTO employee_leads VALUES(?,?)", [employee.id, lead]) } }
+            for row in receipts.dropFirst(savedCount) {
+                try sql("""
+                    INSERT INTO token_receipts(id,message_id,employee_id,employee,duty,tool,model,activity,created,
+                                              input_tokens,cached_tokens,output_tokens,failed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, [row.id.uuidString, row.message.uuidString, row.employee, row.name, row.duty, row.engine.rawValue,
+                          row.model, row.activity, seconds(row.date), row.usage.map { String($0.input) },
+                          row.usage?.cached.map(String.init), row.usage.map { String($0.output) }, row.failed ? "1" : "0"])
+            }
             for i in old.runs.count..<project.runs.count {
                 let run = project.runs[i]
-                try sql("INSERT INTO agent_runs VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                try sql("INSERT INTO agent_runs(seq,id,employee_id,employee,tool,project,thread,started,finished,outcome,instruction,files,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         [String(i),run.id.uuidString,run.employeeID,run.employee,run.engine.rawValue,run.directory,run.thread?.uuidString,
-                         seconds(run.started),seconds(run.finished),run.outcome.rawValue,run.instruction,try run.files.map { try json($0) }])
+                         seconds(run.started),seconds(run.finished),run.outcome.rawValue,run.instruction,try run.files.map { try json($0) },
+                         run.reason?.rawValue])
             }
             for (i,item) in project.decisions.enumerated() {
                 if i >= old.decisions.count {
@@ -432,6 +462,16 @@ public final class TeamDatabase: @unchecked Sendable {
                 }
                 for (i,item) in customers.enumerated() {
                     try sql("INSERT OR REPLACE INTO customers VALUES(?,?,?)",[item.id.uuidString,String(i),try json(item)])
+                }
+            }
+            if let papers = state.papers, papers != prior.papers {
+                try papers.forEach { try $0.validate() }
+                for gone in prior.papers ?? [] where !papers.contains(where: { $0.id == gone.id }) {
+                    try sql("DELETE FROM papers WHERE id=?",[gone.id.uuidString])
+                }
+                try sql("INSERT OR REPLACE INTO papers VALUES(?,?,?)",[Self.papersFilled,"-1","{}"])
+                for (i,item) in papers.enumerated() where i >= (prior.papers ?? []).count || prior.papers?[i] != item {
+                    try sql("INSERT OR REPLACE INTO papers VALUES(?,?,?)",[item.id.uuidString,String(i),try json(item)])
                 }
             }
             if let business = state.business, business != prior.business {

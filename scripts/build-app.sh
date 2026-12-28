@@ -12,7 +12,13 @@ swift build --package-path "$root" -c "$configuration"
 bin=$(swift build --package-path "$root" -c "$configuration" --show-bin-path)
 # CI 把性能检查作为单独一步运行（MYTEAM_SKIP_PERF=1），本机发布仍然必跑
 if [[ "$configuration" == release && "${MYTEAM_SKIP_PERF:-}" != 1 ]]; then
-  MYTEAM_PERF_APP="$bin/Myteam" bash "$root/scripts/check-performance.sh"
+  # The same committed source tree already passed the navigation gate: reuse that result.
+  if tree=$(bash "$root/scripts/perf-stamp.sh" tree) && [[ "$(cat "$(bash "$root/scripts/perf-stamp.sh" path)" 2>/dev/null)" == "$tree" ]]; then
+    echo "[x] 切换性能：这份代码 (${tree:0:10}) 已通过，沿用结果"
+  else
+    MYTEAM_PERF_APP="$bin/Myteam" bash "$root/scripts/check-performance.sh"
+    if tree=$(bash "$root/scripts/perf-stamp.sh" tree); then echo "$tree" >"$(bash "$root/scripts/perf-stamp.sh" path)"; fi
+  fi
 fi
 stage=$(mktemp -d "$root/.build/package.XXXXXXXX")
 trap 'rm -rf "$stage"' EXIT
@@ -22,6 +28,18 @@ install -m 755 "$bin/Myteam" "$app/Contents/MacOS/Myteam"
 install -m 755 "$bin/myteam-memory" "$app/Contents/MacOS/myteam-memory"
 install -m 644 "$root/Support/Info.plist" "$app/Contents/Info.plist"
 install -m 644 "$root/Support/Myteam.icns" "$app/Contents/Resources/Myteam.icns"
+install -m 644 "$root/website/guide.html" "$app/Contents/Resources/guide.html"
+if [[ "$configuration" == release ]]; then
+  # Keep dSYMs and the unstripped executables in .build, never in a download.
+  for executable in Myteam myteam-memory; do
+    file="$app/Contents/MacOS/$executable"
+    /usr/bin/strip -S "$file"
+    if LC_ALL=C grep -aFq -e "$root/" -e "$HOME/" "$file"; then
+      echo "发布包仍含本机构建路径：$executable" >&2
+      exit 1
+    fi
+  done
+fi
 # A SwiftPM incremental build can retain resources removed from Package.swift.
 # Copy only the bundle entries that still have a source in this checkout.
 resources="$app/Contents/Resources/Myteam_MyteamApp.bundle"
@@ -45,9 +63,8 @@ if [[ "$configuration" == release ]]; then
   bash "$root/scripts/install-app.sh" "$app"
   # 本机验证时保留官网现有的下载包和发布信息。
   if [[ "${MYTEAM_LOCAL_ONLY:-0}" == 1 ]]; then exit 0; fi
-  # 官网下载包跟随 release 更新；失败不影响应用发布
-  bash "$root/scripts/publish-site.sh" "$root/dist/Myteam.app" >&2 ||
-    echo '官网下载包未更新，可稍后执行 bash scripts/publish-site.sh' >&2
+  # Never report success if the download manifest could not be regenerated.
+  bash "$root/scripts/publish-site.sh" "$root/dist/Myteam.app" >&2
 else
   debug="$root/.build/Myteam-debug.app"
   source "$root/scripts/app-bundle.sh"

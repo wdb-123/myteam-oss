@@ -6,7 +6,7 @@ struct StudioDailyPanel: View {
     @Binding var lead: ProjectsPanel.LeadForm?
 
     var body: some View {
-        let campaigns = studio.store.business.campaigns ?? []
+        let campaigns = studio.host.business.campaigns ?? []
         let releases = campaigns.flatMap(\.releases).filter { $0.state == .published }
         let rows = releases.compactMap { $0.daily?[StudioDay.key(studio.day)] }
         let total = StudioDay.total(rows)

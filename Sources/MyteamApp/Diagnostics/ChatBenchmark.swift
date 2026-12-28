@@ -8,7 +8,7 @@ extension LaunchMyteam {
     @MainActor static func stressChat(_ database: URL) {
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
-        let store = DemoStore(storage: database)
+        let store = AppStore(storage: database)
         guard store.live, store.savingError == nil else { fatalError("cannot open copy") }
         store.navigate(to: .desk)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
@@ -89,7 +89,7 @@ extension LaunchMyteam {
     @MainActor static func workingChat(_ database: URL) {
         let application = NSApplication.shared
         application.setActivationPolicy(.accessory)
-        let store = DemoStore(storage: database)
+        let store = AppStore(storage: database)
         guard store.live, store.savingError == nil else { fatalError("cannot open copy") }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("myteam-live-\(UUID())")
         try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

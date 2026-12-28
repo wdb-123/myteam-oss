@@ -9,7 +9,7 @@ public struct HireRequest: Equatable, Sendable {
     public var avatar = 0
     public var engine: Engine = .codex
     public var backup: Engine?
-    public var access: EmployeeAccess = .readOnly
+    public var access: EmployeeAccess = .workspaceWrite
     /// The lead's name. Nil reports to the user.
     public var lead: String?
     /// Goes to the member with every task, whichever tool carries it out.
@@ -96,8 +96,8 @@ public struct HireRequest: Equatable, Sendable {
         form.avatar = avatar
         form.directory = directory
         form.engine = engine
-        form.access = access
-        form.backups = backup.map { [BackupEngine(engine: $0, write: access == .workspaceWrite)] } ?? []
+        form.access = EmployeeAccess.byDefault(form.engine, in: form.directory)
+        form.backups = backup.map { [BackupEngine(engine: $0, write: form.access == .workspaceWrite)] } ?? []
         form.handbook = handbook
         form.lead = lead
         return form

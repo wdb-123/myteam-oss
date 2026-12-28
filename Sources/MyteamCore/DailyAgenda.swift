@@ -84,3 +84,49 @@ public extension Workspace {
         return file?.fullReply(for: text) ?? text
     }
 }
+
+/// One line of 今日简报: where each of the day's daily tasks stands.
+public struct BriefLine: Identifiable, Equatable, Sendable {
+    public enum State: Equatable, Sendable { case done, running, queued, retrying(Date), failed(StopCause?), upcoming, starting }
+    public let routine: Routine
+    public let state: State
+    /// The run whose result to open, when there is one.
+    public let run: UUID?
+    public var id: UUID { routine.id }
+
+    public var label: String {
+        switch state {
+        case .done: "已完成"
+        case .running: "运行中"
+        case .queued: "排队中"
+        case .retrying(let at): "\(at.formatted(date: .omitted, time: .shortened)) 自动重试"
+        case .failed(let cause): "未完成：" + (cause?.what ?? routine.problem ?? "没有生成结果")
+        case .upcoming: "\(routine.time) 开始"
+        case .starting: "即将开始"
+        }
+    }
+}
+
+public extension DailyAgenda {
+    /// Reads only what the agenda already holds; never touches files.
+    func brief(day: Date, workspace: Workspace, now: Date = Date(), calendar: Calendar = .current) -> [BriefLine] {
+        let key = Routine.day(day, calendar: calendar)
+        return routines.map { routine in
+            let task = latestAttempts[routine.id]
+            let state: BriefLine.State
+            if let task, task.record == nil, let progress = workspace.progress(of: task.id, by: task.assignment.role) {
+                state = progress == .queued ? .queued : .running
+            } else if routine.day == key, routine.problem != nil {
+                state = routine.retry.map { .retrying($0) } ?? .failed(routine.cause)
+            } else if task?.record?.outcome == .completed || routine.reportFile(on: day) != nil {
+                state = .done
+            } else if let record = task?.record, record.outcome == .stopped {
+                state = .failed(record.reason)
+            } else {
+                let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
+                state = calendar.isDate(day, inSameDayAs: now) && minute >= routine.at ? .starting : .upcoming
+            }
+            return BriefLine(routine: routine, state: state, run: task?.id)
+        }
+    }
+}

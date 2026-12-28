@@ -9,7 +9,9 @@ extension RunCoordinator {
             throw ClientError("请先登录 \(model.engine.rawValue)，再请秘书统筹。")
         }
         let agent = AgentClient(engine: model.engine, executable: tool)
-        return try await agent.prioritize(options, as: host.workspace.secretary, model: model.id)
+        return try await TokenCapture.$current.withValue(host.meter(host.workspace.secretary, activity: "日程统筹")) {
+            try await agent.prioritize(options, as: host.workspace.secretary, model: model.id)
+        }
     }
 
     package func prepare(_ item: Todo, using model: ModelChoice, host: any ExecutionHost) async throws -> String {
@@ -20,7 +22,9 @@ extension RunCoordinator {
             throw ClientError("请先登录并检查 \(model.engine.rawValue)，再重试准备。")
         }
         let agent = AgentClient(engine: model.engine, executable: tool)
-        let result = try await agent.prepare(item, as: host.workspace.secretary, model: model.id)
+        let result = try await TokenCapture.$current.withValue(host.meter(host.workspace.secretary, message: item.id, activity: "日程准备")) {
+            try await agent.prepare(item, as: host.workspace.secretary, model: model.id)
+        }
         try Task.checkCancellation()
         return result
     }
@@ -28,6 +32,13 @@ extension RunCoordinator {
     package func answer(_ turn: SecretaryTurn, host: any ExecutionHost, group: Bool = false) async throws -> SecretaryTurn {
         try await takeSlot(.secretary)
         defer { releaseSecretarySlot() }
+        let meter = host.meter(host.workspace.secretary, message: turn.id, activity: group ? "秘书群聊" : "秘书私聊")
+        return try await TokenCapture.$current.withValue(meter) {
+            try await respond(turn, host: host, group: group)
+        }
+    }
+
+    private func respond(_ turn: SecretaryTurn, host: any ExecutionHost, group: Bool) async throws -> SecretaryTurn {
         if let offset = SecretaryTurn.summaryDayOffset(turn.message) {
             guard let day = Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: turn.created)) else {
                 throw ClientError("无法确定日报日期。")
@@ -91,20 +102,24 @@ extension RunCoordinator {
     }
 
     package func suggestTeam(for text: String, candidates: [Role], as secretary: Role, choice: ModelChoice,
-                             tool: URL, current: () -> Bool) async throws -> [Assignment] {
+                             tool: URL, host: any ExecutionHost, current: () -> Bool) async throws -> [Assignment] {
         try await takeSlot(.secretary)
         defer { releaseSecretarySlot() }
         guard current() else { throw CancellationError() }
         let client = AgentClient(engine: choice.engine, executable: tool)
-        return try await client.suggestTeam(for: text, candidates: candidates, as: secretary, model: choice.id)
+        return try await TokenCapture.$current.withValue(host.meter(secretary, activity: "秘书分派")) {
+            try await client.suggestTeam(for: text, candidates: candidates, as: secretary, model: choice.id)
+        }
     }
 
     package func suggestOwner(for text: String, candidates: [Role], as secretary: Role, choice: ModelChoice,
-                              tool: URL, current: () -> Bool) async throws -> Role? {
+                              tool: URL, host: any ExecutionHost, current: () -> Bool) async throws -> Role? {
         try await takeSlot(.secretary)
         defer { releaseSecretarySlot() }
         guard current() else { throw CancellationError() }
         let client = AgentClient(engine: choice.engine, executable: tool)
-        return try await client.suggestOwner(for: text, candidates: candidates, as: secretary, model: choice.id)
+        return try await TokenCapture.$current.withValue(host.meter(secretary, activity: "秘书分派")) {
+            try await client.suggestOwner(for: text, candidates: candidates, as: secretary, model: choice.id)
+        }
     }
 }

@@ -1,7 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamAssets
-import MyteamVideo
+import MyteamStudio
 @preconcurrency import AVKit
 
 struct StudioVideoPanel: View {
@@ -81,7 +80,7 @@ struct StudioVideoPanel: View {
                     Spacer()
                     Button("请市场写稿") { studio.ask() }.disabled(studio.member == nil || !studio.titled)
                     Menu("导入回复") {
-                        if let project = studio.store.projects.first(where:{ $0.id == studio.draft.project }),
+                        if let project = studio.host.projects.first(where:{ $0.id == studio.draft.project }),
                            let result = project.steps.first(where:{ $0.work == .content && $0.status == .done })?.result {
                             Button("项目宣发稿") { studio.use(result) }
                         }

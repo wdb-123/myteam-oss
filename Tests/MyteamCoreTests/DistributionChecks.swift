@@ -1,4 +1,4 @@
-import MyteamVideo
+import MyteamStudio
 import Foundation
 import MyteamCore
 @preconcurrency import AVFoundation

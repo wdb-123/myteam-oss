@@ -2,7 +2,7 @@ import MyteamRoutines
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var skillWatch: Routine? { workspace.skillWatch(in: routines) }
 
     func requestSkillCheck(_ duty: String, manager: Role, work: Initiative.Work? = nil) throws -> String {

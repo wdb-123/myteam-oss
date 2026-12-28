@@ -2,9 +2,10 @@ import MyteamOperations
 import MyteamRoutines
 import Foundation
 import MyteamCore
+import MyteamRadar
 
 /// Customer radar: sales reads public posts and scores them; the user decides and replies in person.
-extension DemoStore {
+extension AppStore {
     func showRadar() { navigation.openRadar() }
     var radar: Radar { business.radar ?? Radar() }
     /// The daily search of versions before batch search, until the settings are saved again.

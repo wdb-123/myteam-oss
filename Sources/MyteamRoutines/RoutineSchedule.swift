@@ -44,6 +44,7 @@ extension Archive {
             // It may have run while the form was open.
             let current = list[i]
             (item.run, item.file, item.problem, item.day) = (current.run, current.file, current.problem, current.day ?? item.day)
+            item.cause = current.cause
             item.fileDay = current.fileDay
             (item.began, item.offset, item.since, item.tries, item.retry) = (current.began, current.offset, current.since, current.tries, current.retry)
             list[i] = item
@@ -65,6 +66,7 @@ extension Archive {
         if let i = book.routines?.firstIndex(where: { $0.id == id && $0.run == nil }) {
             book.routines?[i].retry = nil
             book.routines?[i].problem = nil
+            book.routines?[i].cause = nil
             book.routines?[i].tries = nil
         }
         try book.validate()

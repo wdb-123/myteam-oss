@@ -137,7 +137,13 @@ package final class RunCoordinator {
 
     package func releaseSecretarySlot() { occupied.remove(.secretary) }
 
-    package func cancel(_ role: Role) { tasks[role]?.cancel() }
+    /// The member card's stop. Unlike quitting, the owner meant it, so a daily task is not retried.
+    @ObservationIgnored private var ownerStops: Set<Role> = []
+    package func cancel(_ role: Role) {
+        guard let task = tasks[role] else { return }
+        ownerStops.insert(role)
+        task.cancel()
+    }
 
     package func cancelAll() async {
         let secretary = secretaryJob
@@ -166,11 +172,32 @@ package final class RunCoordinator {
         }
     }
 
+    /// Live input of each running member. Claude Code reads it mid-task; for every tool it records the session.
+    @ObservationIgnored package private(set) var inputs: [Role: LiveInput] = [:]
+    /// Members whose new task waits a moment because the owner is still typing to them.
+    package private(set) var held: Set<Role> = []
+
+    /// Offers the member's waiting 补充 to its running task. Nothing happens when the tool does not read input.
+    package func offer(_ role: Role, host: any ExecutionHost) {
+        guard let live = inputs[role], live.isOpen, let bundle = host.workspace.bundle(of: role),
+              bundle.assignment.redirected == nil, let items = bundle.assignment.followups, !items.isEmpty else { return }
+        live.offer(items.map { (id: $0.id, text: $0.text) })
+    }
+
+    /// 插话并改方向: stops the running task the way 停止 does; the caller has already put the 补充 first in line.
+    package func redirect(_ run: UUID, by role: Role, host: any ExecutionHost) async {
+        await halt(run, by: role, note: "老板插话改方向，已带着补充重新开始。", host: host)
+    }
+
+    /// The session the running tool reported, so a restart can continue it.
+    package func session(of role: Role) -> UUID? { inputs[role]?.thread }
+
     package func start(_ runs: [Run], host: any ExecutionHost) {
         for run in runs {
             let role = run.assignment.role
             let linked = host.workspace.roles[role]?.linkedSource != nil
             tasks[role] = Task { @MainActor in
+                var run = run
                 var started = Date()
                 var seated = false
                 let execution = MemberExecution(host: host, coordinator: self)
@@ -178,10 +205,35 @@ package final class RunCoordinator {
                 do {
                     try Task.checkCancellation()
                     if host.live {
+                        // Several quick messages make one task: wait while the owner is still typing, at most 8 seconds.
+                        let since = Date()
+                        while host.holdsLaunch(role), Date().timeIntervalSince(since) < 8 {
+                            held.insert(role)
+                            try? await Task.sleep(for: .milliseconds(200))
+                            if Task.isCancelled { break }
+                        }
+                        held.remove(role)
+                        try Task.checkCancellation()
+                        if let current = host.workspace.roles[role]?.current, current.id == run.id { run = current }
+                        let id = run.id
+                        inputs[role] = LiveInput(opened: { [weak self, weak host] in
+                            Task { @MainActor in
+                                guard let self, let host, host.workspace.roles[role]?.current?.id == id else { return }
+                                self.offer(role, host: host)
+                            }
+                        }, confirmed: { [weak host] ids in
+                            Task { @MainActor in
+                                guard let host, let current = host.workspace.roles[role]?.current, current.id == id else { return }
+                                host.absorb(ids, into: current)
+                            }
+                        })
                         try await takeSlot(role)
                         seated = true
                         started = Date()
-                        let answer = try await execution.execute(run, as: role, started: started)
+                        let meter = host.meter(role, message: run.id, activity: run.assignment.branch == nil ? "员工任务" : "对话分支")
+                        let answer = try await TokenCapture.$current.withValue(meter) {
+                            try await execution.execute(run, as: role, started: started)
+                        }
                         try Task.checkCancellation()
                         result = .reply(answer)
                     } else {
@@ -194,10 +246,14 @@ package final class RunCoordinator {
                     if linked { syncStatus[role] = "下次重试同步" }
                     result = .failure(message: error.localizedDescription, cancelled: Task.isCancelled,
                                       stopNote: single[run.id], engine: working[role] ?? run.assignment.modelChoice?.engine,
-                                      files: execution.lastFiles)
+                                      files: execution.lastFiles, byOwner: ownerStops.contains(role))
                 }
                 // Release before completion: the next queued run may start synchronously.
                 tasks[role] = nil
+                inputs[role]?.close()
+                inputs[role] = nil
+                held.remove(role)
+                ownerStops.remove(role)
                 if seated { occupied.remove(role) }
                 working[role] = nil
                 steps[role] = nil

@@ -2,22 +2,12 @@ import Foundation
 import MyteamCore
 import MyteamChat
 
-struct BranchRequest: Identifiable {
-    enum Source { case catalog(CatalogEntry), report(UUID) }
-    let id = UUID()
-    let source: Source
-    let title: String
-    let prefill: String
-}
+typealias BranchRequest = MyteamChat.BranchRequest
 
-extension DemoStore {
-    var conversationKey: String { activeBranch?.id.uuidString ?? groupFilter?.id ?? "" }
+extension AppStore {
+    var conversationKey: String { chat.activeBranch?.id.uuidString ?? groupFilter?.id ?? "" }
 
-    func leaveBranch() {
-        unreadTarget = nil
-        activeBranch = nil
-        pendingHistory = nil
-    }
+    func leaveBranch() { chat.leaveBranch() }
 
     @discardableResult
     func resumeBranch(_ branch: ConversationBranch, history: BranchHistory? = nil) -> Bool {
@@ -27,8 +17,8 @@ extension DemoStore {
             return false
         }
         openChat(member)
-        activeBranch = branch
-        pendingHistory = history
+        chat.activeBranch = branch
+        chat.pendingHistory = history
         commandNavigation.dismiss()
         return true
     }
@@ -39,7 +29,7 @@ extension DemoStore {
         guard resumeBranch(branch, history: history) else { return }
         draft = SecretaryRouter(roster: workspace.employees, secretary: workspace.secretary)
             .replacingRecipient(in: request.prefill, with: nil)
-        branchRequest = nil
+        chat.branchRequest = nil
     }
 
     func sendBranch(_ branch: ConversationBranch) {
@@ -58,9 +48,9 @@ extension DemoStore {
             case .dispatch(let assignments):
                 guard canUseProject(assignments) else { return }
                 let runs = try commit {
-                    try $0.submitChat(text, to: role, choice: branch.choice, branch: branch, history: pendingHistory)
+                    try $0.submitChat(text, to: role, choice: branch.choice, branch: branch, history: chat.pendingHistory)
                 }
-                pendingHistory = nil
+                chat.pendingHistory = nil
                 start(runs)
             }
         } catch { warning = error.localizedDescription }

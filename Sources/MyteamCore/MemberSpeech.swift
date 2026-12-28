@@ -37,6 +37,13 @@ final class MemberSpeech {
 
     deinit { close(directory) }
 
+    // Chat persists the format once. Only the guest needs a new request identifier.
+    var chatInstructions: String {
+        if let helper { return instructions.replacingOccurrences(of: helper.path, with: "$MYTEAM_SAY") }
+        return instructions.replacingOccurrences(of: token, with: "<本轮配音编号>")
+    }
+    var chatID: String { helper == nil ? "本轮配音编号：" + token : "" }
+
     var instructions: String {
         let common = "【本轮本机配音】需要旁白时用 Myteam 的离线合成，默认普通话，仅输入朗读文本。每段最多 400 字，语速 90–360，限 80 段。逐段等待，校验后再混音。不要交付空音轨或让用户运行脚本。"
         if let helper {

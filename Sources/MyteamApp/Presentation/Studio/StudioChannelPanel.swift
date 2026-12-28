@@ -8,7 +8,7 @@ struct StudioChannelPanel: View {
 
     var body: some View {
         ChannelDesk(campaign: studio.draft,
-                    replies: studio.replies, campaigns: studio.store.business.campaigns ?? [],
+                    replies: studio.replies, campaigns: studio.host.business.campaigns ?? [],
                     review: studio.channelReview, save: studio.save,
                     activate: { item in studio.switchTo(item); studio.tab = .channels },
                     handoff: handoff, verify: { studio.editing = $0 }, ask: studio.askForChannels,

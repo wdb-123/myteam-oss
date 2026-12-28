@@ -3,8 +3,7 @@ import Foundation
 extension Assignment {
     /// A greeting or thank-you with nothing to do in the project.
     ///
-    /// Such a message runs read-only even for a member who may write, so greeting
-    /// several members at once never makes them queue for the project write lock.
+    /// A greeting skips history retrieval without changing the member’s project access.
     /// Anything beyond pleasantries keeps the member's normal access.
     public var isSmallTalk: Bool {
         guard (attachments ?? []).isEmpty, (references ?? []).isEmpty, context == nil, branch == nil, transfers == nil else { return false }

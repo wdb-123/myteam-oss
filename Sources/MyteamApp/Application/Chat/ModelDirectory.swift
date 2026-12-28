@@ -13,7 +13,6 @@ import MyteamCore
         // publishes to its own key as soon as that CLI finishes.
         await withTaskGroup(of: Void.self) { group in
             for engine in Engine.allCases where !loading.contains(engine) {
-                if engine == .claude, !force, rows[engine] != nil { continue }
                 if !force, let stamp = refreshed[engine], Date().timeIntervalSince(stamp) < 300 { continue }
                 guard let cli = locate(engine) else {
                     errors[engine] = "未安装"
@@ -24,16 +23,16 @@ import MyteamCore
                 loading.insert(engine)
                 errors[engine] = nil
                 group.addTask { [engine, cli] in
-                    await self.fetch(engine, from: cli, force: force)
+                    await self.fetch(engine, from: cli)
                 }
             }
         }
     }
 
-    private func fetch(_ engine: Engine, from cli: URL, force: Bool) async {
+    private func fetch(_ engine: Engine, from cli: URL) async {
         defer { loading.remove(engine) }
         do {
-            let results = try await ModelCatalog.load(engine, executable: cli, refreshCage: force)
+            let results = try await ModelCatalog.load(engine, executable: cli)
             try Task.checkCancellation()
             guard results.allSatisfy({ $0.engine == engine }) else {
                 throw ClientError("模型来源不匹配，请刷新目录")

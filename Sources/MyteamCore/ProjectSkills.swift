@@ -59,6 +59,7 @@ public extension Workspace {
             case "平台运维": primary = "ops-handoff"
             case "数据工程": primary = "data-check"
             case "算法研究": primary = "algorithm-check"
+            case "机械设计": primary = "blender-modeling"
             case "研发": primary = role.title.contains("测试") ? "regression-check" : "engineering-delivery"
             case "市场": primary = "market-validation"
             case "销售": primary = "lead-analysis"

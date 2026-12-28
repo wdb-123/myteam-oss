@@ -16,6 +16,12 @@ package enum CursorQuota {
         plain(output).range(of: #"(?m)^\h*[›❯▸▶→●◆]\h*/usage\h+Show plan and on-demand usage\h*$"#, options: .regularExpression) != nil
     }
 
+    package static func readyForMenu(_ output: String) -> Bool {
+        let text = plain(output)
+        return text.contains("shortcuts") ||
+            (text.contains("Cursor Agent") && text.contains("Ask (shift+tab to cycle)"))
+    }
+
     package static func parse(_ terminal: String, now: Date = Date()) throws -> PlanQuota {
         let text = plain(terminal)
         guard text.contains("On-Demand") else { throw ClientError("Cursor 用量面板未返回，请重新检查") }
@@ -100,17 +106,22 @@ package enum CursorQuota {
             try Task.checkCancellation()
             return String(decoding: data, as: UTF8.self)
         }
-        // An early splash can precede registration of slash commands. Wait for
-        // the UI, then require the selected row, not just an echo of our input.
-        let start = try receive(5) { $0.contains("shortcuts") }
-        guard process.isRunning, !start.isEmpty else { throw ClientError("Cursor 启动超时") }
+        // The new Ask footer is painted before slash commands are registered.
+        // Keep draining the PTY during startup. Only the old shortcuts prompt
+        // is a safe early exit; an echoed command is never enough to submit.
+        var start = try receive(6) { plain($0).contains("shortcuts") }
+        if !readyForMenu(start) {
+            let prefix = start
+            start += try receive(6) { readyForMenu(prefix + $0) }
+        }
+        guard process.isRunning, readyForMenu(start) else { throw ClientError("Cursor 用量菜单启动超时") }
         guard Darwin.write(master, "/usage", 6) == 6 else { throw ClientError("无法打开 Cursor 用量菜单") }
-        let menu = try receive(9, until: hasUsageCommand)
+        let menu = try receive(12, until: hasUsageCommand)
         try Task.checkCancellation()
         guard process.isRunning, hasUsageCommand(menu), Darwin.write(master, "\r", 1) == 1 else {
             throw ClientError("当前 Cursor CLI 没有可确认的 /usage 菜单")
         }
-        let result = try receive(12) { $0.contains("On-Demand") || $0.contains("not available for this plan") }
+        let result = try receive(30) { $0.contains("On-Demand") || $0.contains("not available for this plan") }
         return try parse(result)
     }
 }

@@ -1,5 +1,4 @@
-import MyteamAccounts
-import MyteamPublishing
+import MyteamStudio
 import Foundation
 import MyteamCore
 
@@ -8,7 +7,7 @@ extension StudioSession {
     var destinations: [Outlet:String] { accounts.destinations }
 
     func refreshAccountInventory() async {
-        guard store.usesLocalFile else { return }
+        guard host.usesLocalFile else { return }
         await accounts.refreshInventory()
     }
 

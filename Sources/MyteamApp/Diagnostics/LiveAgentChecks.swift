@@ -3,7 +3,7 @@ import MyteamCore
 
 extension LaunchMyteam {
     @MainActor static func checkRealSkill(_ database: URL, folder: String, wish: String, task: String) async -> Bool {
-        let store = DemoStore(storage: database)
+        let store = AppStore(storage: database)
         for member in store.active {
             var form = store.form(for: member)
             form.directory = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
@@ -36,7 +36,7 @@ extension LaunchMyteam {
     }
 
     @MainActor static func checkRealTeam(_ database: URL, folder: String, task: String) async -> Bool {
-        let store = DemoStore(storage: database)
+        let store = AppStore(storage: database)
         guard let lead = store.active.first(where: { !store.workspace.team(of: $0).isEmpty }) else { print("no lead"); return true }
         do {
             for member in [lead] + store.workspace.team(of: lead) {

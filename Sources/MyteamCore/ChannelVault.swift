@@ -23,7 +23,7 @@ public enum ChannelVault {
         }
     }
 
-    static func accounts(_ service: String) -> [String] {
+    package static func accounts(_ service: String) -> [String] {
         var q = item(service), result: CFTypeRef?
         q[kSecReturnAttributes] = true
         q[kSecMatchLimit] = kSecMatchLimitAll
@@ -32,7 +32,7 @@ public enum ChannelVault {
         return items.compactMap { $0[kSecAttrAccount] as? String }.filter(ChannelPlan.validAlias).sorted()
     }
 
-    static func read(_ service: String, _ alias: String) throws -> Data {
+    package static func read(_ service: String, _ alias: String) throws -> Data {
         var q = item(service,alias), result: CFTypeRef?
         q[kSecReturnData] = true
         let status = SecItemCopyMatching(q as CFDictionary,&result)
@@ -40,7 +40,7 @@ public enum ChannelVault {
         return data
     }
 
-    static func save(_ data: Data, _ service: String, _ alias: String, replace: Bool = false) throws {
+    package static func save(_ data: Data, _ service: String, _ alias: String, replace: Bool = false) throws {
         guard ChannelPlan.validAlias(alias), !data.isEmpty else { throw ClientError("账号代号无效或凭证为空。") }
         var q = item(service,alias)
         q[kSecValueData] = data
@@ -53,7 +53,7 @@ public enum ChannelVault {
         guard try read(service,alias) == data else { throw ClientError("钥匙串回读校验失败。") }
     }
 
-    static func remove(_ service: String, _ alias: String) throws {
+    package static func remove(_ service: String, _ alias: String) throws {
         guard ChannelPlan.validAlias(alias) else { throw ClientError("账号代号无效。") }
         let status = SecItemDelete(item(service,alias) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw failure(status) }

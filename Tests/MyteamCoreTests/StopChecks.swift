@@ -12,8 +12,9 @@ import MyteamCore
     }
     let turtle = try add("龟", .marketing), hr = try add("HR-黄", .hr)
     let first = office.submit("写宣传", to: turtle)[0]
-    office.submit("发公告", to: turtle)
-    office.submit("做海报", to: turtle)
+    // Handed-out work queues as its own task. The owner's own words would join one 补充 bundle (FollowupChecks).
+    office.submit("发公告", to: turtle, automatic: true)
+    office.submit("做海报", to: turtle, automatic: true)
     let ids = office.events.compactMap { $0.runs?.first }
     precondition(ids.count == 3 && ids[0] == first.id, "each dispatch knows its runs")
     precondition(office.progress(of: ids[0], by: turtle) == .running && office.progress(of: ids[2], by: turtle) == .queued)

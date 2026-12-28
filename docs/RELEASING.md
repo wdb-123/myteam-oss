@@ -12,6 +12,8 @@
 - 版本号只写在 `Support/Info.plist`：`CFBundleShortVersionString`（如 0.26.40）和 `CFBundleVersion`（构建号，只增不减）。
 - 每个对外版本一个 tag，格式 `v<版本号>`，如 `v0.26.40`。私有仓库和开源仓库打在同一份代码上。
 - tag 和 Info.plist 不一致时，发布流程直接失败。
+- 未公证的公开测试版在 CHANGELOG 对应标题写「公开测试版」。工作流会将它标为 GitHub Pre-release，核对时请直接打开对应 tag，不依赖 latest。
+- 同步检查 website/guide.html 和安装入口。运行 `python3 Tests/Scripts/CheckGuide.py`，确认离线说明与当前功能一致。
 - 已发布的 tag 不改、不删。发错了就升一个版本号重新发。
 - 2026-12 之前的版本只有 `v0.25.11`、`v0.26.29` 两个 tag，之前的不补。
 
@@ -70,4 +72,4 @@ echo 'deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart myteam-site' | sudo
 sudo chmod 440 /etc/sudoers.d/myteam-deploy
 ```
 
-没配这些 Secret 时，部署步骤自动跳过，GitHub Release 照常发布。宣传片不在 Git 里，部署时会保留服务器上已有的那份；宣传片更新后在本机跑一次 `bash scripts/deploy-site.sh` 上传。
+没配这些 Secret 时，部署步骤自动跳过并在摘要提示，GitHub Release 照常发布。下载该次运行的 website 制品，先比对 GitHub 的 DMG 与 SHA-256，再备份原站并先上传安装包、后替换静态页及 release.js 和 release.json。保留账号服务、数据和旧下载。上线后实测官网首页、使用说明及公开下载的校验值。宣传片不在 Git 里，部署时会保留服务器上已有的那份；宣传片更新后在本机跑一次 `bash scripts/deploy-site.sh` 上传。

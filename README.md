@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wdb-123/myteam-oss/releases/latest"><img src="https://img.shields.io/github/v/release/wdb-123/myteam-oss?label=%E4%B8%8B%E8%BD%BD&color=4fe3b0&labelColor=0b1520" alt="下载"></a>
+  <a href="https://github.com/wdb-123/myteam-oss/releases"><img src="https://img.shields.io/github/v/release/wdb-123/myteam-oss?include_prereleases&label=%E4%B8%8B%E8%BD%BD&color=4fe3b0&labelColor=0b1520" alt="下载"></a>
   <a href="https://github.com/wdb-123/myteam-oss/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wdb-123/myteam-oss/ci.yml?branch=main&label=CI&labelColor=0b1520" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B%20%C2%B7%20Apple%20%E8%8A%AF%E7%89%87-4fe3b0?logo=apple&labelColor=0b1520" alt="macOS 14+">
   <img src="https://img.shields.io/badge/Swift-6-4fe3b0?logo=swift&logoColor=white&labelColor=0b1520" alt="Swift 6">
@@ -18,7 +18,8 @@
 
 <p align="center">
   <!-- SITE_LINK -->
-  <a href="https://github.com/wdb-123/myteam-oss/releases/latest"><b>下载</b></a> ·
+  <a href="https://github.com/wdb-123/myteam-oss/releases"><b>下载公开测试版</b></a> ·
+  <a href="https://myteam.sale/guide.html">使用说明</a> ·
   <a href="docs/guide.md"><b>使用文档</b></a> ·
   <a href="CHANGELOG.md"><b>更新记录</b></a> ·
   <a href="docs/ARCHITECTURE.md"><b>架构</b></a> ·
@@ -46,7 +47,9 @@
 
 ## 安装
 
-从 [Releases](https://github.com/wdb-123/myteam-oss/releases/latest) 下载最新的 `Myteam-<版本>-<构建号>.dmg`，把 Myteam 拖进「应用程序」。
+**公开测试版未经 Apple 公证。** 升级前先在「设置 → 历史与备份」备份团队数据。安装、派单、文献、iPhone 配对和故障排查见[使用说明](https://myteam.sale/guide.html)，安装后也可以从「设置 → 使用说明」离线查看。
+
+从 [Releases](https://github.com/wdb-123/myteam-oss/releases) 下载最新的 `Myteam-<版本>-<构建号>.dmg`，把 Myteam 拖进「应用程序」。
 
 - 需要 Apple 芯片（M 系列）Mac，macOS 14 或更高版本。
 - 使用前在本机安装并登录要用的 AI 工具（Codex CLI、Cursor、Cage 等）。

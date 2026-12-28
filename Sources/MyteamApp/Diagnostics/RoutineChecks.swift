@@ -1,4 +1,5 @@
 import SwiftUI
+import PDFKit
 import MyteamCore
 
 extension LaunchMyteam {
@@ -21,7 +22,7 @@ extension LaunchMyteam {
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         func seen() -> [String] { ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
         let file = dir.appendingPathComponent("routine.sqlite3"), folder = home.appendingPathComponent("存放/财报")
-        let store = DemoStore(storage: file)
+        let store = AppStore(storage: file)
         store.locate = { $0 == .claude ? tool : nil }
         store.signedIn = { _ in true }
         store.status = [.claude: "已登录"]
@@ -47,6 +48,43 @@ extension LaunchMyteam {
         precondition(seen() == ["read web first"] && store.routines[0].run == nil && store.routines[0].problem == nil, "\(seen()) \(store.routines)")
         let saved = store.routines[0].file!
         precondition(saved.hasPrefix(folder.path) && (try! String(contentsOfFile: saved, encoding: .utf8)) == "第一份结果", "the file holds the answer without the notes")
+        let catalog = try! store.remoteCatalog(query: "财报", after: nil)
+        let archived = catalog.items!.first { $0.id.hasPrefix("saved-") }!
+        let loadedReport = try! await store.remoteDocument(archived.id, attachment: nil)
+        precondition(loadedReport.data == Data("第一份结果".utf8) && archived.avatar == role.index)
+        let sample = home.appendingPathComponent("PaperSample.pdf")
+        let sampleData = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 100)).dataWithPDF(inside: NSRect(x: 0, y: 0, width: 160, height: 100))
+        try! sampleData.write(to: sample)
+        _ = try! store.addPaperFiles([sample.path])
+        let library = try! store.remoteCatalog(query: "PaperSample", after: nil, literature: true)
+        guard let paperEntry = library.items?.first, paperEntry.id.hasPrefix("paper-") else { fatalError("missing mobile PDF") }
+        let downloaded = try! await store.remoteDocument(paperEntry.id, attachment: nil)
+        precondition(downloaded.data == sampleData && downloaded.filename == sample.lastPathComponent)
+        let one = try! await store.remoteDocument(paperEntry.id, attachment: nil, page: 0)
+        precondition(one.paperPages == 1 && PDFDocument(data: one.data)?.pageCount == 1)
+        let missingPage = try? await store.remoteDocument(paperEntry.id, attachment: nil, page: 1)
+        precondition(missingPage == nil && paperEntry.paperTopic != nil)
+        let testNotes = home.appendingPathComponent("paper-notes.json")
+        let reader = PaperSession(), pdfView = PDFView()
+        pdfView.document = PDFDocument(url:sample)
+        reader.connect(pdfView, notes:testNotes)
+        var mark = reader.capture()
+        mark.text = "测试批注"
+        precondition(reader.save(mark))
+        let restored = PaperSession()
+        restored.connect(pdfView, notes:testNotes)
+        precondition(restored.marks.first?.text == mark.text && restored.save(mark, remove:true) && restored.marks.isEmpty)
+        precondition((try? Data(contentsOf:sample)) == sampleData)
+        let invalid = try? await store.remoteDocument("paper-" + sample.path, attachment: nil)
+        precondition(invalid == nil)
+        store.removePaper(store.papers.first { $0.pdf == sample.path }!.id)
+        let removed = try? await store.remoteDocument(paperEntry.id, attachment: nil)
+        precondition(removed == nil)
+        let linked = "[原件](\(URL(fileURLWithPath: saved).absoluteString))"
+        let originalDocument = try! RemoteDocument.render(linked, root: home.path, attachment: 0)
+        precondition(originalDocument.data == loadedReport.data && originalDocument.filename != nil)
+        precondition((try? RemoteDocument.render(linked, root: dir.appendingPathComponent("elsewhere").path, attachment: 0)) == nil)
+        precondition((try? RemoteDocument.render(linked, root: home.path, attachment: -1)) == nil)
         precondition(store.todos.isEmpty && store.routineNotices.isEmpty, "successful routine does not create a todo or notice")
         precondition(store.workspace.roles[role]?.thread == nil, "the member's own conversation is untouched")
         store.draft = "保留群聊草稿"
@@ -97,7 +135,7 @@ extension LaunchMyteam {
         let upcoming = calendar.date(byAdding: .day, value: 1, to: next)!
         let future = DailyAgenda(day: upcoming, business: withPersonal, workspace: store.workspace)
         precondition(store.scheduleRows(future, day: upcoming).active.map(\.id) == [item.id])
-        let quiet = DemoStore()
+        let quiet = AppStore()
         quiet.snapshotAgenda()
         let now = Date()
         let done = DailyAgenda(day: now, business: quiet.business, workspace: quiet.workspace)
@@ -121,7 +159,8 @@ extension LaunchMyteam {
         FileManager.default.createFile(atPath: home.appendingPathComponent("broken").path, contents: nil)
         store.tick(calendar.date(byAdding: .day, value: 1, to: next)!)
         await settle()
-        for n in 1...2 {
+        // One automatic retry for a transient failure, then a notice.
+        for n in 1...Routine.pauses.count {
             let item = store.routines[0]
             precondition(item.problem != nil && item.tries == n && item.retry != nil && store.todos.isEmpty && store.routineNotices.count == 0, "failure \(n) waits for another try: \(item)")
             store.tick(item.retry!.addingTimeInterval(-1))
@@ -170,7 +209,17 @@ extension LaunchMyteam {
         store.plan = nil
         await settle()
         await store.waitForSaves()
-        let again = DemoStore(storage: file)
+        try! store.commit { archive in
+            let pending = archive.projects.submit("测试待决定", to:role)[0]
+            archive.projects.finish(pending, summary:"草稿\n```myteam-ask\n问题：需要发出吗？\n选项：是\n选项：否\n```")
+        }
+        let skip = store.remoteAsks().last!
+        let previous = store.workspace.events.count
+        try! await store.remoteDismiss(skip.id)
+        precondition(store.workspace.events.count == previous && !store.running)
+        let again = AppStore(storage: file)
+        precondition(!again.remoteAsks().contains { $0.id == skip.id })
+        print("PASS: persisted PDF notes, source unchanged, phone dismissal silent across reopen")
         precondition(again.routines == store.routines && again.todos == store.todos && again.routineNotices == store.routineNotices, "daily task lost on restart")
         print("PASS: daily task on time, once a day, read-only with web, filed, reminder, failure shown, restart")
     }

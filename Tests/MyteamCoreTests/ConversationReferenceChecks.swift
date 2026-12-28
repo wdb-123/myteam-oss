@@ -20,6 +20,12 @@ import SQLite3
     try db.keep(c, [SavedTurn(key: "c1", user: "C-only", reply: "Claude 原问答", date: nil)])
     let catalog = try db.catalog()
     let reference = ConversationReference(catalog.first { $0.id == a.id }!)
+    var cageMeter = MemoryUsage()
+    let selectedCage = try CageMemory.background(
+        for: Assignment(role: .xdec, instruction: "请接着做", references: [reference]),
+        directory: "/test/project", database: file, recall: nil, discover: false, meter: &cageMeter)
+    precondition(selectedCage.contains("A-only GPU 98") && !selectedCage.contains("B-only") &&
+                 !selectedCage.contains(long) && cageMeter.pages == 1, "Only bounded turns from the selected session")
     precondition(reference.id == a.id && reference.title == catalog.first { $0.id == b.id }!.session.title)
     archive.projectReferences = [reference]
     try db.save(archive)
@@ -367,9 +373,18 @@ func checkReferenceTransport(_ args: [String], prompt: String) throws {
         let version = try read(["query":term])
         precondition(version.contains("Cursor:allowed") && version.contains("Cursor:private"))
     }
+    func cageHistory() throws -> String {
+        var meter = MemoryUsage()
+        return try CageMemory.background(for: Assignment(role: member, instruction: "查样本标识最新进度"),
+            directory: "/test/project", database: url, recall: nil, discover: true, meter: &meter)
+    }
+    let history = try cageHistory()
+    precondition(history.contains("原始依据 allowed") && !history.contains("原始依据 other") && !history.contains("原始依据 private"), history)
     let proof = try read(page)
     precondition(proof.contains("原始依据 allowed"))
     try db.assign("Cursor:allowed", owner: other.id)
+    let afterReassignment = try cageHistory()
+    precondition(!afterReassignment.contains("原始依据 allowed"))
     _ = try read(page, denied: true)
     try db.assign("Cursor:allowed", owner: nil)
     archive.business?.excludeSession("Cursor:allowed", excluded: true)

@@ -4,7 +4,7 @@ import MyteamOperations
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     /// Rendering and benchmark callers build synthetic scenarios in memory.
     /// The device preview has a separate path for a disposable database.
     private func fixture<T>(_ change: (inout Archive) throws -> T) -> T {

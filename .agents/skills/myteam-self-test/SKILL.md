@@ -10,7 +10,7 @@ description: 开发或验收 Myteam macOS 应用时选择并执行功能回归�
 ## 选择检查
 
 - 一般代码改动执行 `bash scripts/check.sh --quick`。仅改文案、资料或脚本时可按实际影响验证相应内容。
-- 对话、输入框、消息渲染、侧栏、导航、业务面板、主线程负载或发版验收执行 `bash scripts/check.sh --all`，已包含快速检查。新增可切换模块时在 `Sources/MyteamApp/PageBenchmark.swift` 补切入和返回，验证确实到达目标页面。
+- 对话、输入框、消息渲染、侧栏、导航、业务面板、主线程负载或发版验收执行 `bash scripts/check.sh --all`，已包含快速检查。新增可切换模块时在 `Sources/MyteamApp/Diagnostics/PageBenchmark.swift` 补切入和返回，验证确实到达目标页面。
 - 单独定位卡顿执行 `bash scripts/check.sh --performance`。先用合成数据。复现特定数据量问题时，在有权限的前提下给性能或完整检查追加 `--database "/路径/team.sqlite3"`，由脚本生成临时副本。不要把业务库直接传给渲染命令。
 - 在登录图形桌面的 Mac 上串行测速。同机、同数据、同轮数比较，保留首轮和慢项。发布仍走 `bash scripts/build-app.sh release` 的内置检查。自测不自动发布、重启应用或发送消息。
 

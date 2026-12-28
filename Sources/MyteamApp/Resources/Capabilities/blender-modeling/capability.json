@@ -1,0 +1,27 @@
+{
+  "id": "blender-modeling",
+  "name": "Blender 建模",
+  "duty": "机械设计",
+  "purpose": "用本机 Blender 后台运行参数化脚本，产出可编辑模型、STL 和预览图，并自查尺寸。",
+  "stage": "ready",
+  "effects": [
+    "code"
+  ],
+  "triggers": [
+    "Blender",
+    "建模",
+    "3D",
+    "三维",
+    "STL",
+    "STEP",
+    "夹具",
+    "渲染图",
+    "外壳",
+    "支架"
+  ],
+  "needs": [
+    "零件尺寸或草图",
+    "用途：3D 打印、机加工或展示"
+  ],
+  "example": "用 Blender 建一个模型，尺寸如下："
+}

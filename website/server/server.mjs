@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Myteam 官网服务：静态页面 + 邮箱验证码账号 + 埋点事件 + 数据看板接口。
+// Myteam 官网服务：静态页面 + 邮箱验证码账号 + 埋点事件 + 数据看板接口 + 手机遥控的配对与转发。
 // 只用 Node 自带模块（需要 Node 22.13+，内置 node:sqlite），不需要 npm install。
 //
 //   node website/server/server.mjs            本地运行，默认 http://127.0.0.1:8765
@@ -215,9 +215,180 @@ async function deleteMe(req, res) {
 function logout(req, res) {
   const token = sessionToken(req);
   const user = token && store.userForSession(token);
+  const device = user && store.deviceForSession(user.sid);
+  if (device) {   // 退出登录即取消这台设备的遥控资格
+    const peers = store.linksOf(device.id).map((l) => (l.mac_id === device.id ? l.phone_id : l.mac_id));
+    store.removeDevice(device.id);
+    wake(device.id);
+    peers.forEach(wake);
+  }
   if (token) store.revokeSession(token);
   if (user) store.addEvent({ name: 'account_logout', user_id: user.id, client: req.headers.authorization ? 'app' : 'web' });
   send(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader('', 0) });
+}
+
+/* ---------------- 手机遥控：配对与转发 ----------------
+   手机和 Mac 用同一个邮箱登录后各登记一台设备。手机申请连接，Mac 上确认，之后两端互发消息。
+   消息内容由两端用配对时交换的公钥加密，服务器只负责转发，送达即删。
+   这里的登录只证明「是同一个账号」；能不能遥控由 Mac 端的确认决定。 */
+const KEY_RE = /^[A-Za-z0-9+/_=-]{32,200}$/;
+const ONLINE_MS = 75_000;      // 轮询最长挂起 50 秒，超过 75 秒没来就算离线
+const MAX_WAIT = 50;           // 秒；要小于反向代理的读超时（Nginx 配置里是 60 秒）
+const MAX_BODY = 64 * 1024;    // 单条消息密文上限（字符）
+const waiters = new Map();     // 设备内部编号 -> Set<唤醒函数>
+
+function wake(deviceId) {
+  for (const fn of [...(waiters.get(deviceId) || [])]) fn();
+}
+
+function remoteAuth(req, res, { needDevice = true } = {}) {
+  const user = store.userForSession(sessionToken(req));
+  if (!user) { send(res, 401, { error: 'unauthorized' }); return null; }
+  const device = store.deviceForSession(user.sid);
+  if (needDevice && !device) { send(res, 409, { error: 'no_device', message: '这台设备还没有登记' }); return null; }
+  return { user, device };
+}
+
+function publicDevice(d, self, links) {
+  const out = { id: d.pid, kind: d.kind, name: d.name, publicKey: d.public_key, online: Date.now() - d.last_seen_at < ONLINE_MS,
+    lastSeenAt: d.last_seen_at, self: !!self && d.id === self.id };
+  if (self && d.kind !== self.kind) {
+    const mac = self.kind === 'mac' ? self.id : d.id, phone = self.kind === 'mac' ? d.id : self.id;
+    out.link = links.find((l) => l.mac_id === mac && l.phone_id === phone)?.status || 'none';
+  }
+  return out;
+}
+
+function deviceList(user, self) {
+  const links = self ? store.linksOf(self.id) : [];
+  return store.devicesForUser(user.id).map((d) => publicDevice(d, self, links));
+}
+
+// 登记本机。Mac 只能用应用登录（Bearer），手机只能用网页登录（Cookie）。
+async function remoteRegister(req, res) {
+  const ctx = remoteAuth(req, res, { needDevice: false });
+  if (!ctx) return;
+  const body = await readBody(req);
+  const kind = body.kind === 'mac' ? 'mac' : body.kind === 'phone' ? 'phone' : '';
+  const publicKey = cleanText(body.publicKey, 200);
+  if (!kind || !KEY_RE.test(publicKey)) return send(res, 400, { error: 'invalid_device' });
+  if ((kind === 'mac') !== (ctx.user.client === 'app')) return send(res, 403, { error: 'wrong_client', message: 'Mac 要在 Myteam 应用里登记，手机在网页里登记' });
+  const result = store.registerDevice(ctx.user.id, ctx.user.sid, kind, cleanText(body.name, 60), publicKey);
+  if (result.error) return send(res, 409, { error: result.error });
+  if (result.created) store.addEvent({ name: 'remote_device_add', client: ctx.user.client, user_id: ctx.user.id, props: { kind } });
+  send(res, 200, { device: publicDevice(result.device, result.device, []) });
+}
+
+function remoteDevices(req, res) {
+  const ctx = remoteAuth(req, res, { needDevice: false });
+  if (!ctx) return;
+  send(res, 200, { self: ctx.device ? ctx.device.pid : null, devices: deviceList(ctx.user, ctx.device) });
+}
+
+// 移除一台设备：自己，或同账号下的另一台（手机丢了可以在 Mac 上踢掉）
+async function remoteRemoveDevice(req, res) {
+  const ctx = remoteAuth(req, res, { needDevice: false });
+  if (!ctx) return;
+  const body = await readBody(req);
+  const target = body.id ? store.deviceByPid(ctx.user.id, body.id) : ctx.device;
+  if (!target) return send(res, 404, { error: 'not_found' });
+  const peers = store.linksOf(target.id).map((l) => (l.mac_id === target.id ? l.phone_id : l.mac_id));
+  store.removeDevice(target.id);
+  wake(target.id);
+  peers.forEach(wake);
+  send(res, 200, { ok: true });
+}
+
+// 取出一对设备：本机和对端，必须同账号、一台 Mac 一台手机
+async function remotePair(req, res) {
+  const ctx = remoteAuth(req, res);
+  if (!ctx) return null;
+  const body = await readBody(req, 96 * 1024);
+  const peer = store.deviceByPid(ctx.user.id, body.to ?? body.id);
+  if (!peer || peer.kind === ctx.device.kind) { send(res, 404, { error: 'not_found' }); return null; }
+  const mac = ctx.device.kind === 'mac' ? ctx.device : peer, phone = ctx.device.kind === 'mac' ? peer : ctx.device;
+  return { ...ctx, body, peer, mac, phone };
+}
+
+// 手机申请连接一台 Mac
+async function remoteLinkRequest(req, res) {
+  const p = await remotePair(req, res);
+  if (!p) return;
+  if (p.device.kind !== 'phone') return send(res, 403, { error: 'phone_only', message: '连接要从手机发起' });
+  if (limited(`link:${p.user.id}`, 20, 3600_000)) return send(res, 429, { error: 'rate_limited' });
+  const status = store.requestLink(p.mac.id, p.phone.id);
+  wake(p.mac.id);
+  send(res, 200, { link: status });
+}
+
+// Mac 同意一台手机
+async function remoteLinkApprove(req, res) {
+  const p = await remotePair(req, res);
+  if (!p) return;
+  if (p.device.kind !== 'mac') return send(res, 403, { error: 'mac_only', message: '只能在 Mac 上确认' });
+  if (!store.approveLink(p.mac.id, p.phone.id)) return send(res, 409, { error: 'no_request' });
+  store.addEvent({ name: 'remote_paired', client: 'app', user_id: p.user.id });
+  wake(p.phone.id);
+  send(res, 200, { link: 'approved' });
+}
+
+// 任一端解除配对，或 Mac 拒绝申请
+async function remoteLinkRemove(req, res) {
+  const p = await remotePair(req, res);
+  if (!p) return;
+  store.removeLink(p.mac.id, p.phone.id);
+  wake(p.peer.id);
+  send(res, 200, { link: 'none' });
+}
+
+// 给已配对的对端发一条消息（密文）
+async function remoteSend(req, res) {
+  const p = await remotePair(req, res);
+  if (!p) return;
+  if (store.linkStatus(p.mac.id, p.phone.id) !== 'approved') return send(res, 403, { error: 'not_paired', message: '这两台设备还没有配对' });
+  const text = typeof p.body.body === 'string' ? p.body.body : '';
+  if (!text || text.length > MAX_BODY) return send(res, 400, { error: 'invalid_body' });
+  if (limited(`msg:${p.device.id}`, 240, 60_000)) return send(res, 429, { error: 'rate_limited' });
+  const id = store.addMessage(p.peer.id, p.device.id, text);
+  if (id == null) return send(res, 429, { error: 'queue_full', message: '对方积压的消息太多，等它上线后再发' });
+  store.touchDevice(p.device.id);
+  wake(p.peer.id);
+  send(res, 200, { ok: true, id, peerOnline: Date.now() - p.peer.last_seen_at < ONLINE_MS });
+}
+
+// 长轮询收消息。after = 已收到的最后一条编号（服务器据此删除已送达的消息）；
+// wait = 最多挂起几秒。有新消息、新的连接申请或配对变化时立即返回。
+function remotePoll(req, res) {
+  const ctx = remoteAuth(req, res);
+  if (!ctx) return;
+  const url = new URL(req.url, 'http://localhost');
+  const after = Math.max(0, Math.floor(Number(url.searchParams.get('after')) || 0));
+  const wait = Math.min(Math.max(Number(url.searchParams.get('wait')) || 0, 0), MAX_WAIT);
+  const id = ctx.device.id;
+  store.touchDevice(id);
+
+  const reply = () => {
+    const device = store.deviceForSession(ctx.user.sid);
+    if (!device || !store.userForSession(sessionToken(req))) return send(res, 409, { error: 'no_device' });
+    store.touchDevice(id);
+    send(res, 200, { messages: store.takeMessages(id, after), devices: deviceList(ctx.user, device) });
+  };
+  const first = store.takeMessages(id, after);
+  if (first.length || wait === 0) return reply();
+
+  const set = waiters.get(id) || new Set();
+  waiters.set(id, set);
+  let timer;
+  const done = (answer) => {
+    clearTimeout(timer);
+    set.delete(fire);
+    if (!set.size) waiters.delete(id);
+    if (answer) reply();
+  };
+  const fire = () => done(true);
+  set.add(fire);
+  timer = setTimeout(fire, wait * 1000);
+  req.on('close', () => { if (!res.writableEnded) done(false); });
 }
 
 /* ---------------- 埋点 ---------------- */
@@ -301,6 +472,7 @@ function serveStatic(req, res, url) {
   try { rel = decodeURIComponent(url.pathname); } catch { return send(res, 400, { error: 'bad path' }); }
   if (rel === '/admin' || rel === '/admin/') rel = '/admin.html';
   if (rel === '/privacy') rel = '/privacy.html';
+  if (rel === '/remote' || rel === '/remote/') rel = '/remote.html';
   if (rel.endsWith('/')) rel += 'index.html';
   if (HIDDEN.test(rel)) return notFound(res);
   const file = path.join(config.siteDir, rel);
@@ -317,7 +489,7 @@ function serveStatic(req, res, url) {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Cache-Control': /\.(mp4|png|jpg|dmg|zip)$/.test(file) ? 'public, max-age=3600' : 'no-cache',
   };
-  if (rel === '/admin.html') { headers['X-Robots-Tag'] = 'noindex'; headers['X-Frame-Options'] = 'DENY'; }
+  if (rel === '/admin.html' || rel === '/remote.html') { headers['X-Robots-Tag'] = 'noindex'; headers['X-Frame-Options'] = 'DENY'; }
   let start = 0, end = stat.size - 1, status = 200;
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (range && (range[1] || range[2])) {
@@ -356,6 +528,14 @@ const routes = {
   'PATCH /api/me': updateMe,
   'DELETE /api/me': deleteMe,
   'POST /api/events': ingest,
+  'GET /api/remote/devices': remoteDevices,
+  'POST /api/remote/devices': remoteRegister,
+  'POST /api/remote/devices/remove': remoteRemoveDevice,
+  'POST /api/remote/links': remoteLinkRequest,
+  'POST /api/remote/links/approve': remoteLinkApprove,
+  'POST /api/remote/links/remove': remoteLinkRemove,
+  'POST /api/remote/messages': remoteSend,
+  'GET /api/remote/poll': remotePoll,
 };
 
 export const server = http.createServer(async (req, res) => {

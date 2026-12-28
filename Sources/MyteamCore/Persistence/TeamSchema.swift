@@ -5,7 +5,7 @@ extension SQLiteConnection {
     /// Raise this whenever a table, a column or a stored JSON shape changes. Older builds only accept the
     /// versions they know, so they refuse a newer file instead of decoding it, dropping the fields they
     /// do not know and writing the rest back.
-    static let teamSchemaVersion = 4
+    static let teamSchemaVersion = 6
 
     func prepareTeamSchema() throws {
         let version = try first("PRAGMA user_version")
@@ -134,8 +134,12 @@ extension SQLiteConnection {
             CREATE TABLE IF NOT EXISTS agent_runs(
               seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, employee_id TEXT NOT NULL REFERENCES employees(id),
               employee TEXT NOT NULL, tool TEXT NOT NULL, project TEXT NOT NULL, thread TEXT, started REAL, finished REAL NOT NULL,
-              outcome TEXT NOT NULL, instruction TEXT NOT NULL, files TEXT)
+              outcome TEXT NOT NULL, instruction TEXT NOT NULL, files TEXT, reason TEXT)
             """)
+        // Version 5: why a stopped run ended. Older rows keep NULL.
+        if try first("SELECT 1 FROM pragma_table_info('agent_runs') WHERE name='reason'") == nil {
+            try sql("ALTER TABLE agent_runs ADD COLUMN reason TEXT")
+        }
         try sql("CREATE TABLE IF NOT EXISTS project_memories" + Self.memoryColumns)
         try sql("""
             CREATE TABLE IF NOT EXISTS employee_backups(
@@ -164,6 +168,8 @@ extension SQLiteConnection {
         // Conversations with directly opened tools that came along from another computer.
         try sql("CREATE TABLE IF NOT EXISTS moved_conversations(seq INTEGER PRIMARY KEY, project TEXT NOT NULL, data TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS customers(id TEXT PRIMARY KEY NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL)")
+        // The research library, one paper per row. An empty table with this marker row means it was filled once already.
+        try sql("CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY NOT NULL, position INTEGER NOT NULL, data TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS business_records(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
         // Methods the team added. The text never changes; a change is a new version.
         try sql("""
@@ -191,6 +197,44 @@ extension SQLiteConnection {
         try sql("CREATE TABLE IF NOT EXISTS vault_meta(key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)")
         try sql("CREATE TABLE IF NOT EXISTS brief_choices(item TEXT PRIMARY KEY NOT NULL, choice TEXT NOT NULL)")
         try sql("CREATE INDEX IF NOT EXISTS memories_by_project ON project_memories(project,seq)")
+        // Independent of the bounded skill and memory samples. A failed or private
+        // call need not have an agent_runs row. Keep the counters even after a rename.
+        try sql("""
+            CREATE TABLE IF NOT EXISTS token_receipts(
+              id TEXT PRIMARY KEY NOT NULL, message_id TEXT NOT NULL, employee_id TEXT NOT NULL,
+              employee TEXT NOT NULL, duty TEXT NOT NULL, tool TEXT NOT NULL, model TEXT, activity TEXT NOT NULL,
+              created REAL NOT NULL, input_tokens INTEGER, cached_tokens INTEGER, output_tokens INTEGER,
+              failed INTEGER NOT NULL CHECK(failed IN (0,1)),
+              CHECK((input_tokens IS NULL AND output_tokens IS NULL AND cached_tokens IS NULL)
+                 OR (input_tokens IS NOT NULL AND output_tokens IS NOT NULL AND input_tokens>=0 AND output_tokens>=0
+                     AND (cached_tokens IS NULL OR cached_tokens BETWEEN 0 AND input_tokens))))
+            """)
+        try sql("CREATE INDEX IF NOT EXISTS tokens_by_member ON token_receipts(employee_id,created)")
+        try sql("CREATE INDEX IF NOT EXISTS tokens_by_message ON token_receipts(message_id)")
+        try sql("""
+            CREATE VIEW IF NOT EXISTS employee_token_totals AS
+            SELECT employee_id, tool, model, COUNT(*) AS calls, COUNT(*)-COUNT(input_tokens) AS unknown_calls,
+                   SUM(failed) AS failed_calls, SUM(input_tokens) AS input_tokens,
+                   CASE WHEN COUNT(cached_tokens)=COUNT(input_tokens) THEN SUM(cached_tokens) END AS cached_tokens,
+                   SUM(output_tokens) AS output_tokens, SUM(input_tokens+output_tokens) AS total_tokens
+              FROM token_receipts GROUP BY employee_id,tool,model
+            """)
+        // v5 retained receipts only for a subset of calls. Codex values were
+        // cumulative and Cursor often omitted counters. Never infer them from text.
+        if number < 6 {
+            try sql("""
+                INSERT OR IGNORE INTO token_receipts
+                  (id,message_id,employee_id,employee,duty,tool,activity,created,input_tokens,cached_tokens,output_tokens,failed)
+                SELECT r.id,r.id,r.employee_id,r.employee,COALESCE(json_extract(m.value,'$.duty'),''),r.tool,
+                       '历史任务',r.finished,json_extract(m.value,'$.tokens.input'),json_extract(m.value,'$.tokens.cached'),
+                       json_extract(m.value,'$.tokens.output'),r.outcome='stopped'
+                  FROM agent_runs r
+                  LEFT JOIN business_records b ON b.id=1
+                  LEFT JOIN json_each(b.data,'$.memoryRuns') m ON r.tool='Claude Code' AND json_extract(m.value,'$.id')=r.id
+                 WHERE r.started IS NOT NULL OR r.outcome='completed'
+                 ORDER BY r.seq
+                """)
+        }
         try unifyMemories()
         guard try first("PRAGMA quick_check") == "ok", try first("PRAGMA foreign_key_check") == nil else {
             throw ClientError("数据库一致性检查未通过，已停止写入。")

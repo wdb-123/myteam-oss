@@ -1,7 +1,7 @@
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var historyRole: Role? {
         get { history.historyRole }
         set { history.historyRole = newValue }
@@ -23,7 +23,7 @@ extension DemoStore {
     var loadingHistory: Bool { history.loadingHistory }
 
     func browse(_ role: Role? = nil, source: Bool = false) {
-        expandedRole = nil
+        employees.expandedRole = nil
         history.browse(role, source: source, in: workspace)
         Task { await refreshHistory() }
     }

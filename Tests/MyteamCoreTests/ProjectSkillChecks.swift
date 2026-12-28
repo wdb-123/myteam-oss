@@ -18,6 +18,15 @@ import MyteamCore
     let engineer = try add("研发-小黑")
     let data = try add("数据工程-阿数", lead: engineer.id)
     let ops = try add("平台运维-阿维", lead: engineer.id)
+    let mech = try add("机械设计-阿械", lead: engineer.id)
+    expect(mech.duty == "机械设计", "mechanical designer has its own duty")
+    let expert = try add("机械专家-维克托", lead: engineer.id)
+    expect(expert.duty == "机械设计" && expert.shortName == "维克托"
+           && team.capabilities(for: Assignment(role: expert, instruction: "用 Blender 建一个外壳")).map(\.id) == ["blender-modeling"], "any 机械 title shares the modeling method")
+    expect(team.capabilities(for: Assignment(role: mech, instruction: "用 Blender 做个电机支架")).map(\.id) == ["blender-modeling"], "modeling request picks the Blender method")
+    expect(team.capabilities(for: Assignment(role: engineer, instruction: "用 Blender 做个电机支架")).allSatisfy { $0.id != "blender-modeling" }, "Blender method stays with mechanical design")
+    expect(team.capabilities(for: Assignment(role: mech, instruction: "做夹具"), projectWork: .build, canWrite: true).map(\.id) == ["blender-modeling"]
+           && team.capabilities(for: Assignment(role: mech, instruction: "做夹具"), projectWork: .build).isEmpty, "project modeling needs write access")
     for name in ["市场-小蓝","销售-小黄","财务-小白","采购-小美"] { _ = try add(name) }
     let extra = try add("法务-小王")
     expect(team.skillManager(watch: nil) == hr && team.skillCheckRequest(extra.duty).contains("加一个能力"), "HR owns gaps for custom jobs")

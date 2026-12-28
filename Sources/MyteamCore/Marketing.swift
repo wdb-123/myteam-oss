@@ -93,6 +93,13 @@ public struct ReleaseRecord: Equatable, Codable, Sendable, Identifiable {
     }
 }
 
+/// One cut of the film: the source it came from and how long it plays.
+public struct StudioShot: Equatable, Codable, Sendable {
+    public let id: UUID
+    public let seconds: Double
+    public init(id: UUID, seconds: Double) { self.id = id; self.seconds = seconds }
+}
+
 public struct Campaign: Identifiable, Codable, Equatable, Sendable {
     public let id: UUID
     public var title = ""
@@ -155,36 +162,5 @@ public extension Business {
         if campaigns == nil { campaigns = [] }
         campaigns?.removeAll { $0.id == draft.id }
         campaigns?.insert(draft, at: 0)
-    }
-}
-
-/// Channel-level CRM attribution, never multiplied by the number of posts.
-public struct CampaignFigures {
-    public let posts: Int
-    public let views: Int?
-    public let interactions: Int?
-    public let spend: Decimal?
-    public let leads: Int
-    public let paying: Int
-    public let received: Decimal?
-    public var cac: Decimal? { paying == 0 ? nil : spend.map { $0 / Decimal(paying) } }
-    public init(outlet: Outlet, project: UUID?, campaigns: [Campaign], customers: [Customer]) {
-        let records = campaigns.filter { project == nil || $0.project == project }.flatMap(\.releases)
-            .filter { $0.outlet == outlet && $0.state == .published }
-        posts = records.count
-        func total<T: AdditiveArithmetic>(_ numbers: [T?]) -> T? {
-            let values = numbers.compactMap { $0 }
-            return values.isEmpty || values.count != numbers.count ? nil : values.reduce(.zero, +)
-        }
-        views = total(records.map(\.reach.views))
-        interactions = total(records.map(\.reach.interactions))
-        spend = total(records.map(\.reach.spent))
-        var seen = Set<UUID>()
-        let people = customers.filter {
-            (project == nil || $0.project == project) && $0.source.caseInsensitiveCompare(outlet.title) == .orderedSame && seen.insert($0.id).inserted
-        }
-        leads = people.count
-        paying = people.filter(\.paid).count
-        received = total(people.filter(\.paid).map(\.received))
     }
 }

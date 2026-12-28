@@ -1,23 +1,22 @@
 import Foundation
 import MyteamCore
 import MyteamNavigation
-import MyteamPublishing
-import MyteamVideo
+import MyteamStudio
 
 extension LaunchMyteam {
     @MainActor static func verifyStudioSession(in folder: URL) async {
         let file = folder.appendingPathComponent("studio-session.sqlite3")
-        let store = DemoStore(storage: file)
+        let store = AppStore(storage: file)
         store.switchMode(true)
         store.draft = "保留群聊草稿"
         let library = StudioLibrary(folder: folder.appendingPathComponent("library"))
-        let session = StudioSession(store: store, target: StudioTarget(), start: .edit, library: library)
+        let session = StudioSession(host: store, target: StudioTarget(), start: .edit, library: library)
         precondition(session.member == nil)
         var form = newMember("市场")
         form.directory = folder.resolvingSymlinksInPath().path
         let author = try! store.saveEmployee(form)
         precondition(session.member == author)
-        let assigned = StudioSession(store: store, target: StudioTarget(member: author), start: .edit, library: library)
+        let assigned = StudioSession(host: store, target: StudioTarget(member: author), start: .edit, library: library)
         store.toggleCache(author)
         precondition(session.member == nil && assigned.member == author)
         session.updateBrief("横屏 12 秒开场")
@@ -36,8 +35,8 @@ extension LaunchMyteam {
         precondition(session.key.isEmpty && session.profile.isEmpty)
         precondition(store.draft == "保留群聊草稿")
         await store.waitForSaves()
-        let next = DemoStore(storage: file)
-        let resumed = StudioSession(store: next, target: StudioTarget(), start: .edit, library: library)
+        let next = AppStore(storage: file)
+        let resumed = StudioSession(host: next, target: StudioTarget(), start: .edit, library: library)
         precondition(resumed.draft.id == id && resumed.draft.title == "样片" && resumed.inputs == [image])
         precondition(resumed.settings.duration == 12 && !resumed.settings.vertical)
         precondition(resumed.selection.chosen.isEmpty && resumed.draft.releases.isEmpty)

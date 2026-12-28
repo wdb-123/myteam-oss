@@ -3,6 +3,7 @@ import MyteamCore
 
 /// One-click switch of every on-duty member's tool, and its undo.
 @MainActor func checkTeamSwitch() throws {
+    try checkMacProjectAccess()
     var archive = Archive(); archive.live = true
     // Its own project folder, whatever the working directory. Write access needs a path equal to its resolved
     // form, as the app stores a chosen folder. The working directory under /var reads /private/var and fails that.
@@ -11,6 +12,9 @@ import MyteamCore
     defer { try? FileManager.default.removeItem(at: project) }
     let path = project.resolvingSymlinksInPath().path
     precondition(EmployeeAccess.canGrant(in: path), path)
+    precondition(!CageRuntime.isCheckout(project))
+    try FileManager.default.createDirectory(at: project.appendingPathComponent(".git"), withIntermediateDirectories: true)
+    precondition(CageRuntime.isCheckout(project.resolvingSymlinksInPath()) && EmployeeAccess.byDefault(.claude, in: path) == .workspaceWrite)
     func hire(_ name: String, directory: String? = path, write: Bool = false, backups: [BackupEngine] = [], cached: Bool = false) throws -> Role {
         var form = EmployeeForm()
         (form.name, form.job, form.directory, form.unit) = (name, "负责" + name, directory, .engineering)
@@ -34,6 +38,23 @@ import MyteamCore
     guard let job = archive.projects.submit("@切换-丙 跑一个长任务", to: busy).first else { fatalError("no run") }
     precondition(team.roles[busy]?.current != nil)
 
+    var sample = team
+    let switched = sample.switchTeam(to: .codex, modelID: "sample-v2", deferBusy: true)
+    precondition(switched.busy == [busy] && sample.roles[busy]?.current == job)
+    precondition(sample.roles[busy]?.preferredModelID == nil && sample.roles[busy]?.nextModel.id == "sample-v2")
+    let test = Assignment(role: writer, instruction: "test")
+    precondition(sample.modelID(for: test, on: .codex) == "sample-v2")
+    precondition(sample.modelID(for: test, on: .cursor) == nil && sample.lineup(for: test).contains(.cursor))
+    let handoff = sample.submit("@切换-甲 备用工具", to: writer).first!
+    _ = sample.finish(handoff, summary: "ok", on: .cursor)
+    precondition(sample.roles[writer]?.preferredModelID == "sample-v2")
+    var cancelled = sample
+    _ = cancelled.restoreTeam(switched.previous)
+    precondition(cancelled.roles[busy]?.switchingModel == false && cancelled.roles[busy]?.current == job)
+    _ = sample.finish(job, summary: "ok")
+    precondition(sample.roles[busy]?.preferredModelID == "sample-v2")
+    _ = sample.restoreTeam(switched.previous)
+    precondition(sample.roles[busy]?.preferredModelID == nil && sample.roles[writer]?.preferredModelID == nil)
     let toCursor = archive.projects.switchTeam(to: .cursor)
     precondition(Set(toCursor.switched) == [writer, talker, loose], "every idle on-duty member moves")
     precondition(toCursor.busy == [busy], "a member mid-task is skipped and named")
@@ -41,7 +62,7 @@ import MyteamCore
     precondition(team.roles[resting]?.engine == .codex, "cached members stay as they are")
     for role in [writer, talker, loose] { precondition(team.roles[role]?.engine == .cursor) }
     precondition(team.roles[writer]?.backups == [BackupEngine(engine: .claude)], "the new tool is no longer its own backup")
-    precondition(team.roles[writer]?.access == .readOnly, "write access is never carried to another tool")
+    precondition(team.roles[writer]?.access == .workspaceWrite && team.roles[talker]?.access == .workspaceWrite && team.roles[loose]?.access == .readOnly, "members keep reading and writing in their project; one without a folder cannot")
     precondition(team.roles[talker]?.thread == nil && team.roles[talker]?.hasSession(with: .codex, directory: path) == true, "the old conversation is parked")
     precondition(team.roles[writer]?.directory == path && team.roles[loose]?.directory == nil)
 
@@ -51,6 +72,7 @@ import MyteamCore
     let noFolder = archive.projects.switchTeam(to: .claude)
     precondition(!noFolder.switched.contains(loose) && team.roles[loose]?.engine == .cursor, "Cage needs a folder")
     precondition(Set(noFolder.switched) == [writer, talker] && team.roles[talker]?.engine == .claude)
+    precondition([writer, talker].allSatisfy { team.roles[$0]?.access == .workspaceWrite })
     let chatFolder = path + "/cage-chat"
     let withFolder = archive.projects.switchTeam(to: .claude, chatDirectory: chatFolder)
     precondition(withFolder.switched == [loose] && team.roles[loose]?.directory == chatFolder)

@@ -7,6 +7,21 @@ public struct CageRuntime: Sendable {
         case install, open, configure, unlock, network, start, waiting, verify, login, connected, blocked
     }
     public struct State: Sendable {
+        package static let offlineLabel = "网络未就绪"
+        package var loginLabel: String {
+            switch step {
+            case .connected: "已登录"
+            case .login: "未登录"
+            case .waiting, .verify: "未确认"
+            case .network where unlocked && guest: Self.offlineLabel
+            case .unlock: "请解锁 Cage"
+            case .open: "请打开 Cage"
+            case .start: "请启动虚拟机"
+            case .configure: "请配置 Cage"
+            default: "请检查 Cage"
+            }
+        }
+
         public let step: Step
         public let message: String
         public let version: String
@@ -203,20 +218,21 @@ public struct CageRuntime: Sendable {
         return result
     }
 
-    /// No implicit sharing of an employee's Mac workspace. Project edits require an
-    /// explicit write grant AND a standalone Git checkout already shared by the user.
-    func workingDirectory(root: URL, write: Bool) async throws -> URL {
+    /// Keep existing mounts. Unmounted grants use the empty chat mount plus the Mac file bridge.
+    func workingDirectory(root: URL, write: Bool, viaBridge: Bool = false) async throws -> URL {
         let state = try await inspect()
         guard state.step == .connected else { throw ClientError("Cage · " + state.message) }
         let folder: URL
         if write {
             let snapshot = try await run(.doctor)
             let report = try JSONDecoder().decode(Envelope<Report>.self, from: snapshot.data)
-            guard report.data.environment?.projects?.contains(root.path) == true,
-                  Self.isCheckout(root) else {
-                throw ClientError("读写需先在 Cage 中共享单独的 Git 副本，并在员工设置中选择同一目录。未自动共享。")
+            if report.data.environment?.projects?.contains(root.path) == true, Self.isCheckout(root) {
+                folder = root
+            } else if viaBridge {
+                folder = try Self.chatDirectory()
+            } else {
+                throw ClientError("请在「AI 状态 → 连接设置」授权此 Mac 项目，之后所有员工共用。")
             }
-            folder = root
         } else {
             folder = try Self.chatDirectory()
         }
@@ -226,15 +242,18 @@ public struct CageRuntime: Sendable {
     }
 
     // The CLI shares its cwd automatically. Model discovery is only allowed on
-    // explicit refresh after the empty chat folder is already a Cage project.
+    // a canonical, already shared directory. Prefer the empty chat mount.
     func catalogDirectory() async throws -> URL? {
         _ = try await verifiedApp()
         let features = try await run(.capabilities)
         let doctor = try await run(.doctor)
         let state = try Self.interpret(capabilities: features.data, doctor: doctor.data)
         let report = try JSONDecoder().decode(Envelope<Report>.self, from: doctor.data)
-        guard state.step == .verify, report.data.environment?.projects?.contains(Self.chatURL.path) == true else { return nil }
-        return try Self.chatDirectory()
+        guard state.step == .verify else { throw ClientError("Cage · " + state.message) }
+        let shared = report.data.environment?.projects ?? []
+        if shared.contains(Self.chatURL.path) { return try Self.chatDirectory() }
+        return shared.lazy.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0) }
+            .first { $0.resolvingSymlinksInPath().path == $0.path && Self.isCheckout($0) }
     }
 
     public static func isCheckout(_ root: URL) -> Bool {
@@ -245,7 +264,7 @@ public struct CageRuntime: Sendable {
 
     // Cage persists the working directory as a shared project. Keep just one empty
     // mount for chat, with file tools disabled and separate Claude session IDs.
-    private static var chatURL: URL {
+    static var chatURL: URL {
         URL.applicationSupportDirectory.resolvingSymlinksInPath().appendingPathComponent("Myteam Cage Chat", isDirectory: true)
     }
 
@@ -366,22 +385,45 @@ extension CageRuntime {
         return (account.id, account.usageChecking == true, report)
     }
 
-    package func planQuota(refresh: Bool) async throws -> PlanQuota {
+    package static func needsQuotaRefresh(_ report: PlanQuota?, force: Bool, now: Date = Date()) -> Bool {
+        force || report?.outdated(at: now) != false
+    }
+
+    package func planQuota(refresh: Bool, localOnly: Bool = false) async throws -> PlanQuota {
         _ = try await verifiedApp()
         let roster = String(decoding: try await run(.roster).data, as: UTF8.self)
         let snapshot = try Self.quotaSnapshot(try await run(.quotas).data, roster: roster)
-        // Opening the popover reads the existing local snapshot. Only an explicit
-        // user refresh can ask Cage to check the selected subscription again.
-        if refresh && !snapshot.checking {
+        if localOnly {
+            guard var report = snapshot.report else { throw ClientError("Cage 暂无有效的本地额度记录。") }
+            report.cached = true
+            return report
+        }
+        // Opening the panel only requests a new reading for a missing or stale snapshot.
+        if Self.needsQuotaRefresh(snapshot.report, force: refresh) {
+            let updated: (id: String, checking: Bool, report: PlanQuota?)
             do {
-                let reply = try await run(.refreshQuota, accountID: snapshot.id)
-                let updated = try Self.quotaSnapshot(reply.data, roster: roster)
-                guard updated.id == snapshot.id, let report = updated.report else { throw ClientError("额度未更新") }
-                return report
+                var result = snapshot
+                if !snapshot.checking {
+                    let reply = try await run(.refreshQuota, accountID: snapshot.id)
+                    result = try Self.quotaSnapshot(reply.data, roster: roster)
+                }
+                // Some versions acknowledge the refresh before the panel has updated.
+                if result.id == snapshot.id && (result.checking || result.report?.outdated(at: Date()) != false) {
+                    try await Task.sleep(for: .seconds(2))
+                    result = try Self.quotaSnapshot(try await run(.quotas).data, roster: roster)
+                }
+                updated = result
             } catch {
                 try Task.checkCancellation()
                 if var report = snapshot.report { report.cached = true; return report }
+                throw ClientError("Cage 额度刷新失败，请检查 Cage 网络或稍后重试。")
             }
+            guard updated.id == snapshot.id else { throw ClientError("Cage 账号已变化，请重新检查。") }
+            guard var report = updated.report else { throw ClientError("Cage 暂无有效额度，请稍后重新检查。") }
+            if updated.checking || (refresh && report.observed <= (snapshot.report?.observed ?? .distantPast)) {
+                report.cached = true
+            }
+            return report
         }
         guard let report = snapshot.report else { throw ClientError("Cage 暂无有效额度，请点「重新检查」") }
         return report

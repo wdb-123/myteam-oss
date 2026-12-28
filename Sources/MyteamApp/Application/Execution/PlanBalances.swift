@@ -8,7 +8,9 @@ import MyteamCore
     private(set) var errors: [Engine: String] = [:]
     private(set) var loading: Set<Engine> = []
     private(set) var confirmed: [Engine: Date] = [:]
-    private var checked: Set<Engine> = []
+    private var checked: [Engine: Date] = [:]
+    var checkingLogin: Set<Engine> = []
+    var readingCodex = false
     private var generation: [Engine: Int] = [:]
 
     func preview() {
@@ -21,7 +23,7 @@ import MyteamCore
     func invalidate(_ engine: Engine) {
         generation[engine, default: 0] += 1
         reports[engine] = nil
-        checked.remove(engine)
+        checked[engine] = nil
         errors[engine] = nil
         confirmed[engine] = nil
     }
@@ -29,15 +31,23 @@ import MyteamCore
     // Preserve display history on inconclusive checks, never use it to authorize work.
     func recordLogin(_ label: String, engine: Engine) {
         switch label {
-        case "已登录": confirmed[engine] = Date()
+        case "已登录":
+            if confirmed[engine] == nil { checked[engine] = nil }
+            confirmed[engine] = Date()
         case "未确认", "检测超时", "无法启动":
             reports[engine]?.cached = true
         default: invalidate(engine)
         }
     }
 
-    func needsLoad(_ engine: Engine, force: Bool) -> Bool {
-        !loading.contains(engine) && (force || !checked.contains(engine))
+    func needsLoad(_ engine: Engine, force: Bool, now: Date = Date()) -> Bool {
+        guard !loading.contains(engine) else { return false }
+        guard !force, let last = checked[engine] else { return true }
+        // Never retry continuously on a bad network. A manual check bypasses the cooldown.
+        if reports[engine]?.outdated(at: now) != false || errors[engine] != nil {
+            return !(0..<60).contains(now.timeIntervalSince(last))
+        }
+        return engine == .cursor && now.timeIntervalSince(last) >= 300
     }
 
     func load(_ engine: Engine, force: Bool, read: () async throws -> PlanQuota) async {
@@ -49,29 +59,44 @@ import MyteamCore
             let report = try await read()
             guard !Task.isCancelled, version == generation[engine] else { return }
             reports[engine] = report
-            errors[engine] = nil
+            errors[engine] = report.outdated(at: Date()) ? "未取得新额度，仅显示上次读数。" : nil
         } catch {
             guard !Task.isCancelled, version == generation[engine] else { return }
             reports[engine]?.cached = true
             errors[engine] = (error as? ClientError)?.errorDescription ?? "暂时读不到额度，请稍后重新检查"
         }
-        checked.insert(engine)
+        checked[engine] = Date()
     }
 }
 
-extension DemoStore {
-    func refreshPlanBalances(force: Bool) async {
-        guard usesLocalFile, !AgentClient.offlineFixture else { return }
-        await withTaskGroup(of: Void.self) { group in
-            for engine in [Engine.cursor, .claude] where status[engine] == "已登录" {
-                group.addTask { [balances] in
-                    await balances.load(engine, force: force) {
-                        if engine == .cursor { return try await CursorQuota.fetch() }
-                        guard let cage = CageRuntime.locate() else { throw ClientError("请先配置 Cage") }
-                        return try await cage.planQuota(refresh: force)
-                    }
-                }
+extension AppStore {
+    func loadPlan(_ engine: Engine, force: Bool) async {
+        let localOnly = engine == .claude && status[engine] == CageRuntime.State.offlineLabel
+        guard usesLocalFile, !AgentClient.offlineFixture, status[engine] == "已登录" || localOnly,
+              engine == .cursor || engine == .claude else { return }
+        await balances.load(engine, force: force) {
+            if engine == .cursor { return try await CursorQuota.fetch() }
+            guard let cage = CageRuntime.locate() else { throw ClientError("请先配置 Cage") }
+            return try await cage.planQuota(refresh: force, localOnly: localOnly)
+        }
+    }
+
+    func openAIStatus(now: Date = Date()) async {
+        guard live, usesLocalFile, !AgentClient.offlineFixture, !checking else { return }
+        let age = lastCheck.map { now.timeIntervalSince($0) } ?? .infinity
+        let uncertain = Engine.allCases.contains {
+            switch health($0) {
+            case .unknown, .previous, .blocked: true
+            default: false
             }
         }
+        let codexStale = status[.codex] == "已登录" && (quota?.outdated(at: now) != false || codexQuotaError != nil)
+        if age < 0 || age >= 900 || (age >= 60 && (uncertain || codexStale)) {
+            await checkLogin(includePlans: true)
+            return
+        }
+        async let cursor: Void = loadPlan(.cursor, force: false)
+        async let cage: Void = loadPlan(.claude, force: false)
+        _ = await (cursor, cage)
     }
 }

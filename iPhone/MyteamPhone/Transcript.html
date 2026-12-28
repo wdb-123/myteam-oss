@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+:root {
+  color-scheme: only light; background: #fef9ee;
+  --ink: #302921; --muted: #635445; --line: rgba(171,140,105,.38); --accent: #1f59c7;
+  --subtle: rgba(240,224,196,.62);
+  font: -apple-system-body; font-family: -apple-system, system-ui, sans-serif; font-weight: 400; -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box }
+body { font-size: max(16px, 1rem); color: var(--ink); margin: 0; padding: 14px 17px 16px; line-height: 1.65; overflow-wrap: anywhere }
+main { max-width: 42rem; margin: auto }
+article + article { margin-top: 1.45rem }
+.user { margin-inline-start: auto; padding: 10px 15px; border-radius: 18px 18px 5px 18px; max-width: 89%; width: fit-content; background: var(--subtle) }
+.author { font-size: .9em; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 9px; margin-bottom: 7px }
+.author img { width: 34px; height: 34px; object-fit: contain; border-radius: 8px }
+.user.pending { opacity: .72 }
+.user.pending p { margin: 0 }
+.sending { font-size: .74rem; color: var(--muted); text-align: right; margin-top: 2px }
+.open-document { display: block; border: 1px solid var(--line); color: var(--accent); background: transparent; border-radius: 12px; font: inherit; font-size: .92em; font-weight: 550; min-height: 44px; padding: 6px 14px; margin-top: 12px }
+
+.dispatch, #earlier, #empty { color: var(--muted); font-size: .82rem; text-align: center; margin: 1rem auto }
+#earlier { appearance:none; display:block; font:inherit; font-size: .84rem; padding: .6rem; background:none; border:0; color:var(--accent) }
+#earlier[hidden] { display: none }
+p, ul, ol, blockquote, pre, .table, .math-block { margin: .78em 0 }
+h3, h4, h5, h6 { line-height: 1.42; font-weight: 650; margin: 1.25em 0 .5em; text-wrap: pretty }
+h3 { font-size: 1.29em } h4 { font-size: 1.16em } h5,h6 { font-size: 1.05em }
+strong { font-weight: 600 }
+.md > :first-child, blockquote > :first-child { margin-top: 0 }
+.md > :last-child, blockquote > :last-child { margin-bottom: 0 }
+a { color: var(--accent); text-underline-offset: 3px }
+main article { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: opacity .15s }
+main article.pressed { opacity: .72 }
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; max-width: 320px }
+.gallery.single { grid-template-columns: 1fr; max-width: 240px }
+.gallery .tile { position: relative; aspect-ratio: 1; border: 0; border-radius: 10px; padding: 0; overflow: hidden;
+  background: rgba(127,127,127,.14) center / cover no-repeat; color: inherit; font: inherit }
+.gallery.single .tile { aspect-ratio: 4 / 3 }
+.gallery .tile.image:not(.ready)::after { content: ''; position: absolute; inset: 0; margin: auto; width: 18px; height: 18px;
+  border-radius: 50%; border: 2px solid rgba(127,127,127,.45); border-top-color: transparent; animation: spin 0.9s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+.gallery .tile .mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; color: #fff;
+  text-shadow: 0 1px 6px rgba(0,0,0,.5) }
+.gallery .tile.video { background-color: #1c1c1e }
+.gallery .tile .state { position: absolute; left: 6px; right: 6px; bottom: 5px; font-size: 11px; color: #fff; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; text-align: left; text-shadow: 0 1px 4px rgba(0,0,0,.6) }
+#copy-menu { position: fixed; z-index: 20; display: flex; gap: 2px; padding: 4px; border-radius: 12px;
+  background: rgba(28,28,30,.94); box-shadow: 0 6px 22px rgba(0,0,0,.22) }
+#copy-menu button { border: 0; background: none; color: #fff; font: 500 15px -apple-system, sans-serif;
+  padding: 9px 12px; border-radius: 9px; white-space: nowrap }
+#copy-menu button:active { background: rgba(255,255,255,.16) }
+#copy-toast { position: fixed; z-index: 21; left: 50%; bottom: 18px; transform: translateX(-50%);
+  background: rgba(28,28,30,.9); color: #fff; font: 500 14px -apple-system, sans-serif; padding: 8px 14px; border-radius: 16px }
+hr { border: 0; border-top: 1px solid var(--line); margin: 1.35em 0 }
+ul,ol { padding-left: 1.34em } li + li { margin-top: .33em }
+li::marker { color: var(--muted); font-variant-numeric: tabular-nums }
+li.task { list-style: none; margin-left:-1.2em }
+blockquote { padding-left: .84em; color: var(--muted); border-left: 2px solid var(--line) }
+code { font: .88em/1.55 ui-monospace, Menlo, monospace; background: var(--subtle); padding: .09em .24em; border-radius: 4px }
+pre, .table, .math-block { display:block; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; touch-action: pan-x pan-y pinch-zoom }
+pre { padding: 12px 0; border-block: 1px solid var(--line); line-height: 1.4 }
+pre code { background:none; padding: 0; white-space: pre; overflow-wrap: normal }
+.table { margin: 1.1em 0 }
+table { width:max-content; min-width:100%; border-collapse:collapse; line-height:1.5; font-size:.92em; font-variant-numeric:tabular-nums; overflow-wrap:normal }
+th,td { padding:10px 12px; vertical-align:top; border-bottom:1px solid var(--line); max-width:min(65vw,22em) }
+th { font-weight:600; white-space:nowrap; max-width:none; border-bottom-color:var(--muted) }
+td { word-break: normal; overflow-wrap: anywhere }
+td:first-child,th:first-child { padding-left:0 }
+td:last-child,th:last-child { padding-right:0 }
+.math-block { padding: .5em 0; overflow-y:hidden }
+math { font-family: "STIX Two Math", "STIXGeneral", math; font-size: 1.06em; overflow-wrap:normal }
+.math-block math { width:max-content; margin:auto; font-size: 1.15em }
+math[display=inline] { vertical-align:baseline }
+.md p:has(math[display=inline]) { overflow-x:auto; padding-block: .1em }
+</style>
+<body><button hidden id="earlier">查看更早的消息</button><main></main><div id="empty"></div></body>
+</html>

@@ -13,7 +13,7 @@ find Sources -type f -name '*.swift' -print0 | xargs -0 awk '
             ui = module ~ /^(SwiftUI|AppKit)$/
             sql = module ~ /^(SQLite3|MyteamSQLite)$/
             feature = FILENAME ~ /^Sources\/Myteam[^\/]+\// && FILENAME !~ /^Sources\/Myteam(App|Core|Memory|SQLite)\//
-            appLogic = FILENAME ~ /^Sources\/MyteamApp\/(Application\/|Navigation\/|DemoStore.swift$)/
+            appLogic = FILENAME ~ /^Sources\/MyteamApp\/(Application\/|Navigation\/)/
             if ((module == "MyteamFixtures" && FILENAME !~ /^Sources\/MyteamApp\/Diagnostics\//) ||
                 (feature && (ui || sql || (module ~ /^Myteam/ && module != "MyteamCore"))) ||
                 (FILENAME ~ /^Sources\/MyteamApp\// && sql) ||

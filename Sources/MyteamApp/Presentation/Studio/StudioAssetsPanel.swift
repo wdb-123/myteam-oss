@@ -1,12 +1,12 @@
 import SwiftUI
 import MyteamCore
-import MyteamAssets
+import MyteamStudio
 
 struct StudioAssetsPanel: View {
     @Bindable var studio: StudioSession
 
     var body: some View {
-        let allAssets = studio.materials.catalog(in: studio.store.business.campaigns ?? [])
+        let allAssets = studio.materials.catalog(in: studio.host.business.campaigns ?? [])
         if studio.assetFilter == "全部" || studio.assetFilter == "项目" { StudioPromoShelf(studio: studio) }
         HStack {
             Picker("筛选",selection:$studio.assetFilter) {

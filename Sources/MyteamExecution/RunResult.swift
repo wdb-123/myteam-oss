@@ -16,7 +16,8 @@ package struct AgentAnswer {
 package enum RunResult {
     case reply(AgentAnswer)
     case simulation(String)
-    case failure(message: String, cancelled: Bool, stopNote: String?, engine: Engine?, files: [String]?)
+    /// `byOwner` marks a stop from the member card, which has no note but must not be retried.
+    case failure(message: String, cancelled: Bool, stopNote: String?, engine: Engine?, files: [String]?, byOwner: Bool = false)
 
     /// Complete a run and its dependent records in the same snapshot. Only the
     /// application decides when to save and start the returned work.
@@ -53,21 +54,36 @@ package enum RunResult {
                 project = archive.projects.settle(run, in: &items)
                 if items != archive.business?.initiatives { archive.business?.initiatives = items }
             }
-        case let .failure(message, cancelled, stopNote, engine, files):
+        case let .failure(message, cancelled, stopNote, engine, files, byOwner):
+            let cause = cancelled ? StopCause.cancelled(note: stopNote, byOwner: byOwner) : StopCause.classify(message)
             var team = archive.live ? archive.projects : archive.demo
+            var book = archive.business
+            let routine = book?.routines?.contains(where: { $0.run == run.id }) == true
+            let dropped = team.roles[run.assignment.role]?.pending ?? []
             if cancelled, let note = stopNote {
                 let changed = files?.count ?? 0
                 let details = changed > 0 ? "停止前工作区有 \(changed) 个文件变动，没有自动还原，可在「公司信息 › 执行记录」查看。" : ""
-                next = team.halt(run, reason: "已停止。" + details + note, on: engine, started: started, files: files)
+                next = team.halt(run, reason: "已停止。" + details + note, on: engine, started: started, files: files, cause: cause)
             } else {
-                team.stop(run, reason: cancelled ? "已停止" : "失败：\(message)", on: engine, started: started, files: files)
+                // A daily task explains itself in its own note, with the retry.
+                let reason = cancelled ? (cause == .interrupted ? "已停止：\(cause.what)。" : "已停止")
+                    : "失败：\(message)" + (routine ? "" : "\n\(cause.what)。\(cause.advice)")
+                team.stop(run, reason: reason, on: engine, started: started, files: files, cause: cause)
+            }
+            if routine, var routines = book {
+                team.settle(run, reply: nil, problem: cancelled ? "已停止" : message, cause: cause, in: &routines)
+                book = routines
+            }
+            // "停止任务和队列" also drops waiting daily tasks; the owner meant those too.
+            if cause == .owner, stopNote == nil, var routines = book {
+                for queued in dropped where routines.routines?.contains(where: { $0.run == queued.id }) == true {
+                    team.settle(queued, reply: nil, problem: "已停止", cause: .owner, in: &routines)
+                }
+                if routines != book { book = routines }
             }
             if archive.live { archive.projects = team } else { archive.demo = team }
+            if book != archive.business { archive.business = book }
             archive.refreshInitiatives()
-            if var book = archive.business, book.routines?.contains(where: { $0.run == run.id }) == true {
-                team.settle(run, reply: nil, problem: cancelled ? "已停止" : message, stopped: cancelled, in: &book)
-                archive.business = book
-            }
         }
         return (next, project, thread)
     }

@@ -137,6 +137,6 @@ public extension Workspace {
               role == keeper || role == lead(of: keeper) || TeamResource.Topic.matches(task).contains(where: { $0 == .compute || $0 == .device || $0 == .network }),
               FileManager.default.fileExists(atPath: folder + "/" + DeviceCard.folder) else { return "" }
         let own = role == keeper ? "你负责维护这些卡片：设备有变化时更新用途、状态、配置和运维记录，格式见其中的「说明.md」。" : "卡片由\(keeper.title)维护，需要改动时告诉 TA。"
-        return "\n【设备运维卡片】设备资料在项目的「\(DeviceCard.folder)」文件夹，每台一个文件，用到设备时先读对应的卡片。\(own)密码和私钥加密存在 Myteam 里，你看不到，也不要向用户索要、猜测或写进文件；需要登录时，技术员工可在通知中申请用户批准一次设备检查。\n"
+        return "\n【设备运维卡片】设备资料在项目的「\(DeviceCard.folder)」文件夹，每台一个文件，用到设备时先读对应的卡片。\(own)密码和私钥加密存在 Myteam 里，你看不到，也不要向用户索要、猜测或写进文件；本轮提供 myteam_ssh 时直接用它连接用户指定的目标，以实测为准。没有该工具时，技术员工可在通知中申请设备检查。\n"
     }
 }

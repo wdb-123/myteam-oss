@@ -21,6 +21,8 @@ public struct Routine: Identifiable, Equatable, Codable, Sendable {
     /// Unlike day, this only changes when a new report is actually saved.
     public var fileDay: String?
     public var problem: String?
+    /// Why the last attempt ended without a report, kept next to the original message.
+    public var cause: StopCause?
     /// When it was last handed out, and how far the Mac's clock was from UTC then.
     public var began: Date?
     public var offset: Int?
@@ -29,8 +31,8 @@ public struct Routine: Identifiable, Equatable, Codable, Sendable {
     /// Failed attempts in a row, and when the next one starts by itself.
     public var tries: Int?
     public var retry: Date?
-    /// Minutes to wait after the first and the second failure. A third one is reported.
-    static let pauses = [10, 30]
+    /// Minutes to wait after a transient failure. Only one automatic retry; the next failure is reported.
+    public static let pauses = [5]
     public init() { id = UUID() }
 
     public var time: String { String(format: "%02d:%02d", at / 60, at % 60) }
@@ -96,9 +98,21 @@ public struct Routine: Identifiable, Equatable, Codable, Sendable {
         """
     }
 
-    mutating func again(_ now: Date) {
+    /// Schedules the one automatic retry when the cause is transient. A manual stop, a sign-in or a setting
+    /// the owner must fix, or a failed retry is reported instead.
+    public mutating func again(_ now: Date, cause: StopCause) {
         let failed = (tries ?? 0) + 1
-        (tries, retry) = failed <= Self.pauses.count ? (failed, now.addingTimeInterval(Double(Self.pauses[failed - 1]) * 60)) : (nil, nil)
+        self.cause = cause
+        tries = failed
+        retry = cause.transient && failed <= Self.pauses.count ? now.addingTimeInterval(Double(Self.pauses[failed - 1]) * 60) : nil
+    }
+
+    /// What the chat says after a failed attempt. nil when the owner stopped it or it went elsewhere.
+    public var failureNote: String? {
+        guard let cause, cause != .owner, cause != .replaced else { return nil }
+        if retry != nil { return "每日任务「\(title)」没有完成：\(cause.what)。\(Self.pauses[0]) 分钟后自动重试一次。" }
+        if (tries ?? 0) > 1 { return "每日任务「\(title)」自动重试后仍未完成：\(cause.what)。\(cause.advice)" }
+        return "每日任务「\(title)」没有完成：\(cause.what)。\(cause.advice)"
     }
 
     /// Text of the last report, short enough to travel with the task.
@@ -139,7 +153,7 @@ public extension Workspace {
         (routine.began, routine.offset) = (now, TimeZone.current.secondsFromGMT(for: now) / 3600)
         if routine.retry.map({ now < $0 }) ?? true { routine.tries = nil }
         routine.retry = nil
-        routine.problem = nil
+        (routine.problem, routine.cause) = (nil, nil)
         guard let role = employees.first(where: { $0.id == routine.member }) else { routine.problem = "负责的成员已不在团队里"; return [] }
         guard roles[role]?.isCached == false else { routine.problem = "\(role.shortName)在缓存区，没有派出"; return [] }
         guard roles[role]?.directory != nil else { routine.problem = "\(role.shortName)还没有绑定项目"; return [] }
@@ -159,20 +173,25 @@ public extension Workspace {
     }
 
     /// Files the answer and leaves one reminder. An unread reminder of an earlier day is replaced.
-    func settle(_ run: Run, reply: String?, problem: String?, stopped: Bool = false, in business: inout Business, now: Date = Date()) {
+    /// `cause` comes from the run; without one the message is read.
+    mutating func settle(_ run: Run, reply: String?, problem: String?, cause: StopCause? = nil, in business: inout Business, now: Date = Date()) {
         guard let i = business.routines?.firstIndex(where: { $0.run == run.id }), var item = business.routines?[i] else { return }
         item.run = nil
+        var reason = cause
         do {
             if let problem { throw ClientError(problem) }
             let text = MemoryNotes.split(reply ?? "").text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { throw ClientError("没有返回正文") }
+            // Running the task again would not help a folder that cannot be written.
+            reason = .setup
             item.file = try item.write(text, now: now)
             item.fileDay = item.day ?? Routine.day(item.began ?? now)
-            item.problem = nil
+            (item.problem, item.cause) = (nil, nil)
             (item.since, item.tries) = (item.began ?? now, nil)
         } catch {
             item.problem = error.localizedDescription
-            if !stopped { item.again(now) }
+            item.again(now, cause: reason ?? StopCause.classify(error.localizedDescription))
+            if let note = item.failureNote { events.append(GroupEvent(kind: .clarify(note), sentAt: now, automatic: true)) }
         }
         business.routines?[i] = item
         if item.retry == nil {
@@ -181,14 +200,16 @@ public extension Workspace {
         }
     }
 
-    /// Work cut off by quitting is picked up again like any other failure.
-    func refresh(_ business: inout Business, now: Date = Date()) {
+    /// Work cut off by quitting, or dropped with its member's queue, is retried once like a transient failure.
+    mutating func refresh(_ business: inout Business, now: Date = Date()) {
         for i in (business.routines ?? []).indices {
-            guard let run = business.routines?[i].run, !alive(run) else { continue }
-            business.routines?[i].run = nil
-            business.routines?[i].problem = "中途停下了，没有做完"
-            business.routines?[i].again(now)
-            if let item = business.routines?[i], item.retry == nil { business.remind(item, now: now) }
+            guard var item = business.routines?[i], let run = item.run, !alive(run) else { continue }
+            item.run = nil
+            item.problem = "中途停下了，没有做完"
+            item.again(now, cause: .interrupted)
+            business.routines?[i] = item
+            if let note = item.failureNote { events.append(GroupEvent(kind: .clarify(note), sentAt: now, automatic: true)) }
+            if item.retry == nil { business.remind(item, now: now) }
         }
     }
 }

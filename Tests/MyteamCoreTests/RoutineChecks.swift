@@ -73,4 +73,5 @@ import MyteamCore
     expect(first != nil && second != nil && first != second && (try? String(contentsOfFile: first!, encoding: .utf8)) == "一", "an existing file is never replaced")
     expect(first?.hasPrefix(folder.path) == true && !(first!.dropFirst(folder.path.count + 1)).contains("/"), "the name cannot leave the folder")
     try? FileManager.default.removeItem(at: folder)
+    do { try routineRetryChecks() } catch { expect(false, "routine retry checks: \(error)") }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamPublishing
+import MyteamStudio
 
 struct StudioMetricsPanel: View {
     @Bindable var studio: StudioSession
@@ -59,7 +59,7 @@ struct StudioMetricsPanel: View {
                 Text(studio.draft.project == nil ? "所有项目 · 累计" : "当前项目 · 累计").foregroundStyle(Palette.fine)
                 Spacer()
                 Button("客户与回款 →") {
-                    if studio.saveIfNeeded() { studio.store.navigate(to: .customers) }
+                    if studio.saveIfNeeded() { studio.host.navigate(to: .customers) }
                 }.buttonStyle(.link)
                 if studio.member != nil { Button("请市场复盘") { studio.review() }.buttonStyle(SoftButton(strong:true)) }
             }

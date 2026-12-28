@@ -1,8 +1,10 @@
+import CryptoKit
 import Foundation
 import MyteamCore
 
 /// AccountAPI 的请求格式和应答解析，用假的传输层，不连网络、不碰钥匙串。
 @MainActor func checkAccountClient() async throws {
+    try await checkSessionAccess()
     final class Seen: @unchecked Sendable {
         var requests: [URLRequest] = []
         let lock = NSLock()
@@ -89,4 +91,79 @@ import MyteamCore
     expect(AccountAPI.override("http://localhost:8765") != nil, "localhost is accepted")
     expect(AccountAPI.override("http://203.0.113.5") == nil, "plain http to another machine is refused")
     expect(AccountAPI.override("ftp://myteam.sale") == nil && AccountAPI.override("not a url") == nil, "other schemes are refused")
+}
+
+/// Each fake is owned by one session actor at a time. Inspect it only after awaiting the actor.
+private final class SessionFixture: SessionStorage, @unchecked Sendable {
+    var items = [SessionItem:Data]()
+    var blocked = Set<SessionItem>()
+    var prompts = 0
+    var reads = 0
+    var deny = false
+    var corruptWrite = false
+
+    func read(_ item: SessionItem, interactive: Bool) throws -> Data? {
+        reads += 1
+        if interactive { prompts += 1 }
+        if blocked.contains(item) {
+            guard interactive && !deny else { throw SessionAccessError.locked }
+            blocked.remove(item)
+        }
+        return items[item]
+    }
+    func write(_ data: Data, creating: Bool) throws {
+        precondition(creating == (items[.session] == nil))
+        items[.session] = corruptWrite ? Data() : data
+    }
+    func retire(_ item: SessionItem) { items[item] = nil }
+}
+
+@MainActor private func checkSessionAccess() async throws {
+    let store = SessionFixture()
+    let key = P256.KeyAgreement.PrivateKey().rawRepresentation
+    let legacy: [SessionItem:Data] = [.login:Data("fixture".utf8), .pairing:key]
+    store.items = legacy
+    let service = AccountSession(storage: store)
+    async let account = service.token()
+    async let remote = service.remoteLogin()
+    let (token, login) = try await (account, remote)
+    expect(token == "fixture" && login?.1.rawRepresentation == key, "launch and remote keep existing login and pairing")
+    expect(store.items.count == 1 && store.items[.session] != nil && store.prompts == 0, "one verified record, no migration prompts")
+    let saved = store.items
+    store.blocked = [.session]
+    let restart = AccountSession(storage: store)
+    for _ in 0..<2 {
+        do { _ = try await restart.remoteLogin(); expect(false, "locked session must not get a new key") }
+        catch SessionAccessError.locked {}
+    }
+    expect(store.prompts == 0 && store.items == saved, "silent reconnect does not prompt, replace or delete")
+    store.deny = true
+    do { _ = try await restart.token(authorize: true); expect(false, "cancel must stop recovery") }
+    catch SessionAccessError.locked {}
+    expect(store.prompts == 1 && store.items == saved, "cancel stops after one prompt")
+    store.deny = false
+    _ = try await restart.token(authorize: true)
+    let reads = store.reads
+    let restored = try await restart.remoteLogin()
+    expect(restored?.1.rawRepresentation == key && store.prompts == 2 && reads == store.reads,
+           "one explicit authorization restores account and remote without a second read")
+    try await restart.setToken(nil)
+    let afterLogout = try await AccountSession(storage: store).remoteLogin()
+    expect(afterLogout == nil, "logout does not resurrect a legacy login")
+    try await restart.setToken("second")
+    try await restart.forgetPairing()
+    let changed = try await restart.remoteLogin()
+    expect(changed?.0 == "second" && changed?.1.rawRepresentation != key, "disabling remote rotates only pairing")
+    let old = SessionFixture()
+    old.items = legacy
+    old.blocked = [.login, .pairing]
+    let migration = AccountSession(storage: old)
+    do { _ = try await migration.token(authorize: true); expect(false, "two inaccessible items require separate approval") }
+    catch SessionAccessError.locked {}
+    expect(old.items == legacy && old.prompts == 1, "never chain two consent prompts or partially migrate")
+    old.blocked = []
+    old.corruptWrite = true
+    do { _ = try await migration.token(); expect(false, "failed verification must block migration") }
+    catch SessionAccessError.invalid {}
+    expect(old.items[.login] == legacy[.login] && old.items[.pairing] == key, "verify both values before retiring old entries")
 }

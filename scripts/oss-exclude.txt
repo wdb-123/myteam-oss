@@ -9,3 +9,7 @@ docs/WEBSITE_HANDOFF_CLAUDE.md
 宣传片/
 Archive/
 dist/
+
+# Private worktree instructions contain the local checkout path.
+AGENTS.md
+CLAUDE.md

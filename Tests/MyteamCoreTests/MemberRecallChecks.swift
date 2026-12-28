@@ -51,6 +51,21 @@ import MyteamCore
     let listed = server.answer(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)!
     precondition(listed.contains("myteam_recall") && listed.contains("myteam_propose") && !listed.contains("myteam_remember"), listed)
     let denied = ["市场渠道预算", "旧的上线窗口", "别处项目", "销售提成"]
+    var cageMeter = MemoryUsage()
+    for instruction in ["检查一下上线流程", "继续"] {
+        let excerpt = try CageMemory.background(for: Assignment(role: dev, instruction: instruction),
+            directory: "/test/recall", database: root.appendingPathComponent("missing.sqlite3"),
+            recall: recall, discover: false, meter: &cageMeter)
+        precondition(excerpt.contains("check.sh --all") && !denied.contains(where: excerpt.contains), excerpt)
+    }
+    var roundTrip = team
+    let throughCage = roundTrip.submit("继续", to: dev)[0]
+    roundTrip.finish(throughCage, summary: "已验证。\n```myteam-memory\n进度：构建标记 Lime-435 已核对\n```",
+                     on: .claude, thread: UUID())
+    for engine in [Engine.codex, .cursor] {
+        let updates = roundTrip.memoryBrief(for: dev, on: engine)
+        precondition(updates?.items.contains { $0.text.contains("Lime-435") } == true, "Cage writes back for the next tool")
+    }
     // 上线 is written as 发版 in the memory: found through the built-in synonyms.
     let found = try call("myteam_recall", ["query": "上线"])
     precondition(!found.error && found.text.contains("check.sh --all") && !denied.contains(where: found.text.contains), found.text)

@@ -1,4 +1,4 @@
-import MyteamAccounts
+import MyteamStudio
 import Foundation
 import os
 import MyteamCore

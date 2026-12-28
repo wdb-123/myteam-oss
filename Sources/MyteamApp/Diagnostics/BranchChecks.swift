@@ -45,12 +45,12 @@ import MyteamConversations
             try script.write(to: tool, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         }
-        func configure(_ store: DemoStore) {
+        func configure(_ store: AppStore) {
             store.locate = { _ in tool }
             store.signedIn = { _ in true }
             store.status = Dictionary(uniqueKeysWithValues: Engine.allCases.map { ($0, "已登录") })
         }
-        func settle(_ store: DemoStore, _ thread: UUID) async {
+        func settle(_ store: AppStore, _ thread: UUID) async {
             for _ in 0..<300 where store.running { try? await Task.sleep(for: .milliseconds(25)) }
             precondition(store.workspace.runs.last?.outcome == .completed && store.workspace.runs.last?.thread == thread,
                          store.warning ?? "branch execution failed")
@@ -58,7 +58,7 @@ import MyteamConversations
         func read(_ thread: UUID, _ ext: String) throws -> String {
             try String(contentsOf: dir.appendingPathComponent(thread.uuidString.lowercased() + "." + ext), encoding: .utf8)
         }
-        let store = DemoStore(storage: url)
+        let store = AppStore(storage: url)
         configure(store)
         store.loadCatalog()
         var form = EmployeeForm()
@@ -75,7 +75,7 @@ import MyteamConversations
         precondition(store.inbox.pending == [.init(original.last!, .member(role.id))])
         store.filterGroup(nil)
         store.openMemberMessages(role)
-        precondition(store.groupFilter == role && store.unreadTarget == original.last!)
+        precondition(store.groupFilter == role && store.chat.unreadTarget == original.last!)
         store.inbox.read(original.last!)
         precondition(store.inbox.pending.isEmpty)
         precondition(store.catalog.count == 3)
@@ -89,7 +89,7 @@ import MyteamConversations
                 precondition(store.handlePaletteKey(.confirm))
                 store.draft += entry.session.title
                 precondition(store.handlePaletteKey(.down) && store.handlePaletteKey(.confirm))
-                guard let request = store.branchRequest, case .catalog(let selected) = request.source,
+                guard let request = store.chat.branchRequest, case .catalog(let selected) = request.source,
                       selected.id == entry.id else { preconditionFailure("keyboard selected wrong branch") }
                 store.beginBranch(request, through: 2, history: seed, role: role, choice: ModelChoice(engine: engine))
                 precondition(store.draft == "继续方案" && store.draftReferences.isEmpty)
@@ -104,14 +104,14 @@ import MyteamConversations
                 precondition(prompt.components(separatedBy: "selected-answer").count == 2)
                 precondition(!prompt.contains("dummy999") && !prompt.contains("future-") && !prompt.contains("original-only"))
                 precondition(store.workspace.roles[role]?.thread == before && store.workspace.groupEvents(for: role).map(\.id) == original)
-                let branch = store.activeBranch!
+                let branch = store.chat.activeBranch!
                 let messages = store.workspace.branchEvents(branch.id)
                 precondition(messages.count == 6)
                 let replies = messages.filter { $0.run != nil }
                 precondition(replies.count == 2 && store.inbox.pending == replies.map { .init($0.id, .branch(branch.id)) })
                 store.filterGroup(nil)
                 store.openUnread(store.inbox.pending[0])
-                precondition(store.activeBranch?.id == branch.id && store.unreadTarget == replies[0].id)
+                precondition(store.chat.activeBranch?.id == branch.id && store.chat.unreadTarget == replies[0].id)
                 store.inbox.readAll()
                 guard let firstReply = messages.compactMap(\.run).first else { preconditionFailure("missing branch reply") }
                 let nested = store.workspace.branchTurns(through: firstReply)
@@ -121,7 +121,7 @@ import MyteamConversations
         }
         await store.waitForSaves()
         try await checkUnread(try db.load())
-        let reopened = DemoStore(storage: url)
+        let reopened = AppStore(storage: url)
         configure(reopened)
         precondition(reopened.workspace.chatBranches.count == 9)
         let last = reopened.workspace.chatBranches.first!

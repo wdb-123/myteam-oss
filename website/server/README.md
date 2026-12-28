@@ -38,6 +38,34 @@ node --test website/server/server.test.mjs
 
 想加新事件：前端调用 `MT.track('事件名', { 参数 })`，事件名只能是小写字母、数字和下划线。看板的「事件总览」会自动出现；要放进漏斗或图表，改 `store.mjs` 的 `stats()`。
 
+## 手机遥控：配对与转发
+
+让用户用手机给自己 Mac 上的 Myteam 派活。服务器只做两件事：确认两台设备属于同一个邮箱账号，以及在它们之间转发消息。
+
+- **登记**：Mac 用应用登录（Bearer）后登记为 `mac`，手机用网页登录（Cookie）后登记为 `phone`。一个登录会话对应一台设备，退出登录或会话过期后设备和配对一起失效。
+- **配对**：手机申请连接某台 Mac，必须在 Mac 上确认。同一个邮箱登录只说明是同一个账号，不等于可以遥控。
+- **转发**：消息内容由两端用登记时交换的公钥加密，服务器不解读。对端确认收到后即删除，没取走的最多保留一天。
+- **收消息用长轮询**，最多挂起 50 秒，要小于反向代理的读超时（`deploy/nginx.conf` 里是 60 秒）。设备 75 秒没来轮询算离线。
+
+| 接口 | 谁调用 | 作用 |
+|---|---|---|
+| `POST /api/remote/devices` `{kind, name, publicKey}` | 两端 | 登记或更新本机。换公钥会作废原有配对 |
+| `GET /api/remote/devices` | 两端 | 同账号下的设备、是否在线、和本机的配对状态 |
+| `POST /api/remote/devices/remove` `{id?}` | 两端 | 移除本机，或同账号下的另一台 |
+| `POST /api/remote/links` `{id}` | 手机 | 申请连接一台 Mac |
+| `POST /api/remote/links/approve` `{id}` | Mac | 同意一台手机 |
+| `POST /api/remote/links/remove` `{id}` | 两端 | 解除配对或拒绝申请 |
+| `POST /api/remote/messages` `{to, body}` | 两端 | 给已配对的对端发一条密文，最长 64K 字符 |
+| `GET /api/remote/poll?after=&wait=` | 两端 | 取消息。`after` 是已收到的最后一条编号，服务器据此删除；有新消息或配对变化时立即返回 |
+
+限制：每个账号最多 10 台设备，每台设备最多积压 200 条，每台每分钟最多发 240 条。
+
+服务端事件：`remote_device_add`（登记新设备）、`remote_paired`（配对成功）。
+
+明文包的类型（服务器看不到，只在两端解开）：`hello`、`roster`、`task`、`accepted`、`reply`、`error`，以及 `steps`（任务进行中的最近几步，只发给在线的手机）、`asks`（员工等用户决定的问题，每次是完整清单）、`answer`（手机回答一个问题）。字段定义在 `Sources/MyteamCore/RemoteRelay.swift` 的 `RemotePacket`。
+
+手机页面是 `website/remote.html` 和 `website/remote.js`，地址 `/remote`。本地调试不用启动 Myteam：`node scripts/remote-mock-mac.mjs` 会起一个临时服务器并扮演一台 Mac，按提示在浏览器打开页面登录即可。页面同一时间只保留一个轮询请求（浏览器会让相同地址的请求排队）。
+
 ## 开源仓库数据
 
 看板最下面的「开源仓库」读 GitHub：Star、Fork、关注、未关闭 Issue/PR、每个 Release 的下载量。配了 `GITHUB_TOKEN` 后还有近 14 天的访问人数、克隆人数、来源网站和热门页面。

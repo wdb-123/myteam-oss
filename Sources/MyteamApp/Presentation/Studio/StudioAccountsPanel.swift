@@ -1,6 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamAccounts
+import MyteamStudio
 
 struct StudioAccountsPanel: View {
     @Bindable var studio: StudioSession
@@ -20,7 +20,7 @@ struct StudioAccountsPanel: View {
             Spacer()
         }
         switch item {
-        case .official: WeChatAccountPanel(visible: studio.store.activePage == .studio)
+        case .official: WeChatAccountPanel(visible: studio.host.activePage == .studio)
         case .accounts: LocalSessions()
         case .cloud: CloudChannels()
         }

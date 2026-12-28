@@ -11,11 +11,11 @@ import MyteamCore
     }
 
     static func run(copy: URL) {
-        guard copy.resolvingSymlinksInPath().standardizedFileURL != DemoStore.localFile.resolvingSymlinksInPath().standardizedFileURL,
+        guard copy.resolvingSymlinksInPath().standardizedFileURL != AppStore.localFile.resolvingSymlinksInPath().standardizedFileURL,
               FileManager.default.fileExists(atPath: copy.path) else { exit(2) }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
-        let store = DemoStore(storage: copy)
+        let store = AppStore(storage: copy)
         guard store.live && !store.locked else { exit(2) }
         var images = [ChatAttachment]()
         func collect(_ files: [ChatAttachment]?) {

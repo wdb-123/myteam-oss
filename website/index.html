@@ -8,7 +8,9 @@
 <meta name="theme-color" content="#0a1018">
 <meta property="og:title" content="Myteam｜Mac 上的 AI 团队工作台">
 <meta property="og:description" content="用顶尖的 AI 员工，为你创造价值。在一个群聊里调度 Codex、Cursor 和 Claude Code。">
-<meta property="og:image" content="assets/myteam-icon.png">
+<link rel="canonical" href="https://myteam.sale/">
+<meta property="og:url" content="https://myteam.sale/">
+<meta property="og:image" content="https://myteam.sale/assets/myteam-icon.png">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/myteam-icon.png">
 <link rel="stylesheet" href="styles.css?v=film6">
@@ -25,6 +27,7 @@
     <a href="#flow">工作流程</a>
     <a href="#features">能力</a>
     <a href="#download">下载</a>
+    <a href="guide.html">使用说明</a>
     <a href="#faq">常见问题</a>
   </nav>
   <a class="gh-link" href="https://github.com/wdb-123/myteam-oss" target="_blank" rel="noopener" data-track="github" aria-label="GitHub 源代码" title="GitHub 源代码"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
@@ -48,12 +51,12 @@
   <!-- 滚动播放：左侧文字随滚动切换章节，右侧 Mac 演示片跟着跳到对应片段 -->
   <section class="story" id="flow">
     <div class="hero">
-      <p class="eyebrow"><span class="dot"></span>macOS AI 团队工作台</p>
+      <p class="eyebrow"><span class="dot"></span>Mac 公开测试版 · 未经 Apple 公证</p>
       <h1><span>用顶尖的 AI 员工，</span><br><em><span>为你创造价值。</span></em></h1>
       <p class="lead">在一个群聊里调度 Codex、Cursor 和 Claude Code。为每个岗位选好工具，说出需求，AI 秘书分派任务，你在同一屏查看进度和结果。</p>
       <div class="cta">
         <a class="btn btn-lg" href="#download" data-download data-track="hero"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>下载 Mac 版</a>
-        <a class="btn btn-ghost btn-lg" href="#step-02" data-cta="hero_flow">看一次团队分工 ↓</a>
+        <a class="btn btn-ghost btn-lg" href="guide.html" data-cta="hero_guide">使用说明 →</a>
       </div>
       <ul class="tools" aria-label="支持的 AI 工具">
         <li>Codex</li><li>Cursor</li><li>Claude Code · Cage</li>
@@ -162,6 +165,7 @@
       <img src="assets/myteam-icon.png" alt="Myteam 图标" width="96" height="96">
       <div class="download-info">
         <h2>下载 Myteam</h2>
+        <p class="sub">公开测试版 · 未经 Apple 公证<br><a href="guide.html#install">安装与校验</a> · <a href="guide.html#backup">升级前备份</a> · <a href="guide.html#phone">连接 iPhone</a></p>
         <p class="version" id="dl-version">正在准备首个公开版本</p>
         <p class="sub" id="dl-sub">macOS 14 或更高版本 · Apple 芯片（M 系列）</p>
         <div class="cta">
@@ -178,8 +182,8 @@
         <h3>安装</h3>
         <ol>
           <li>打开下载的安装包，把 Myteam 拖到「应用程序」。</li>
-          <li>首次打开如提示「无法验证开发者」，前往「系统设置 → 隐私与安全性」，在底部点「仍要打开」。</li>
-          <li>在「电脑」页检查 Codex、Cursor 或 Cage 的登录状态，给员工选好工具即可开工。</li>
+          <li>首次打开前请对照 SHA-256 校验安装包。系统提示无法验证开发者时，请先阅读<a href="guide.html#install">安装说明</a>。</li>
+          <li>点工作台右上角的 AI 状态，在「连接设置」检查 Codex、Cursor 或 Cage 的登录状态，给员工选好工具即可开工。</li>
         </ol>
       </div>
       <div>
@@ -187,7 +191,7 @@
         <ul>
           <li>在本机安装并登录你要用的工具：Codex CLI、Cursor 或 Claude Code（通过 Cage）。</li>
           <li>需要编辑项目时，在员工设置中绑定目录并授权「工作区读写」。</li>
-          <li>更新时下载新版覆盖即可。新版升级数据库后，旧版无法再打开同一份数据。</li>
+          <li>更新前在「设置 → 历史与备份」备份团队数据。等任务结束，退出旧版再安装。数据库升级后，回退需要旧备份。</li>
         </ul>
       </div>
     </div>
@@ -200,6 +204,10 @@
 
   <section class="faq" id="faq">
     <h2 class="section-title">常见问题</h2>
+    <details>
+      <summary>如何读论文、做批注，或在手机上继续阅读？</summary>
+      <p>在 Mac「文献」添加 arXiv 链接或本地 PDF，选中原文即可批注或请员工带读。Mac 在线时，已配对的 iPhone 可在「资料 → 文献」按研究方向查找并逐页阅读。iPhone 客户端目前需用 Xcode 安装。详见<a href="guide.html#papers">文献使用说明</a>。</p>
+    </details>
     <details>
       <summary>Mac 上怎么把三个 AI 编程工具放在同一个工作台？</summary>
       <p>在 Myteam 中为成员指定工作目录和 AI 工具。例如研发用 Codex，产品用 Claude Code，另一位成员用 Cursor。使用前需要在本机安装相应工具并完成登录。</p>

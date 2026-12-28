@@ -1,6 +1,8 @@
 import SwiftUI
 import MyteamCore
+import MyteamDesktop
 import MyteamNavigation
+import MyteamStudio
 
 extension LaunchMyteam {
     private static func studioPage(_ mode: String) -> StudioSession.Tab {
@@ -21,10 +23,11 @@ extension LaunchMyteam {
         application.setActivationPolicy(.accessory)
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Myteam-render-\(UUID())")
         defer { if mode == "--render-attachment" { try? FileManager.default.removeItem(at:temp) } }
-        let store = mode == "--render-attachment" ? try! sentPhotoFixture(temp,direct:true).0 : DemoStore(storage: copy?.0)
+        let store = mode == "--render-attachment" ? try! sentPhotoFixture(temp,direct:true).0 : AppStore(storage: copy?.0)
         store.classic = mode.hasPrefix("--render-classic") || ProcessInfo.processInfo.environment["MYTEAM_CLASSIC"] != nil
         let folded = ProcessInfo.processInfo.environment["MYTEAM_FOLDED"] ?? ""
-        store.navigate(to: copy?.1 ?? ["--render-books":.books,"--render-customers":.customers,"--render-projects":.projects,"--render-project-run":.projects,"--render-project-new":.projects,"--render-classic-project":.projects][mode] ?? .desk)
+        store.navigate(to: copy?.1 ?? ["--render-books":.books,"--render-customers":.customers,"--render-projects":.projects,"--render-project-run":.projects,"--render-project-new":.projects,"--render-classic-project":.projects,"--render-desktops":.desktops][mode] ?? .desk)
+        if mode == "--render-desktops" { PageBenchmark.desktopFixture() }
         if copy != nil { store.status = [.codex:"已登录",.cursor:"已登录",.claude:"已登录"]; if store.infoTab == "devices" { store.snapshotDevices(temp) } }
         else if mode == "--render-demo" { store.snapshotExample() }
         else if mode == "--render-chat", ProcessInfo.processInfo.environment["MYTEAM_SECRETARY"] == "1" {
@@ -116,7 +119,7 @@ extension LaunchMyteam {
             store.balances.preview()
         }
         if let draft = ProcessInfo.processInfo.environment["MYTEAM_DRAFT"] { store.draft = draft }
-        if !store.live { store.demoChatExpanded = !["chat", "both"].contains(folded) }
+        if !store.live { store.chat.demoChatExpanded = !["chat", "both"].contains(folded) }
         store.classicRails.leftCollapsed = ["left", "rails"].contains(folded)
         store.classicRails.rightCollapsed = ["right", "rails"].contains(folded)
         store.classicRails.focused = folded == "focus"
@@ -150,6 +153,7 @@ extension LaunchMyteam {
         case "--render-routine": NSSize(width:600,height:560)
         case "--render-status": NSSize(width:402,height:680)
         case "--render-setup": NSSize(width:560,height:480)
+        case "--render-desktop-pair": NSSize(width:560,height:560)
         case "--render-memory": NSSize(width:800,height:480)
         case "--render-attachment": NSSize(width:1140,height:1040)
         case "--render-products","--render-supply","--render-voice": NSSize(width:1100,height:820)
@@ -180,10 +184,19 @@ extension LaunchMyteam {
         case "--render-routine": AnyView(RoutineEditor(store:store,item:store.routines[0],fromChat:true))
         case "--render-status": AnyView(AIStatusPanel(store:store) {})
         case "--render-setup": AnyView(SetupPanel(store:store))
+        case "--render-desktop-pair":
+            // MYTEAM_PAIR_STEP=2 shows the password step for a filled-in card. No key is generated there.
+            AnyView(DesktopPairingSheet(store: store, profile: {
+                var card = DesktopProfile()
+                if ProcessInfo.processInfo.environment["MYTEAM_PAIR_STEP"] == "2" {
+                    card.name = "家里的电脑"; card.host = "192.0.2.24"; card.user = "alex"
+                }
+                return card
+            }()) { _ in })
         case "--render-memory": AnyView(MemoryPanel(store:store).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
-        case "--render-products": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.products).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
-        case "--render-supply": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.supply).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
-        case "--render-voice": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.voice).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
+        case "--render-products": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.constant(.products)).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
+        case "--render-supply": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.constant(.supply)).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
+        case "--render-voice": AnyView(OperationsPanel(store:store,compose:{ _ in },section:.constant(.voice)).padding(16).background(Palette.canvas).foregroundStyle(Palette.ink))
         case "--render-skills": AnyView(CapabilityPanel(store:store,compose:{ _ in }))
         default: AnyView(WorkbenchWindow(store:store))
         }

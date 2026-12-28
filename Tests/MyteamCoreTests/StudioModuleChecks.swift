@@ -1,11 +1,7 @@
 import Foundation
 @preconcurrency import AVFoundation
 import MyteamCore
-import MyteamVideo
-import MyteamAssets
-import MyteamChannels
-import MyteamPublishing
-import MyteamAccounts
+import MyteamStudio
 
 @MainActor func checkStudioModules() async throws {
     var draft = Campaign()

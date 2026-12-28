@@ -1,6 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamAssets
+import MyteamStudio
 
 extension StudioSession {
     func chooseFolder() {

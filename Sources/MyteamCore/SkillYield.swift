@@ -22,6 +22,15 @@ public struct TokenUsage: Sendable, Equatable, Codable {
                   let value = Int(n.stringValue), (0...1_000_000_000).contains(value) else { return nil }
             return value
         }
+        // Cursor stream-json gives cache reads and writes separately. Its reasoning
+        // tokens already belong to the output count.
+        if engine == .cursor, usage["inputTokens"] != nil {
+            guard let input = count("inputTokens"), let output = count("outputTokens"),
+                  usage["cacheReadTokens"] == nil || count("cacheReadTokens") != nil,
+                  usage["cacheWriteTokens"] == nil || count("cacheWriteTokens") != nil else { return nil }
+            let reads = count("cacheReadTokens")
+            return TokenUsage(input: input + (reads ?? 0) + (count("cacheWriteTokens") ?? 0), cached: reads, output: output)
+        }
         guard var input = count("input_tokens"), let output = count("output_tokens") else { return nil }
         let key = engine == .claude ? "cache_read_input_tokens" : "cached_input_tokens"
         let cached = count(key)
@@ -107,7 +116,7 @@ public struct SkillRun: Sendable, Equatable, Codable, Identifiable {
     public var yuan: Decimal?
     public var evidence: String?
 
-    public init(run: Run, methods: [Capability], engine: Engine, usage: TokenUsage?, comparison: SkillComparison? = nil, review: Bool = false, date: Date = Date(), projectID: UUID? = nil, work: Initiative.Work? = nil) {
+    public init(run: Run, methods: [Capability], engine: Engine, modelID: String? = nil, usage: TokenUsage?, comparison: SkillComparison? = nil, review: Bool = false, date: Date = Date(), projectID: UUID? = nil, work: Initiative.Work? = nil) {
         id = run.id
         self.date = date
         self.review = review || comparison != nil
@@ -116,7 +125,7 @@ public struct SkillRun: Sendable, Equatable, Codable, Identifiable {
         self.work = work
         member = run.assignment.role.id
         label = methods.isEmpty ? "缺少适用技能" : methods.map(\.versionLabel).joined(separator: " + ")
-        model = ModelChoice(engine: engine, id: run.assignment.modelChoice?.id).label
+        model = ModelChoice(engine: engine, id: run.assignment.modelChoice?.id ?? modelID).label
         self.usage = usage
         self.comparison = comparison
     }

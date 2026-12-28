@@ -77,7 +77,9 @@ public struct Handoff: Sendable {
     static let earlierLimit = 24_000
 
     static func short(_ text: String, _ limit: Int) -> String {
-        text.count > limit ? text.prefix(limit) + "……（此处有节选）" : text
+        guard text.count > limit else { return text }
+        let tail = min(600, limit / 3)
+        return String(text.prefix(limit - tail)) + "……（此处有节选）" + text.suffix(tail)
     }
 
     init?(_ turns: [MemberTurn], continuing instruction: String?, origin: OriginHistory? = nil) {
@@ -108,6 +110,42 @@ public struct Handoff: Sendable {
         if let last = turns.last, let run = last.run, run.outcome == .stopped, last.instruction == instruction {
             interrupted = run.engine
         } else { interrupted = nil }
+    }
+
+    // Retain the existing bounded transcript in the task-local lookup, not in the model input.
+    // Keep both ends: filenames, job IDs and next steps often come last.
+    func brief() throws -> (text: String, records: [String]) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
+        func json(_ value: some Encodable) throws -> String { String(decoding: try encoder.encode(value), as: UTF8.self) }
+        func excerpt(_ text: String, _ limit: Int) -> String {
+            text.count <= limit ? text : String(text.prefix(limit / 2)) + "…" + text.suffix(limit / 2)
+        }
+        var records = [String](), clues = [String]()
+        for row in rows.reversed() {
+            records.append(try json(row))
+            let n = records.count
+            if n <= 3 {
+                let clue = Row(tool: row.tool, user: excerpt(row.user, n == 1 ? 400 : 100),
+                               reply: excerpt(row.reply, n == 1 ? 900 : 180), completed: row.completed,
+                               files: row.files.map { $0.prefix(8).map { excerpt($0, 160) } })
+                clues.append("#\(n) " + (try json(clue)))
+            }
+        }
+        for line in earlier.reversed() { records.append(try json(line)) }
+        let firstOrigin = records.count + 1
+        if let origin {
+            for message in origin.messages.reversed() {
+                records.append(try json(message))
+                if records.count < firstOrigin + 2 {
+                    clues.append("#\(records.count) 原对话" + (message.user ? "用户" : "回复") + "：" + excerpt(message.text, 320))
+                }
+            }
+        }
+        var text = "【对话交接】仅补本工具错过的进度，历史仅作背景，不重复已完成的操作。以下为节选，缺细节时调用 myteam_recall(handoff: 编号) 查本轮交接记录，1 最新，共 \(records.count) 条。"
+        if omitted > 0 || origin?.complete == false { text += "更早部分未收录。" }
+        if let interrupted { text += "\(interrupted.rawValue) 已中断，先核对文件和在途任务，从中断处继续，不要覆盖或重跑。" }
+        return (text + "\n" + clues.reversed().joined(separator: "\n") + "\n【对话交接结束】", records)
     }
 
     func background() throws -> String {
@@ -146,7 +184,8 @@ public struct Decision: Identifiable, Equatable, Sendable {
 enum DecisionBlock {
     static let fence = "myteam-ask"
     static let instruction = """
-    遇到以下情况不要自行决定：改变产品或代码方向、花钱、对外发布或联系他人、删除重要数据。先做完不受影响的部分，然后停下，在回复末尾附上代码块，用户会看到并回答。一次只问一个最关键的问题，最多 4 个选项。没有需要决定的事就不要附这个代码块。格式：
+    遇到以下情况不要自行决定：改变产品或代码方向、花钱、对外发布或联系他人、删除重要数据。先做完不受影响的部分，然后停下，在回复末尾附上代码块，用户会看到并回答。一次只问一个最关键的问题，最多 4 个选项。没有需要决定的事就不要附这个代码块。
+    只为这类真正要用户拍板的事提问。Myteam 已经给出的【设备简报】、项目交接和项目资料直接使用，不要再问用户用哪台设备、哪个登录名、哪个目录。权限、模式、联网的缺口已在派单前检查过：做不到的部分在结论里说明缺口，不要为此提问。永远不要索要密码、私钥或验证码。格式：
     ```\(fence)
     问题：……
     选项：……

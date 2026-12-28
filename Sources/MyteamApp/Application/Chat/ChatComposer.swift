@@ -4,7 +4,7 @@ import MyteamCore
 
 typealias Plan = MyteamChat.Plan
 
-extension DemoStore {
+extension AppStore {
     var plan: Plan? {
         get { chat.plan }
         set { chat.plan = newValue }
@@ -62,8 +62,8 @@ extension DemoStore {
         guard chat.select(member, live: live) else { return }
         leaveBranch()
         clearEmptyMentionForDirectChat()
-        if !live { demoChatExpanded = true }
-        if expandedRole != nil { expandedRole = nil }
+        if !live { chat.demoChatExpanded = true }
+        if employees.expandedRole != nil { employees.expandedRole = nil }
     }
 
     // A bare picker token isn't a message. Never discard text or retarget files.
@@ -99,7 +99,7 @@ extension DemoStore {
         return active.filter { rest.hasPrefix($0.title) }.max { $0.title.count < $1.title.count }
     }
 
-    var chatModel: ModelChoice? { activeBranch?.choice ?? chat.model(in: workspace) }
+    var chatModel: ModelChoice? { chat.activeBranch?.choice ?? chat.model(in: workspace) }
 
     func chooseModel(_ choice: ModelChoice?) {
         guard live, !locked, plan == nil else { return }
@@ -141,7 +141,7 @@ extension DemoStore {
     var pendingMention: Range<String.Index>? {
         guard let start = SecretaryRouter.mentionStarts(in: draft).last else { return nil }
         let query = draft[draft.index(after: start)...]
-        guard !query.contains(where: { $0.isWhitespace || "\u{200B}\u{FEFF}:：,，、;；。".contains($0) }) else { return nil }
+        guard !query.contains(where: { $0.isWhitespace || $0 == "。" || SecretaryRouter.mentionEndMarks.contains($0) }) else { return nil }
         return start..<draft.endIndex
     }
 
@@ -157,8 +157,8 @@ extension DemoStore {
             } else {
                 draft = token + draft
             }
-            if !live { demoChatExpanded = true }
-            expandedRole = nil
+            if !live { chat.demoChatExpanded = true }
+            employees.expandedRole = nil
         } else { direct(to: role) }
         navigate(to: .desk)
     }
@@ -175,8 +175,8 @@ extension DemoStore {
         let filtered = groupFilter != nil
         if filtered { filterGroup(role) }
         draft = SecretaryRouter(roster: workspace.employees, secretary: workspace.secretary).replacingRecipient(in: draft, with: filtered ? nil : role)
-        if !live { demoChatExpanded = true }
-        if expandedRole != nil { expandedRole = nil }
+        if !live { chat.demoChatExpanded = true }
+        if employees.expandedRole != nil { employees.expandedRole = nil }
     }
 
     func retry(_ task: Assignment) {
@@ -190,8 +190,38 @@ extension DemoStore {
         } else if groupFilter != nil { filterGroup(employee) }
         draft = "@\(employee.title) \(task.instruction)"
         try? commit { $0.projectReferences = task.references }
-        if !live { demoChatExpanded = true }
+        if !live { chat.demoChatExpanded = true }
         if live { navigate(to: .desk) }
-        expandedRole = nil
+        employees.expandedRole = nil
+    }
+}
+
+// Chat state lives in `chat`. These forwarders are kept for uncommitted
+// AccountPanel/MyteamApp work: the colleague's Shell/Workbench*.swift still
+// reads them on the root. New code uses `store.chat.x`.
+extension AppStore {
+    var unreadTarget: UUID? {
+        get { chat.unreadTarget }
+        set { chat.unreadTarget = newValue }
+    }
+    var demoChatExpanded: Bool {
+        get { chat.demoChatExpanded }
+        set { chat.demoChatExpanded = newValue }
+    }
+    var branchRequest: BranchRequest? {
+        get { chat.branchRequest }
+        set { chat.branchRequest = newValue }
+    }
+    var activeBranch: ConversationBranch? {
+        get { chat.activeBranch }
+        set { chat.activeBranch = newValue }
+    }
+    var pendingHistory: BranchHistory? {
+        get { chat.pendingHistory }
+        set { chat.pendingHistory = newValue }
+    }
+    var groupSecretaryTurn: SecretaryTurn? {
+        get { chat.groupSecretaryTurn }
+        set { chat.groupSecretaryTurn = newValue }
     }
 }

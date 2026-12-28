@@ -1,7 +1,7 @@
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     @discardableResult func addReference(_ reference: ConversationReference) -> Bool {
         guard live, !locked, plan == nil else { return false }
         if draftReferences.contains(where: { $0.id == reference.id }) { return true }

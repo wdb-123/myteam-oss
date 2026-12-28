@@ -43,7 +43,7 @@ public struct DeviceRequest: Equatable, Sendable {
     }
 
     public static let guidance = """
-    技术员工需要核对远程设备时，可申请由 Myteam 在本机用已存密码执行一次 SSH 只读检查。确认目标后，在 myteam-ask 代码块只写一行“问题：设备检查 用户名@主机:端口 检查项”。检查项只能写验证登录、磁盘空间、系统负载、显卡状态之一。仅按用户当前要求申请，未知账号或地址先问清，勿索要密码。收到检查结果再继续。
+    技术员工需要核对远程设备时，可申请由 Myteam 在本机用已存密码执行一次 SSH 只读检查。确认目标后，在 myteam-ask 代码块只写一行“问题：设备检查 用户名@主机:端口 检查项”。检查项只能写验证登录、磁盘空间、系统负载、显卡状态之一。仅按用户当前要求申请，账号和地址用【设备简报】里的，简报没有时才问一次，勿索要密码。收到检查结果再继续。
     """
 
     public func allowed(_ decision: Decision, in workspace: Workspace) -> Bool {

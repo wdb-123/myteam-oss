@@ -3,6 +3,8 @@ import MyteamCore
 
 extension LaunchMyteam {
     @MainActor static func verifyMarkdown() {
+        let paperLinks = ReplyDocument.parse("正文 https://arxiv.org/abs/2601.12345\n\n|论文|\n|---|\n|[读全文](https://arxiv.org/pdf/2601.12345v2.pdf)|")
+        precondition(paperLinks.chatParts.count == 2 && paperLinks.chatParts.allSatisfy { $0.page == nil }, "paper links in prose and tables stay in Myteam")
         let source = "# 成本分析\n\n> 核心结论：成本上升。\n\n单位为万元。\n\n|年度|成本|\n|---|---|\n|2024|50|\n|2025|63|\n|2026|80|"
             + String(repeating: "\n\n成本明细及计算依据。", count: 50) + "\n\n## 附录"
         let document = ReplyDocument.parse(source)
@@ -38,7 +40,15 @@ extension LaunchMyteam {
               case .text(let end,_) = media.blocks[3].content, String(end.characters) == "附录",
               media.reportCharts.isEmpty else { fatalError("Report media order") }
         let widths = ReplyTable.sizes(cells, available:420, fontSize:15)
-        precondition(widths.count == 2 && abs(widths.reduce(0,+) - 420) < 0.1)
+        precondition(widths.count == 2 && widths.reduce(0,+) < 420, "A report table hugs its content")
+        // The two tables from a real report: short cells stay together on a wide page.
+        let models = [["项目","Q-VLA","W-WAM"],["主干模型","Qwen3-VL-8B","Wan2.2-TI2V-5B"],["动作专家","638M","638M"],
+                      ["训练阶段预测未来画面","否","是"],["推理阶段生成未来画面","否","否"]].map { $0.map { AttributedString($0) } }
+        let scores = [["测试","VLA","WAM"],["标准实机任务","72%","78%"],["存在干扰物的实机任务","26.67%","40%"]].map { $0.map { AttributedString($0) } }
+        for table in [models, scores] {
+            let fit = ReplyTable.sizes(table, available:960, fontSize:15)
+            precondition(fit.reduce(0,+) < 600 && fit.allSatisfy { $0 <= 260 }, "Report table columns follow their content, not the page width")
+        }
         precondition(ReplyTable.sizes(cells,available:100,fontSize:15).reduce(0,+) >= 128)
         print("PASS: single report, inline plot, adaptive table, picture, movie and appendix")
         for view in [MarkdownReply(source), MarkdownReply(source, report: true)] {
@@ -105,6 +115,9 @@ extension LaunchMyteam {
         precondition(sum.image.size.height > fraction.image.size.height && sum.image.size.width > 30)
         precondition(MathFormula.render(.init(tex: "\\frac{a+b}{c_1}", display: false), size: 14).image === fraction.image,
                      "Rendered formulas are cached")
+        for name in ["lVert", "rVert", "lvert", "rvert", "lbrack", "rbrack", "preceq", "bigvee", "leadsto"] {
+            precondition(MathParser.symbols[name] != nil, "\\\(name) is a known symbol, not printed as a command name")
+        }
         var parser = MathParser("\\frac{a}{b} + \\sqrt{x}")
         guard case .fraction = parser.parse().first else { fatalError("\\frac parses as a fraction") }
         let page = ReplyDocument.parse(String(repeating: "长段落。\n\n", count: 30) + "公式 $E=mc^2$ 结束").chatParts.first!.page!
@@ -138,7 +151,31 @@ extension LaunchMyteam {
         precondition(MermaidGraph("graph LR\nA --> B")!.nodes[1].frame.minX > MermaidGraph("graph LR\nA --> B")!.nodes[0].frame.maxX)
         precondition(MermaidGraph("sequenceDiagram\nA->>B: hi") == nil)
         precondition(ChatCode(source: "graph TD\nA-->B\n", language: "mermaid", diagram: nil).graph != nil)
-        print("PASS: CJK code alignment, fixed line height, horizontal scroll, copy and Mermaid flowcharts")
+        // A feedback loop keeps its entry on top instead of sinking it below the loop.
+        let loop = MermaidGraph("flowchart TD\nS[传感器] --> H[采集]\nH --> I[推理]\nI --> U[执行]\nU --> H")!
+        precondition(loop.nodes[0].frame.maxY < loop.nodes[1].frame.minY && loop.nodes[1].frame.maxY < loop.nodes[3].frame.minY,
+                     "Mermaid cycle keeps sources on top")
+        // Subgraphs get a titled frame around their members.
+        let grouped = MermaidGraph("flowchart TD\nA --> B\nsubgraph SO[\"C++ 推理 SO\"]\nB --> C\nend")!
+        precondition(grouped.clusters.count == 1 && grouped.clusters[0].title == "C++ 推理 SO" &&
+                     grouped.clusters[0].frame.contains(grouped.nodes[2].frame), "Mermaid subgraph frame")
+        // A long edge runs in its own lane, never through the boxes it skips.
+        let skip = MermaidGraph("flowchart TD\nA --> B\nB --> C\nC --> D\nA --> D")!
+        for piece in skip.routes[3].pieces {
+            for t in stride(from: CGFloat(0), through: 1, by: 0.1) {
+                let c1 = piece.c1 ?? piece.a, c2 = piece.c2 ?? piece.b, u = 1 - t
+                let p = CGPoint(x: u*u*u*piece.a.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*piece.b.x,
+                                y: u*u*u*piece.a.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*piece.b.y)
+                precondition(!skip.nodes[1].frame.insetBy(dx: 2, dy: 2).contains(p) && !skip.nodes[2].frame.insetBy(dx: 2, dy: 2).contains(p),
+                             "Mermaid long edge avoids boxes")
+            }
+        }
+        // Chat tables size columns by content instead of splitting the row evenly.
+        let short = [NSAttributedString(string: "Qx"), NSAttributedString(string: "0.012")]
+        precondition(ChatPage.columns([short, short], available: 700).reduce(0, +) < 200, "Chat table hugs its content")
+        precondition(ChatPage.columns([[NSAttributedString(string: String(repeating: "长文本", count: 80))]], available: 300).map { abs($0 - 300) <= 1 } == [true],
+                     "Long table text wraps within the chat width")
+        print("PASS: CJK code alignment, fixed line height, horizontal scroll, copy, Mermaid layout and compact tables")
 
         // The dispatch line, quote and 换人 go away once the task ends; automatic and forwarded work keep it.
         precondition(AssignmentLine.shows(automatic: false, forwarded: false, branch: false, active: true, live: true))

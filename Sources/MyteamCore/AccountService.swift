@@ -1,8 +1,8 @@
 import Foundation
-import Security
 
 /// Myteam 账号：与官网共用的邮箱验证码登录，以及登录后的启动统计。
-/// 服务端见 website/server。只发送账号和使用统计，从不发送聊天、任务或项目内容。
+/// 服务端见 website/server。这里只发送账号和使用统计，从不发送聊天、任务或项目内容。
+/// 用户开启「允许手机遥控」后，任务和回复会加密经同一台服务器转发，见 RemoteRelay.swift。
 public struct AccountUser: Sendable, Codable, Equatable {
     public let id: Int
     public let email: String
@@ -20,7 +20,7 @@ public struct AccountLogin: Sendable, Equatable {
     public let isNew: Bool
 }
 
-private final class AccountNoForward: NSObject, URLSessionTaskDelegate {
+final class AccountNoForward: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -149,42 +149,7 @@ public struct AccountAPI: Sendable {
     }
 }
 
-/// 登录令牌存在钥匙串，仅本机、解锁后可读，不随 iCloud 同步。
-public enum AccountKeychain {
-    static let service = "local.myteam.staff.account.v1"
-    static let account = "session"
-
-    private static func query() -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
-    }
-
-    public static func token() -> String? {
-        var q = query()
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    public static func save(_ token: String) throws {
-        let data = Data(token.utf8)
-        var add = query()
-        add[kSecValueData as String] = data
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        add[kSecAttrSynchronizable as String] = false
-        var status = SecItemAdd(add as CFDictionary, nil)
-        if status == errSecDuplicateItem {
-            status = SecItemUpdate(query() as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        }
-        guard status == errSecSuccess else { throw ClientError("无法把登录状态保存到钥匙串（\(status)）。") }
-    }
-
-    public static func remove() {
-        _ = SecItemDelete(query() as CFDictionary)
-    }
-}
-
+#if os(macOS) && !PHONE_TEST
 /// 启动统计：仅在已登录且用户没关闭「发送使用统计」时发送一条 app_launch。
 public enum UsageReporter {
     public static let enabledKey = "myteam.account.usageStats"
@@ -227,8 +192,9 @@ public enum UsageReporter {
         ["build": build, "os": deviceName, "arch": chip]
     }
 
-    public static func reportLaunch(api: AccountAPI = AccountAPI(), token: String? = AccountKeychain.token()) async {
-        guard enabled, let token, !appVersion.isEmpty else { return }
+    public static func reportLaunch(api: AccountAPI = AccountAPI()) async {
+        guard enabled, !appVersion.isEmpty, let token = try? await AccountSession.shared.token() else { return }
         try? await api.send(event: "app_launch", props: launchProps(), token: token, installID: installID, appVersion: appVersion)
     }
 }
+#endif

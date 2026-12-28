@@ -1,8 +1,12 @@
 import Foundation
 import MyteamCore
+import MyteamDesktop
 
 func checkDesktop() throws {
     var profile = DesktopProfile()
+    profile.host = "alex"
+    profile.user = "10.1.2.3"
+    precondition((try? profile.sshOptions()) == nil)
     profile.host = "workstation.local"
     profile.user = "tester"
     profile.vncPort = 5901
@@ -28,6 +32,17 @@ func checkDesktop() throws {
     let auth = greeting + Data([2,1,2]) + Data(0...15)
     let server = auth + Data([0,0,0,0, 0,2,0,2]) + Data(count: 20)
     let flv = Data([70,76,86,1,1,0,0,0,9,0,0,0,0])
+    for flag: UInt8 in [0,1] {
+        var raw = Data("MTL1".utf8) + Data([7,128,4,56,flag,1]) + flv
+        let pipe = DesktopStream(receive: { defer { raw.removeAll() }; return raw }, send: { _ in preconditionFailure() })
+        let status = try pipe.startLinux()
+        precondition(status.mayControl == (flag == 1) && status.gpu && pipe.desktopSize.width == 1920 && pipe.desktopSize.height == 1080)
+        try pipe.startVideo()
+    }
+    for code in ["DENY", "OFFL", "FAIL", "RFB "] {
+        let pipe = DesktopStream(receive: { Data(code.utf8) }, send: { _ in preconditionFailure() })
+        precondition((try? pipe.startLinux()) == nil)
+    }
     let metadata = Data([18,0,0,1, 0,0,0,0, 0,0,0,65, 0,0,0,12])
     let config = Data([9,0,0,6, 0,0,0,0, 0,0,0, 23,0,0,0,0,8, 0,0,0,17])
     let access = Data([9,0,0,7, 0,0,0,0, 0,0,0, 39,1,0,0,0,9,7, 0,0,0,18])
@@ -162,4 +177,85 @@ func checkDesktop() throws {
     let resized = try legacy.nextFrame()
     precondition(resized.width == 3 && resized.height == 1 && resized.pixels.count == 12)
     print("PASS: SSH validation, RFB auth, FLV/AVC framing, pipelining, Tight, zlib, CopyRect, raw, Hextile, resize, bounds, input")
+    try checkDesktopPairing()
+}
+
+func checkDesktopPairing() throws {
+    let raw = Data([0, 0, 0, 11]) + Data("ssh-ed25519".utf8) + Data([0, 0, 0, 32]) + Data(repeating: 7, count: 32)
+    let blob = raw.base64EncodedString()
+    let key = try DesktopPairing.key("ssh-ed25519 \(blob) Myteam-Desktop\n")
+    precondition(key.blob == blob && key.id.count == 64 && key.id.allSatisfy(\.isHexDigit))
+    precondition((try? DesktopPairing.key("ssh-rsa \(blob)")) == nil && (try? DesktopPairing.key("ssh-ed25519 AAAA")) == nil)
+
+    // The code is the start of OpenSSH's SHA256 fingerprint, compared without case or dashes.
+    let code = DesktopPairing.code(hostKeyBlob: blob)!
+    precondition(code.count == 12 && code == code.uppercased())
+    precondition(DesktopPairing.normalize(DesktopPairing.display(code).lowercased()) == code)
+    precondition(DesktopPairing.display("ABCDEFGHIJKL") == "ABCD-EFGH-IJKL")
+    let scan = "# office:2222 SSH-2.0\n[office]:2222 ssh-rsa AAAA\n[office]:2222 ssh-ed25519 \(blob)\n"
+    precondition(DesktopPairing.scanned(scan, host: "office", port: 2222)?.line == "[office]:2222 ssh-ed25519 \(blob)")
+    precondition(DesktopPairing.scanned(scan, host: "office", port: 2222)?.code == code)
+    precondition(DesktopPairing.scanned(scan, host: "other", port: 2222) == nil)
+    precondition(DesktopPairing.scanned("office ssh-ed25519 \(blob)", host: "office", port: 22)?.line == "office ssh-ed25519 \(blob)")
+
+    let jpeg = Data([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
+    let encoded = jpeg.base64EncodedString()
+    precondition(DesktopPairing.thumbnail(Data("MYTEAM-THUMB\n\(encoded.prefix(4))\n\(encoded.dropFirst(4))\n".utf8)) == .image(jpeg))
+    precondition(DesktopPairing.thumbnail(Data("MYTEAM-THUMB\r\n\(Data([1, 2, 3, 4]).base64EncodedString())".utf8)) == .invalid)
+    precondition(DesktopPairing.thumbnail(Data("MYTEAM-NOSCREEN\n".utf8)) == .noScreen)
+    precondition(DesktopPairing.thumbnail(Data("MYTEAM-REVOKED\n".utf8)) == .revoked)
+    precondition(DesktopPairing.thumbnail(Data("MYTEAM-WAYLAND\n".utf8)) == .offline)
+    precondition(DesktopPairing.thumbnail(Data()) == .invalid)
+
+    // Commands carry only the public key and fixed text, and grant a single loopback desktop port.
+    for os in DesktopOS.allCases {
+        let command = DesktopPairing.command(for: os, key: key, vncPort: 5900)
+        precondition(command.contains(blob) && command.contains("Myteam-Link-\(key.id)"))
+        precondition(command.contains(#"permitopen="127.0.0.1:5900""#) && command.contains("restrict,"))
+        precondition(!command.contains("PRIVATE KEY") && !command.lowercased().contains("password"))
+    }
+    let unix = DesktopPairing.command(for: .linux, key: key, vncPort: 5900)
+    precondition(unix.hasPrefix("sh <<'MYTEAM'\n") && unix.hasSuffix("\nMYTEAM"))
+    precondition(unix.contains("\nLINK\n") && !unix.contains("eval ") && !unix.contains("$SSH_ORIGINAL_COMMAND\n"))
+    // Optional: write the commands out so they can be run against a scratch HOME.
+    if let dump = ProcessInfo.processInfo.environment["MYTEAM_PAIRING_DUMP"] {
+        for os in DesktopOS.allCases {
+            try DesktopPairing.command(for: os, key: key, vncPort: 5900)
+                .write(toFile: dump + "/pair-" + os.rawValue + ".txt", atomically: true, encoding: .utf8)
+        }
+    }
+    let windows = DesktopPairing.command(for: .windows, key: key, vncPort: 5900)
+    precondition(windows.contains("\n'@\n") && windows.contains("administrators_authorized_keys"))
+    precondition(windows.contains(#"-File \"' + (Join-Path $d 'link.ps1') + '\" \#(key.id)""#))
+
+    // Password pairing sends the same script on stdin and reads a fixed marker back.
+    precondition(DesktopPairing.runner(for: .linux) == "sh -s" && DesktopPairing.runner(for: .mac) == "sh -s")
+    let runner = DesktopPairing.runner(for: .windows)
+    let decoded = [UInt8](Data(base64Encoded: String(runner.split(separator: " ").last!))!)
+    var units: [UInt16] = []
+    for index in stride(from: 0, to: decoded.count - 1, by: 2) {
+        units.append(UInt16(decoded[index]) | (UInt16(decoded[index + 1]) << 8))
+    }
+    let bootstrap = String(decoding: units, as: UTF16.self)
+    precondition(runner.hasPrefix("powershell.exe ") && bootstrap.contains("[Console]::In.ReadToEnd()") && !runner.contains("\""))
+    for os in DesktopOS.allCases {
+        precondition(DesktopPairing.command(for: os, key: key, vncPort: 5900).contains("MYTEAM-PAIRED"))
+    }
+    if case .failure = DesktopPairing.installed("已允许\r\nMYTEAM-PAIRED\r\n") { preconditionFailure("paired marker") }
+    if case .failure(let error) = DesktopPairing.installed("MYTEAM-ERROR 请以管理员身份运行\n") {
+        precondition(error.localizedDescription == "请以管理员身份运行")
+    } else { preconditionFailure("error marker") }
+    if case .success = DesktopPairing.installed("") { preconditionFailure("empty output") }
+
+    var profile = DesktopProfile()
+    profile.host = "office"
+    profile.user = "alex"
+    let legacy = try JSONEncoder().encode(profile)
+    precondition(!String(decoding: legacy, as: UTF8.self).contains("\"os\""))
+    let old = try JSONDecoder().decode(DesktopProfile.self, from: legacy)
+    precondition(old.os == nil && old.host == "office")
+    profile.os = .windows
+    let updated = try JSONDecoder().decode(DesktopProfile.self, from: JSONEncoder().encode(profile))
+    precondition(updated.os == .windows)
+    print("PASS: desktop pairing key, code, host scan, thumbnail parsing, pairing commands")
 }

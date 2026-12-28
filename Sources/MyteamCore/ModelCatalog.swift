@@ -35,13 +35,13 @@ public struct AgentModel: Identifiable, Equatable, Sendable {
 
 public enum ModelCatalog {
     /// Ask only for model metadata. No user message, project path, thread or generation.
-    public static func load(_ engine: Engine, executable: URL, refreshCage: Bool = false) async throws -> [AgentModel] {
+    public static func load(_ engine: Engine, executable: URL) async throws -> [AgentModel] {
         // Never share a directory just to enumerate models.
         let cageFolder: URL?
         if engine == .claude && !AgentClient.offlineFixture {
             guard let runtime = CageRuntime.locate(), executable == runtime.cli else { throw ClientError("请在「电脑」中配置 Cage。") }
-            guard refreshCage, let folder = try await runtime.catalogDirectory() else {
-                return [AgentModel(.claude, "default", "Cage 虚拟机默认模型", preferred: true)!]
+            guard let folder = try await runtime.catalogDirectory() else {
+                throw ClientError("请先在 Cage 共享一个 Git 项目，再刷新模型。")
             }
             cageFolder = folder
         } else {

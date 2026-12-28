@@ -13,6 +13,7 @@ import MyteamCore
         return try state.projects.upsert(form)
     }
     let hr = try join("HR-大黄"), finance = try join("财务-小黄"), colleague = try join("财务-小白")
+    try checkTokenBook(state, hr, finance, folder)
     let chat = state.projects.submit("给财务评测 Skill，看看量价差异")
     expect(chat.count == 1 && chat.first?.assignment.role == hr && chat.first?.assignment.readOnly == true, "HR owns the review, not the named learner")
     guard let first = chat.first else { return }
@@ -141,4 +142,45 @@ import MyteamCore
            state.projects.capabilities(for: work) == enabled, "poor returns trigger same-source revision, approval still required")
     try samples.confirmYield(records[0].id, yuan: 25, evidence: "receipt-0")
     expect(SkillReturn.priorities(samples.skillRuns!, now: now).isEmpty, "improved yield clears priority")
+}
+
+@MainActor private func checkTokenBook(_ initial: Archive, _ hr: Role, _ role: Role, _ folder: URL) throws {
+    let cursor = TokenUsage.read(["inputTokens":38091, "cacheReadTokens":74752, "cacheWriteTokens":0,
+                                  "outputTokens":1294, "reasoningTokens":688], engine: .cursor)
+    expect(cursor?.total == 114137 && cursor?.cached == 74752, "Cursor includes cache once and reasoning in output")
+    let total = TokenUsage(input: 198426, cached: 184330, output: 725)!
+    let before = #"{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":105743,"cached_input_tokens":93220,"output_tokens":364}}}}"#
+    let turn = """
+    {"type":"event_msg","payload":{"type":"task_started","turn_id":"B","started_at":123}}
+    {"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":198426,"cached_input_tokens":184330,"output_tokens":725}}}}
+    """
+    let start = Date(timeIntervalSince1970: 123)
+    let delta = CodexTurnUsage.parse(Data((before + "\n" + turn).utf8), started:start, total:total)?.usage
+    expect(delta == TokenUsage(input:92683, cached:91110, output:361), "resume uses the previous turn boundary")
+    expect(CodexTurnUsage.parse(Data(turn.utf8), started:start, total:total)?.usage == nil, "no previous counter is unknown")
+    var state = initial
+    let id = UUID()
+    let entry = TokenReceipt(message:id, role:role, engine:.codex, model:nil, activity:"private marker", usage:delta, failed:false)
+    var book = TokenArchive()
+    book.append(entry)
+    book.append(entry)
+    book.append(.init(message:id, role:role, engine:.claude, model:nil, activity:"失败", usage:nil, failed:true))
+    let url = folder.appendingPathComponent("token-test.sqlite3")
+    let db = try TeamDatabase(url:url)
+    _ = try db.load()
+    state.tokenArchive = book
+    try db.save(state)
+    book.append(.init(message:id, role:role, engine:.cursor, model:"sample", activity:"接手", usage:cursor, failed:false))
+    state.tokenArchive = book
+    try db.save(state)
+    let loaded = try TeamDatabase(url:url).load()
+    guard let restored = loaded.tokenArchive else { return expect(false, "usage survives restart") }
+    let summary = TokenSummary(restored.receipts(id))
+    expect(summary.count == 3 && summary.unknown == 1 && summary.total == 207181, "one row per attempt, no double count")
+    expect(restored.recent(days:1, now:start).isEmpty, "period excludes later entries")
+    let task = Assignment(role:hr, instruction:"查团队 Token 消耗")
+    var recall = loaded.projects.recall(for:task, business:Business())
+    recall?.includeTokenReport(restored, for:hr)
+    let report = try recall?.search(["tokenDays":7]) ?? ""
+    expect(report.contains(role.title) && report.contains("sample") && !report.contains("private marker"), "HR totals without transcript")
 }

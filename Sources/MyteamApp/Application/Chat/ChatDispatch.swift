@@ -3,7 +3,7 @@ import MyteamOperations
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     /// Sends the prepared task to its owner without touching the user's own draft.
     func accept(_ focus: DailyBrief.Focus) {
         guard live, !locked, plan == nil, self.focus == focus, !assigned(focus), case .assign(let role, let text) = focus.action else { return }
@@ -79,7 +79,7 @@ extension DemoStore {
         do {
             runs = try commit { try $0.submitChat(text, to: groupFilter, skipping: skipping, choice: choice, personal: personal) }
         } catch { warning = error.localizedDescription; return }
-        if !live { demoChatExpanded = true }
+        if !live { chat.demoChatExpanded = true }
         if live { navigate(to: .desk) }
         if let day = personal?.due { showAgenda(day) }
         if let item = personal, item.preparation != nil { enqueueBriefing(item.id) }

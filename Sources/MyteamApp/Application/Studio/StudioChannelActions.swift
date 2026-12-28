@@ -1,21 +1,18 @@
 @preconcurrency import AVFoundation
-import MyteamChannels
-import MyteamPublishing
+import MyteamStudio
 import Foundation
 import MyteamCore
 
 extension StudioSession {
     var channelReview: UUID? {
-        store.projects.first { $0.id == draft.project && $0.materialsApproved && $0.stage != .dropped }?.reviewID
+        host.projects.first { $0.id == draft.project && $0.materialsApproved && $0.stage != .dropped }?.reviewID
     }
 
     func askForChannels() {
         guard let member else { status = "请先添加市场成员。"; return }
-        guard store.draft.isEmpty, store.attachments.isEmpty else { status = "请先处理对话里的草稿或附件。"; return }
+        guard host.chatIsFree else { status = "请先处理对话里的草稿或附件。"; return }
         guard saveIfNeeded() else { return }
-        store.openChat(member)
-        if !store.live { store.navigate(to: .desk) }
-        store.draft = ChannelHandoff.request(for: draft)
+        host.handToChat(member, ChannelHandoff.request(for: draft))
     }
 
     func handoff(_ plan: ChannelPlan, _ confirmedReview: UUID?,

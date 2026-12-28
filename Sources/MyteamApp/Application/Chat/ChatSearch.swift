@@ -2,7 +2,7 @@ import Foundation
 import MyteamChat
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var searching: String? { chat.searching }
 
     private func recordLookup(_ question: String, answer: String, hits: [SearchHit], sentAt: Date) throws {

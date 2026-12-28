@@ -3,7 +3,7 @@ import MyteamCore
 import MyteamNavigation
 
 extension LaunchMyteam {
-    @MainActor static func verifyPaste(_ reopened: DemoStore) async {
+    @MainActor static func verifyPaste(_ reopened: AppStore) async {
         _ = NSApplication.shared
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -41,7 +41,7 @@ extension LaunchMyteam {
     }
 
     // Use real persisted group events, without launching an employee or touching the live team.
-    @MainActor static func sentPhotoFixture(_ dir: URL, direct: Bool) throws -> (DemoStore, ChatFile) {
+    @MainActor static func sentPhotoFixture(_ dir: URL, direct: Bool) throws -> (AppStore, ChatFile) {
         let url = dir.appendingPathComponent(direct ? "direct.sqlite3" : "routed.sqlite3")
         let db = try TeamDatabase(url:url)
         var archive = try db.load()
@@ -65,22 +65,43 @@ extension LaunchMyteam {
         archive.projectAttachments = nil
         archive.projects.finish(run,summary:"收到参考图。",thread:UUID())
         try db.save(archive)
-        return (DemoStore(storage:url), file)
+        return (AppStore(storage:url), file)
     }
 
-    @MainActor static func verifyCodexQuota(_ store: DemoStore) async {
+    @MainActor static func verifyCodexQuota(_ store: AppStore) async {
         let balances = store.balances
         balances.preview()
         let cage = balances.reports[.claude]!
+        let cursor = balances.reports[.cursor]!
+        await balances.load(.cursor, force: false) { cursor }
+        precondition(!balances.needsLoad(.cursor, force: false))
+        precondition(balances.needsLoad(.cursor, force: false, now: Date().addingTimeInterval(301)))
+        balances.recordLogin("已登录", engine: .cursor)
+        balances.recordLogin("检测超时", engine: .cursor)
+        precondition(balances.reports[.cursor]?.cached == true && balances.confirmed[.cursor] != nil)
+        balances.invalidate(.cursor)
         balances.recordLogin("已登录", engine: .claude)
         await balances.load(.claude, force: false) { cage }
         await balances.load(.claude, force: false) { fatalError("reopening must not poll Cage") }
         await balances.load(.claude, force: true) { throw ClientError("offline") }
+        precondition(!balances.needsLoad(.claude, force: false))
+        precondition(balances.needsLoad(.claude, force: false, now: Date().addingTimeInterval(61)))
         precondition(balances.reports[.claude]?.cached == true && balances.errors[.claude] != nil)
         store.status[.claude] = "未确认"
         balances.recordLogin("未确认", engine: .claude)
         precondition(store.health(.claude) == .previous && !store.health(.claude).usable)
         precondition(balances.reports[.claude]?.observed == cage.observed)
+        store.status[.claude] = CageRuntime.State.offlineLabel
+        balances.recordLogin(CageRuntime.State.offlineLabel, engine: .claude)
+        precondition(store.health(.claude) == .blocked("网络未就绪") && !store.health(.claude).usable)
+        await balances.load(.claude, force: false) {
+            var local = cage
+            local.cached = true
+            return local
+        }
+        precondition(!balances.needsLoad(.claude, force: false) && balances.confirmed[.claude] == nil)
+        balances.recordLogin("已登录", engine: .claude)
+        precondition(balances.needsLoad(.claude, force: false))
         balances.recordLogin("未登录", engine: .claude)
         precondition(balances.reports[.claude] == nil && balances.confirmed[.claude] == nil)
         store.status[.claude] = nil
@@ -124,7 +145,7 @@ extension LaunchMyteam {
         await verifyPersistence(in: dir)
         await verifyStudioSession(in: dir)
         await verifySecretary(in: dir)
-        let fixture = DemoStore(storage: dir.appendingPathComponent("device-fixture.sqlite3"))
+        let fixture = AppStore(storage: dir.appendingPathComponent("device-fixture.sqlite3"))
         await verifyCodexQuota(fixture)
         let folder = dir.appendingPathComponent("fixture")
         fixture.snapshotDevices(folder)
@@ -140,7 +161,7 @@ extension LaunchMyteam {
             fixture.draft = "未发送的草稿"
             fixture.classicRails.leftCollapsed = true
             let width = fixture.classicRails.centerWidth(1410)
-            for page in [Page.projects, .customers, .books, .studio, .memory, .desktops] {
+            for page in [Page.projects, .research, .customers, .books, .studio, .memory, .desktops] {
                 fixture.navigate(to: page)
                 precondition(!fixture.onDesk && fixture.fileBoard == nil && fixture.classicRails.centerWidth(1410) == width)
                 fixture.openBoard()
@@ -164,7 +185,7 @@ extension LaunchMyteam {
         }
         print("PASS: navigation in both styles preserves draft and returns to chat")
         let file = dir.appendingPathComponent("test.sqlite3")
-        let store = DemoStore(storage: file)
+        let store = AppStore(storage: file)
         precondition(store.live)
         precondition(store.active.isEmpty && store.cached.isEmpty)
         var form = EmployeeForm()
@@ -211,7 +232,7 @@ extension LaunchMyteam {
         precondition(!store.running && store.workspace.roles[.xdec]?.retry != nil)
         precondition(store.workspace.artifacts == Artifact.examples)
         await store.shutdown()
-        let restored = DemoStore(storage: file)
+        let restored = AppStore(storage: file)
         precondition(!restored.live && restored.workspace.events.count == 4)
         restored.switchMode(true)
         precondition(restored.active.first?.index == EmployeeAvatar.gengar)
@@ -224,12 +245,12 @@ extension LaunchMyteam {
         var archive = try! db.load()
         archive.selectedHistory = origin
         try! db.save(archive)
-        let linked = DemoStore(storage: file)
+        let linked = AppStore(storage: file)
         linked.threads = [history]
         linked.link(history, to: employee, directoryChoice: .keepProject)
         await linked.waitForSaves()
         precondition(linked.historyDirectory == history.directory && linked.workspace.roles[employee]?.directory == dir.path)
-        let reopened = DemoStore(storage: file)
+        let reopened = AppStore(storage: file)
         precondition(reopened.workspace.roles[employee]?.linkedSource == origin && reopened.workspace.roles[employee]?.needsFork == true)
         precondition(reopened.draft == "@小林 查看项目入口" && !reopened.running)
         let state = reopened.workspace.roles[employee]!
@@ -253,7 +274,7 @@ extension LaunchMyteam {
         board.setString("normal text", forType:.string)
         precondition(!reopened.receive(board))
         await reopened.waitForSaves()
-        let restoredChat = DemoStore(storage:file)
+        let restoredChat = AppStore(storage:file)
         precondition(restoredChat.attachments == reopened.attachments && restoredChat.draft == reopened.draft)
         let screen = restoredChat.attachments[0]
         precondition((try? restoredChat.attachedFile(screen))?.imageData == sample)
@@ -316,7 +337,7 @@ extension LaunchMyteam {
         print("PASS: reopened direct JPEG and routed PNG, filtered and all members, thumbnail, zoom, exact original and draft reuse")
         precondition((try? readNumber("123.45")) == Decimal(12345)/100)
         precondition((try? readNumber("12x")) == nil && !restoredChat.showHistory)
-        let auto = DemoStore(storage:dir.appendingPathComponent("auto.sqlite3"))
+        let auto = AppStore(storage:dir.appendingPathComponent("auto.sqlite3"))
         var staff = EmployeeForm()
         staff.name = "小林"
         staff.job = "技术研发"
@@ -338,8 +359,8 @@ extension LaunchMyteam {
         auto.warning = nil
         auto.filterGroup(nil)
         precondition(auto.conflictingMention == nil && auto.draft == "＠小红 每天早上 8 点整理招聘日报")
-        let chatSample = DemoStore()
-        let dispatchSample = DemoStore()
+        let chatSample = AppStore()
+        let dispatchSample = AppStore()
         dispatchSample.snapshotDispatch()
         let sampleEvents = dispatchSample.workspace.events
         precondition(sampleEvents.contains { if case .dispatch(let tasks) = $0.kind { tasks.count == 2 } else { false } })
@@ -358,7 +379,7 @@ extension LaunchMyteam {
         auto.draft = "修复输入框"
         auto.openBoard()
         auto.openChat(owner)
-        precondition(auto.showingChat && auto.groupFilter == owner && auto.expandedRole == nil && auto.onDesk)
+        precondition(auto.showingChat && auto.groupFilter == owner && auto.employees.expandedRole == nil && auto.onDesk)
         auto.openChat(hr)
         precondition(auto.groupFilter == hr && auto.draft == "修复输入框" && auto.workspace.runs.isEmpty)
         print("PASS: opening employee conversations preserves drafts and starts no tasks")
@@ -370,6 +391,8 @@ extension LaunchMyteam {
         auto.prepareAgenda = true
         auto.filterGroup(nil)
         auto.send()
+        // A read-only member asked to fix something: one prompt before the start, then it runs.
+        if let pending = auto.plan, !auto.preflightPrompts(pending).isEmpty { auto.allowAndStart(pending) }
         precondition(auto.groupFilter == nil)
         precondition(auto.plan == nil && auto.workspace.roles[owner]?.current != nil && auto.draft.isEmpty)
         auto.filterGroup(owner)
@@ -385,7 +408,7 @@ extension LaunchMyteam {
         auto.draft = "招聘"
         precondition(auto.save())
         await auto.waitForSaves()
-        let reopenedAuto = DemoStore(storage:dir.appendingPathComponent("auto.sqlite3"))
+        let reopenedAuto = AppStore(storage:dir.appendingPathComponent("auto.sqlite3"))
         precondition(reopenedAuto.groupFilter == owner && reopenedAuto.draft == "招聘")
         auto.filterGroup(nil)
         auto.draft = "调试输入框；修复输入框"
@@ -400,6 +423,7 @@ extension LaunchMyteam {
         try! await BranchChecks.run(dir)
         await verifyRelay(dir)
         await verifyStops(dir)
+        await verifyFollowups(dir)
         await verifyTeam(dir)
         await verifyTeamSwitch(dir)
         await verifyProject(dir)

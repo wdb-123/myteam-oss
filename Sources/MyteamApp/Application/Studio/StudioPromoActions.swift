@@ -1,4 +1,4 @@
-import MyteamAssets
+import MyteamStudio
 import Foundation
 import MyteamCore
 
@@ -9,12 +9,12 @@ extension StudioSession {
 
     /// Folders chosen in the studio, then the project's local folders, then the team's working folders.
     var promoFolders: [URL] {
-        var paths = store.business.studioFolders?[folderKey] ?? []
+        var paths = host.business.studioFolders?[folderKey] ?? []
         if let project = draft.project {
-            paths += (store.business.projectFiles ?? []).filter { $0.initiative == project || $0.id == project }.flatMap { $0.localFolders ?? [] }
+            paths += (host.business.projectFiles ?? []).filter { $0.initiative == project || $0.id == project }.flatMap { $0.localFolders ?? [] }
         }
         if paths.isEmpty {
-            paths += store.workspace.roles.values.compactMap(\.directory).sorted()
+            paths += host.team.roles.values.compactMap(\.directory).sorted()
         }
         var seen = Set<String>()
         return paths.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0).standardizedFileURL }.filter { seen.insert($0.path).inserted }
@@ -27,7 +27,7 @@ extension StudioSession {
     /// Same one-minute rhythm as the background session index: new promo files show up on their own.
     /// The page opens first, so a quick visit never scans; a scan under a minute old is reused.
     func keepPromoFresh() async {
-        guard store.activePage == .studio else { return }
+        guard host.activePage == .studio else { return }
         let fresh = promoScannedAt.map { -$0.timeIntervalSinceNow } ?? .infinity
         let wait = fresh < 60 && promoSource == promoFolders.map(\.path) ? 60 - fresh : 1
         do { try await Task.sleep(for: .seconds(wait)) } catch { return }
@@ -56,7 +56,7 @@ extension StudioSession {
     func linkFolder(_ url: URL) {
         let path = url.standardizedFileURL.path
         do {
-            try store.updateBusiness { book in
+            try host.updateBusiness { book in
                 var all = book.studioFolders ?? [:]
                 var list = all[folderKey] ?? []
                 if !list.contains(path) { list.append(path) }

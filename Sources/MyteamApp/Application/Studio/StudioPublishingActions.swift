@@ -1,11 +1,10 @@
 @preconcurrency import AVFoundation
-import MyteamAccounts
-import MyteamPublishing
+import MyteamStudio
 import Foundation
 import MyteamCore
 
 extension StudioSession: PublicationHost {
-    var candidate: ApprovedCopy? { ApprovedCopy.candidate(for: draft, projects: store.projects) }
+    var candidate: ApprovedCopy? { ApprovedCopy.candidate(for: draft, projects: host.projects) }
     var canDistribute: Bool { selection.allows(draft, candidate: candidate) }
     var selected: [Outlet] { Outlet.allCases.filter { selection.chosen.contains($0) } }
 
@@ -50,7 +49,7 @@ extension StudioSession: PublicationHost {
     }
 
     func commit(_ record: ReleaseRecord) throws {
-        try save(draft.recording(record, among: store.business.campaigns ?? []))
+        try save(draft.recording(record, among: host.business.campaigns ?? []))
         selection.chosen.remove(record.outlet)
     }
 

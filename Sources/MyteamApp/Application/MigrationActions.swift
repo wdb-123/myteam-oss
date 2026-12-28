@@ -2,7 +2,7 @@ import MyteamMigration
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var moving: String? { transfer.moving }
     var restored: Bool { transfer.restored }
 

@@ -2,7 +2,7 @@ import MyteamSkills
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     /// Same modules for every tool and every project.
     static var capabilityFolder: URL { Portrait.resources.bundleURL.appendingPathComponent("Capabilities", isDirectory: true) }
     var capabilityError: String? { skills.capabilityError }

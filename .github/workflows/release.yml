@@ -48,6 +48,9 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"
 
+      - name: 检查使用说明和官网入口
+        run: python3 Tests/Scripts/CheckGuide.py
+
       - name: 自测（check.sh --quick）
         run: bash scripts/check.sh --quick
 
@@ -69,6 +72,8 @@ jobs:
           version=${{ steps.version.outputs.version }}
           python3 scripts/release-notes.py "$version" CHANGELOG.md > notes.txt
           title=$(head -n 1 notes.txt)
+          prerelease=false
+          if [[ "$title" == *公开测试版* ]]; then prerelease=true; fi
           dmg=$(ls website/downloads/Myteam-"$version"-*.dmg)
           (cd "$(dirname "$dmg")" && shasum -a 256 "$(basename "$dmg")") > "$dmg.sha256"
           {
@@ -76,15 +81,17 @@ jobs:
             echo
             echo '---'
             echo
-            echo "**安装**：下载 DMG，把 Myteam 拖进「应用程序」。需要 Apple 芯片、macOS 14 或更高版本。当前版本未经 Apple 公证，首次打开请在「系统设置 → 隐私与安全性」点「仍要打开」。"
+            echo "本包未经 Apple 公证。适用于 Apple 芯片 Mac，macOS 14 起。请先备份团队数据、核对 DMG 校验值，再将 Myteam 拖到「应用程序」。"
+            echo
+            echo "[安装和使用说明](https://myteam.sale/guide.html) · [iPhone 开发测试版](https://github.com/wdb-123/myteam-oss/tree/$TAG/iPhone)"
             echo
             echo "**SHA-256**：\`$(awk '{print $1}' "$dmg.sha256")\`"
           } > body.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$dmg" "$dmg.sha256" --clobber
-            gh release edit "$TAG" --title "$title" --notes-file body.md
+            gh release edit "$TAG" --title "$title" --notes-file body.md --prerelease="$prerelease"
           else
-            gh release create "$TAG" "$dmg" "$dmg.sha256" --title "$title" --notes-file body.md --verify-tag
+            gh release create "$TAG" "$dmg" "$dmg.sha256" --title "$title" --notes-file body.md --prerelease="$prerelease" --verify-tag
           fi
 
       - name: 保存官网文件
@@ -113,7 +120,8 @@ jobs:
         id: check
         run: |
           if [[ -z "$DEPLOY_TARGET" || -z "$DEPLOY_SSH_KEY" || -z "$DEPLOY_KNOWN_HOSTS" ]]; then
-            echo "::notice::还没配置 DEPLOY_TARGET / DEPLOY_SSH_KEY / DEPLOY_KNOWN_HOSTS，跳过官网部署。GitHub Release 已发布。"
+            echo "::warning::未配置完整的部署凭据，官网未更新。请从 website 制品部署并核对 SHA-256。"
+            echo "GitHub 已发布，官网尚未部署。请使用 website 制品，核对官网与 GitHub 的 DMG 校验值。" >> "$GITHUB_STEP_SUMMARY"
             echo "ready=0" >> "$GITHUB_OUTPUT"
           else
             echo "ready=1" >> "$GITHUB_OUTPUT"

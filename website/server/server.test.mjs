@@ -272,3 +272,177 @@ test('腾讯云邮件：签名、模板参数和错误', async () => {
     fake.close();
   }
 });
+
+/* ---------------- 手机遥控：配对与转发 ---------------- */
+const { DatabaseSync: Sqlite } = await import('node:sqlite');
+let peekDb;
+const peek = () => (peekDb ??= new Sqlite(process.env.DB_PATH));
+after(() => peekDb?.close());
+const KEY_A = 'A'.repeat(43), KEY_B = 'B'.repeat(43), KEY_C = 'C'.repeat(43);
+
+async function login(email, client) {
+  // 同一个邮箱要登录两次（Mac 和手机）：把上一条验证码的时间拨回去，绕开 60 秒重发间隔
+  peek().prepare('UPDATE login_codes SET created_at = created_at - 120000 WHERE email = ?').run(email);
+  assert.equal((await post('/api/auth/code', { email })).status, 200);
+  const r = await post('/api/auth/verify', { email, code: codes.at(-1), client });
+  assert.equal(r.status, 200);
+  if (client === 'app') return { Authorization: 'Bearer ' + (await r.json()).token };
+  return { cookie: r.headers.get('set-cookie').split(';')[0] };
+}
+const get = (p, headers) => fetch(base + p, { headers });
+const json = async (r) => ({ status: r.status, ...(await r.json()) });
+
+test('手机遥控：登记、配对、转发、解除', async () => {
+  const mac = await login('remote@example.com', 'app');
+  const phone = await login('remote@example.com', 'web');
+  const stranger = await login('other@example.com', 'web');
+
+  // 没登录、没登记、客户端不对、公钥不合法
+  assert.equal((await get('/api/remote/devices', {})).status, 401);
+  assert.equal((await get('/api/remote/poll', mac)).status, 409);
+  assert.equal((await post('/api/remote/devices', { kind: 'mac', publicKey: KEY_A }, phone)).status, 403, '网页会话不能登记成 Mac');
+  assert.equal((await post('/api/remote/devices', { kind: 'phone', publicKey: KEY_A }, mac)).status, 403, '应用会话不能登记成手机');
+  assert.equal((await post('/api/remote/devices', { kind: 'mac', publicKey: 'short' }, mac)).status, 400);
+
+  let r = await json(await post('/api/remote/devices', { kind: 'mac', name: '书房的 Mac', publicKey: KEY_A }, mac));
+  assert.equal(r.status, 200);
+  const macId = r.device.id;
+  assert.match(macId, /^[\w-]{16}$/);
+  r = await json(await post('/api/remote/devices', { kind: 'mac', name: '书房 Mac', publicKey: KEY_A }, mac));
+  assert.equal(r.device.id, macId, '同一个会话重复登记不会多出一台');
+  r = await json(await post('/api/remote/devices', { kind: 'phone', name: 'iPhone', publicKey: KEY_B }, phone));
+  const phoneId = r.device.id;
+  r = await json(await post('/api/remote/devices', { kind: 'phone', name: '别人的手机', publicKey: KEY_C }, stranger));
+  const strangerId = r.device.id;
+
+  // 手机看得到同账号的 Mac 和它的公钥，看不到别人的设备
+  r = await json(await get('/api/remote/devices', phone));
+  assert.equal(r.self, phoneId);
+  assert.deepEqual(r.devices.map((d) => d.name).sort(), ['iPhone', '书房 Mac']);
+  const seen = r.devices.find((d) => d.id === macId);
+  assert.deepEqual([seen.kind, seen.publicKey, seen.link, seen.online], ['mac', KEY_A, 'none', true]);
+
+  // 没配对不能发；别人的手机连不上这台 Mac；Mac 不能替手机发起；没有申请时不能同意
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x' }, phone)).status, 403);
+  assert.equal((await post('/api/remote/links', { id: macId }, stranger)).status, 404);
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x' }, stranger)).status, 404);
+  assert.equal((await post('/api/remote/links', { id: phoneId }, mac)).status, 403);
+  assert.equal((await post('/api/remote/links/approve', { id: phoneId }, mac)).status, 409);
+  assert.equal((await post('/api/remote/links/approve', { id: strangerId }, mac)).status, 404);
+
+  // 手机申请时，Mac 挂起的轮询立即返回并看到申请
+  const waiting = get('/api/remote/poll?wait=20', mac).then(json);
+  await new Promise((r) => setTimeout(r, 50));
+  const t0 = Date.now();
+  r = await json(await post('/api/remote/links', { id: macId }, phone));
+  assert.equal(r.link, 'pending');
+  r = await waiting;
+  assert.ok(Date.now() - t0 < 2000, '不用等到超时');
+  assert.equal(r.devices.find((d) => d.id === phoneId).link, 'pending');
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x' }, phone)).status, 403, '待确认时还不能发');
+  assert.equal((await post('/api/remote/links/approve', { id: macId }, phone)).status, 403, '手机不能自己同意');
+
+  r = await json(await post('/api/remote/links/approve', { id: phoneId }, mac));
+  assert.equal(r.link, 'approved');
+
+  // 转发：手机发两条，Mac 按顺序收到；确认后服务器删除
+  assert.equal((await post('/api/remote/messages', { to: macId, body: '' }, phone)).status, 400);
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x'.repeat(64 * 1024 + 1) }, phone)).status, 400);
+  r = await json(await post('/api/remote/messages', { to: macId, body: 'cipher-1' }, phone));
+  assert.equal(r.peerOnline, true);
+  await post('/api/remote/messages', { to: macId, body: 'cipher-2' }, phone);
+  r = await json(await get('/api/remote/poll', mac));
+  assert.deepEqual(r.messages.map((m) => [m.body, m.from]), [['cipher-1', phoneId], ['cipher-2', phoneId]]);
+  const last = r.messages.at(-1).id;
+  r = await json(await get('/api/remote/poll', mac));
+  assert.equal(r.messages.length, 2, '没确认之前重复取到同样的消息');
+  r = await json(await get(`/api/remote/poll?after=${last}`, mac));
+  assert.equal(r.messages.length, 0);
+  assert.equal(peek().prepare('SELECT COUNT(*) n FROM remote_messages').get().n, 0, '送达的消息已删除');
+
+  // 回程：Mac 回复时，手机挂起的轮询立即返回
+  const reply = get('/api/remote/poll?wait=20', phone).then(json);
+  await new Promise((r) => setTimeout(r, 50));
+  await post('/api/remote/messages', { to: phoneId, body: 'cipher-reply' }, mac);
+  r = await reply;
+  assert.deepEqual(r.messages.map((m) => m.body), ['cipher-reply']);
+
+  // 没有新消息时挂到超时再返回空
+  const t1 = Date.now();
+  r = await json(await get(`/api/remote/poll?wait=1&after=${r.messages[0].id}`, phone));
+  assert.ok(Date.now() - t1 >= 900);
+  assert.equal(r.messages.length, 0);
+
+  // 积压上限
+  for (let i = 0; i < 200; i++) await post('/api/remote/messages', { to: macId, body: 'q' }, phone);
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'q' }, phone)).status, 429);
+
+  // 换公钥等于换身份：配对和积压一起作废
+  await post('/api/remote/devices', { kind: 'phone', name: 'iPhone', publicKey: KEY_C }, phone);
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x' }, phone)).status, 403);
+  assert.equal(peek().prepare('SELECT COUNT(*) n FROM remote_messages').get().n, 0);
+
+  // 重新配对后，Mac 解除；再配对后手机退出登录，设备消失、Mac 立即得到通知
+  await post('/api/remote/links', { id: macId }, phone);
+  await post('/api/remote/links/approve', { id: phoneId }, mac);
+  r = await json(await post('/api/remote/links/remove', { id: phoneId }, mac));
+  assert.equal(r.link, 'none');
+  assert.equal((await post('/api/remote/messages', { to: macId, body: 'x' }, phone)).status, 403);
+  await post('/api/remote/links', { id: macId }, phone);
+  await post('/api/remote/links/approve', { id: phoneId }, mac);
+  const gone = get('/api/remote/poll?wait=20', mac).then(json);
+  await new Promise((r) => setTimeout(r, 50));
+  await post('/api/auth/logout', {}, phone);
+  r = await gone;
+  assert.deepEqual(r.devices.map((d) => d.id), [macId]);
+  assert.equal(peek().prepare('SELECT COUNT(*) n FROM remote_links').get().n, 0);
+
+  // Mac 可以把同账号的另一台设备踢掉；注销账号后设备清空
+  const phone2 = await login('remote2@example.com', 'web');
+  const mac2 = await login('remote2@example.com', 'app');
+  const p2 = (await json(await post('/api/remote/devices', { kind: 'phone', publicKey: KEY_B }, phone2))).device.id;
+  await post('/api/remote/devices', { kind: 'mac', publicKey: KEY_A }, mac2);
+  assert.equal((await post('/api/remote/devices/remove', { id: p2 }, mac)).status, 404, '不能踢别的账号的设备');
+  assert.equal((await post('/api/remote/devices/remove', { id: p2 }, mac2)).status, 200);
+  assert.equal((await get('/api/remote/poll', phone2)).status, 409);
+  r = await fetch(base + '/api/me', { method: 'DELETE', headers: { 'Content-Type': 'application/json', ...mac2 }, body: JSON.stringify({ confirm: 'remote2@example.com' }) });
+  assert.equal(r.status, 200);
+  assert.equal(peek().prepare("SELECT COUNT(*) n FROM remote_devices d JOIN users u ON u.id = d.user_id WHERE u.email = 'remote2@example.com'").get().n, 0);
+});
+
+test('手机遥控：页面在 /remote，不被搜索引擎收录，不能被别的网站嵌入', async () => {
+  const r = await fetch(base + '/remote');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /text\/html/);
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.match(await r.text(), /remote\.js/);
+  assert.equal((await fetch(base + '/remote.js')).status, 200);
+  assert.equal((await fetch(base + '/remote-math.js')).status, 200);
+  assert.equal((await fetch(base + '/remote-markdown.js')).status, 200);
+});
+
+test('手机遥控：会话过期后设备随清理一起删除，过期消息不保留', async () => {
+  const { openStore } = await import('./store.mjs');
+  const s = openStore(':memory:', 'k');
+  const { user } = s.upsertUser('a@example.com', '', 'app');
+  s.createSession('mac-token', user.id, 'app', '', 30);
+  s.createSession('phone-token', user.id, 'web', '', 30);
+  const mac = s.registerDevice(user.id, s.userForSession('mac-token').sid, 'mac', 'Mac', KEY_A).device;
+  const phone = s.registerDevice(user.id, s.userForSession('phone-token').sid, 'phone', 'iPhone', KEY_B).device;
+  s.requestLink(mac.id, phone.id);
+  s.approveLink(mac.id, phone.id);
+  s.addMessage(mac.id, phone.id, 'old');
+  s.db.prepare('UPDATE remote_messages SET created_at = ?').run(Date.now() - 2 * 86400_000);
+  s.addMessage(mac.id, phone.id, 'fresh');
+  assert.equal(s.maintain().remoteMessages, 1, '一天前的消息被清掉');
+  assert.deepEqual(s.takeMessages(mac.id, 0).map((m) => m.body), ['fresh']);
+
+  s.db.prepare("UPDATE sessions SET expires_at = ? WHERE client = 'web'").run(Date.now() - 1000);
+  assert.equal(s.devicesForUser(user.id).length, 1, '会话过期的设备不再列出');
+  assert.equal(s.maintain().remoteDevices, 1);
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM remote_devices').get().n, 1);
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM remote_links').get().n, 0);
+  assert.equal(s.db.prepare('SELECT COUNT(*) n FROM remote_messages').get().n, 0);
+  s.close();
+});

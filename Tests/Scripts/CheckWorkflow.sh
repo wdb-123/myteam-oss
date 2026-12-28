@@ -54,7 +54,7 @@ check ok      0 3 check-performance.sh --stress
 bash "$root/scripts/check.sh" --list | grep -q -- --all
 if bash "$root/scripts/check.sh" --unknown >/dev/null 2>&1; then exit 1; fi
 # Check the public --all entry point without touching an existing build.
-mkdir -p scripts .build/debug bin Tests/Scripts Sources/MyteamNavigation Sources/MyteamApp
+mkdir -p scripts .build/debug bin Tests/Scripts Sources/MyteamNavigation Sources/MyteamApp/Application
 cp "$root/scripts/check.sh" "$root/scripts/check-performance.sh" scripts/
 cp "$root/Tests/Scripts/CheckArchitecture.sh" Tests/Scripts/
 echo 'import Foundation' > Sources/MyteamNavigation/Routes.swift
@@ -82,12 +82,12 @@ for feature in Conversations Migration Skills Devices Settings Video Assets Chan
   mkdir -p "Sources/Myteam$feature"
   echo 'import MyteamApp' > "Sources/Myteam$feature/Forbidden.swift"
 done
-echo 'import AppKit' > Sources/MyteamApp/DemoStore.swift
+echo 'import AppKit' > Sources/MyteamApp/Application/AppStore.swift
 if bash scripts/check.sh --quick > output 2>&1; then exit 1; fi
 for feature in Conversations Migration Skills Devices Settings Video Assets Channels Accounts Publishing; do
   grep -q "Myteam$feature/Forbidden.swift:1: unexpected dependency on MyteamApp" output
 done
-grep -q 'DemoStore.swift:1: unexpected dependency on AppKit' output
+grep -q 'AppStore.swift:1: unexpected dependency on AppKit' output
 grep -q 'unexpected dependency on SwiftUI' output
 grep -q 'unexpected dependency on SQLite3' output
 grep -q 'unexpected dependency on MyteamEmployees' output

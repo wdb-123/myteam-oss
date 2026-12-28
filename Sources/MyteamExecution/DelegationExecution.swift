@@ -14,7 +14,7 @@ extension MemberExecution {
         var reports: [Int: String] = [:]
         do {
             defer { coordinator.extra -= width - 1 }
-            let model = task.modelChoice?.id
+            let model = workspace.modelID(for: task, on: engine)
             let client = AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
             try await withThrowingTaskGroup(of: (Int, String?).self) { group in
                 var next = 0
@@ -34,7 +34,7 @@ extension MemberExecution {
         let results = squad.helpers.enumerated().map { ($0.element, reports[$0.offset]) }
         let final = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
             .run(Assignment(role: role, instruction: Squad.report(results), references: task.references ?? []), directory: context.directory, thread: reply.thread, source: context.source,
-                 access: access, timeout: .seconds(1_800), model: task.modelChoice?.id, memberChat: memberChat, progress: progress)
+                 access: access, timeout: .seconds(1_800), model: workspace.modelID(for: task, on: engine), memberChat: memberChat, progress: progress)
         let failed = results.filter { $0.1 == nil }.count
         let note = "带了 \(results.count) 名助手：\(squad.helpers.map(\.name).joined(separator: "、"))" + (failed > 0 ? "，其中 \(failed) 名没有完成" : "") + "。"
         return AgentReply(text: note + "\n\n" + final.text, thread: final.thread)
@@ -57,7 +57,7 @@ extension MemberExecution {
             handoffReport = (handoffReport.map { $0 + "\n\n" } ?? "") + report
             current = try await AgentClient(engine: engine, executable: tool, trusted: host.isTrusted(context.directory))
                 .run(Assignment(role: role, instruction: report, references: run.assignment.references ?? []), directory: context.directory, thread: current.thread, source: context.source,
-                     access: access, team: last ? [] : team, timeout: .seconds(1_800), model: run.assignment.modelChoice?.id, memberChat: memberChat, progress: coordinator.watch(run, host: host))
+                     access: access, team: last ? [] : team, timeout: .seconds(1_800), model: workspace.modelID(for: run.assignment, on: engine), memberChat: memberChat, progress: coordinator.watch(run, host: host))
             guard !last, let next = Delegation(reply: current.text, team: team) else { break }
             plan = next
         }

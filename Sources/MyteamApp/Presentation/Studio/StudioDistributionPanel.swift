@@ -1,7 +1,6 @@
 import SwiftUI
 import MyteamCore
-import MyteamPublishing
-import MyteamAccounts
+import MyteamStudio
 
 struct StudioDistributionPanel: View {
     @Bindable var studio: StudioSession

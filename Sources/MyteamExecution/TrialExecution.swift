@@ -53,7 +53,7 @@ extension MemberExecution {
         if !team.isEmpty { guide += "\n先用 myteam-delegate 向在岗下属派发独立、可验证的工作包，每人提交实际结果。不要自己代写下属回执。" }
         let before = access == .workspaceWrite ? await FileSnapshot.capture(context.directory) : nil
         var reply = try await client.run(task.adding(guide), directory: context.directory, thread: nil, access: access,
-                                         capabilities: methods, team: team, timeout: .seconds(1800), model: task.modelChoice?.id, progress: coordinator.watch(run, host: host))
+                                         capabilities: methods, team: team, timeout: .seconds(1800), model: workspace.modelID(for: task, on: engine), progress: coordinator.watch(run, host: host))
         if !team.isEmpty, let plan = Delegation(reply: reply.text, team: team) {
             multipleCalls = true
             reply = try await manage(plan, for: run, team: team, reply: reply, engine: engine, tool: tool, context: context, access: access)
@@ -63,11 +63,11 @@ extension MemberExecution {
             try Task.checkCancellation()
             reply = try await client.run(Assignment(role: role, instruction: guide + "\n" + ProjectTrial.resolve),
                                          directory: context.directory, thread: reply.thread, access: access,
-                                         timeout: .seconds(900), model: task.modelChoice?.id, progress: coordinator.watch(run, host: host))
+                                         timeout: .seconds(900), model: workspace.modelID(for: task, on: engine), progress: coordinator.watch(run, host: host))
         }
         var files: [String]?
         if let before, let after = await FileSnapshot.capture(context.directory) { files = before.changes(to: after) }
-        let record = SkillRun(run: run, methods: methods, engine: engine, usage: multipleCalls ? nil : reply.usage,
+        let record = SkillRun(run: run, methods: methods, engine: engine, modelID: workspace.modelID(for: task, on: engine), usage: multipleCalls ? nil : reply.usage,
                               projectID: item.id, work: work)
         return AgentAnswer(isolated: true, engine: engine, reply: reply, sync: nil, origin: nil, memory: nil, files: files, skillRun: record)
     }

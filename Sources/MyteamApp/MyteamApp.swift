@@ -13,6 +13,8 @@ struct LaunchMyteam {
             desktopPasswordPrompt()
             return
         }
+        // Checks and renders must never reach the user's real computers.
+        if args.dropFirst().contains(where: { $0.hasPrefix("--") }) { DesktopThumbnails.live = false }
         if args.count == 2, ["--verify-channel-vault","--migrate-channel-vault"].contains(args[1]) {
             do {
                 if args[1] == "--verify-channel-vault" {
@@ -34,6 +36,17 @@ struct LaunchMyteam {
             } catch { print(error.localizedDescription); exit(1) }
             return
         }
+        #if DEBUG
+        if args.count == 6, args[1] == "--verify-real-skill" {
+            // Real AI and quota, on a copied database: ask for a method, approve it, use it.
+            let failed = await checkRealSkill(URL(fileURLWithPath: args[2]), folder: args[3], wish: args[4], task: args[5])
+            exit(failed ? 1 : 0)
+        } else if args.count == 5, args[1] == "--verify-real-team" {
+            // Real AI and quota, on a copied database and a folder made for the check.
+            let failed = await checkRealTeam(URL(fileURLWithPath: args[2]), folder: args[3], task: args[4])
+            exit(failed ? 1 : 0)
+        }
+        #endif
         if args.dropFirst().first == "--verify-overseas" {
             do { try await verifyOverseas(args) }
             catch { print("Overseas check failed: " + error.localizedDescription); exit(1) }
@@ -78,21 +91,14 @@ struct LaunchMyteam {
         } else if args.count == 5, args[1] == "--render-copy", let page = Page(rawValue: args[2]) {
             // A copy of a real database: rendering may migrate it.
             renderDemo(to: URL(fileURLWithPath: args[4]), mode: args[1], copy: (URL(fileURLWithPath: args[3]), page))
-        } else if args.count == 3, ["--render-demo","--render-agenda","--render-staff","--render-form","--render-secretary","--render-ops","--render-small","--render-reply","--render-attachment","--render-memory","--render-setup","--render-status","--render-routine","--render-member","--render-chat","--render-books","--render-customers","--render-products","--render-supply","--render-voice","--render-skills","--render-projects","--render-project-run","--render-project-new","--render-decide","--render-classic","--render-classic-hire","--render-classic-project"].contains(args[1]) {
+        } else if args.count == 3, ["--render-demo","--render-agenda","--render-staff","--render-form","--render-secretary","--render-ops","--render-small","--render-reply","--render-attachment","--render-memory","--render-setup","--render-status","--render-routine","--render-member","--render-chat","--render-books","--render-customers","--render-products","--render-supply","--render-voice","--render-skills","--render-projects","--render-project-run","--render-project-new","--render-decide","--render-classic","--render-classic-hire","--render-classic-project","--render-desktops","--render-desktop-pair"].contains(args[1]) {
             renderDemo(to: URL(fileURLWithPath: args[2]), mode: args[1])
-        } else if args.count == 6, args[1] == "--verify-real-skill" {
-            // Real AI and quota, on a copied database: ask for a method, approve it, use it.
-            let failed = await checkRealSkill(URL(fileURLWithPath: args[2]), folder: args[3], wish: args[4], task: args[5])
-            exit(failed ? 1 : 0)
-        } else if args.count == 5, args[1] == "--verify-real-team" {
-            // Real AI and quota, on a copied database and a folder made for the check.
-            let failed = await checkRealTeam(URL(fileURLWithPath: args[2]), folder: args[3], task: args[4])
-            exit(failed ? 1 : 0)
         } else if let mode = args.dropFirst().first, mode.hasPrefix("--render-") || mode.hasPrefix("--verify-") {
             // A mistyped check must never open the real team.
             print("Unknown or incomplete option: \(mode)")
             exit(2)
         } else {
+            FreefallDesktop.install()
             MyteamApp.main()
         }
     }
@@ -131,6 +137,9 @@ struct MyteamApp: App {
                         if store.usesLocalFile {
                             MessageAlerts.connect(store.inbox)
                             Task.detached(priority: .utility) { await UsageReporter.reportLaunch() }
+                            RemoteControl.shared.attach(store)
+                            // Members hired or rebound by an older version were read-only until granted one by one.
+                            store.employees.grantTeamWrite()
                         }
                         if CommandLine.arguments.contains("--enable-hr-skill-watch") { store.enableSkillWatch() }
                     }
@@ -145,6 +154,11 @@ struct MyteamApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .help) {
+                Button("Myteam 使用说明") { MyteamGuide.open() }
+                    .keyboardShortcut("?", modifiers: .command)
+                Link("反馈问题", destination: MyteamGuide.feedback)
+            }
             // Moving to another Mac or account is rare, so it lives in the File menu rather than on a page.
             CommandGroup(replacing: .importExport) {
                 let busy = !store.live || store.running || store.moving != nil || store.restored

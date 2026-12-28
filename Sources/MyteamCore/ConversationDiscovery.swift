@@ -118,6 +118,9 @@ package struct ConversationScope: Codable, Sendable {
     struct Match: Encodable {
         let session, project, title, guide, updated: String
         let matched: [String]
+        // Host-side lookup only. Do not add body terms to the catalog returned by MCP.
+        let turnTerm: String?
+        enum CodingKeys: String, CodingKey { case session, project, title, guide, updated, matched }
     }
 
     private func keywords(_ text: String) -> [String] {
@@ -152,11 +155,13 @@ package struct ConversationScope: Codable, Sendable {
 
     /// Only explicit history requests and tool calls run this search. Return
     /// descriptions, never raw turns, and never pad misses with unrelated recents.
-    func search(_ query: String, in store: MemoryInterface.Store) throws -> [Match] {
+    func search(_ query: String, in store: MemoryInterface.Store, projectOnly: Bool = false) throws -> [Match] {
         guard selectedOnly != true else { throw ClientError("本次只读取指定会话。") }
         let terms = keywords(query)
         guard !terms.isEmpty else { return [] }
-        let sessions = try authorized(in: store)
+        let sessions = try authorized(in: store).filter {
+            !projectOnly || ($0.item.discoverable && ToolHistory.belongs($0.item.folder, to: directory))
+        }
         typealias Ranked = (score: Int, item: ToolSession, match: Match)
         func rank(_ words: [String], approximate: Bool) throws -> [Ranked] {
             var ranked: [Ranked] = []
@@ -173,7 +178,9 @@ package struct ConversationScope: Codable, Sendable {
                 let body = (guide + " " + item.glimpse.joined(separator: " ")).lowercased()
                 var hits = words.filter { title.contains($0) || body.contains($0) }
                 var score = hits.reduce(0) { $0 + (title.contains($1) ? 5 : 3) }
+                var turnTerm: String?
                 try store.read(sql, [item.id] + words) { row in
+                    turnTerm = row[1]
                     score += Int(row[0] ?? "") ?? 0
                     if approximate, hits.isEmpty, let word = row[1] { hits = [word] }
                 }
@@ -185,7 +192,7 @@ package struct ConversationScope: Codable, Sendable {
                 }
                 let match = Match(session: item.id, project: project, title: String(item.discoveryTitle.prefix(90)),
                                   guide: String(guide.prefix(190)), updated: item.changed.ISO8601Format(),
-                                  matched: hits.isEmpty ? ["原文命中"] : hits)
+                                  matched: hits.isEmpty ? ["原文命中"] : hits, turnTerm: turnTerm)
                 ranked.append((score, item, match))
             }
             return ranked

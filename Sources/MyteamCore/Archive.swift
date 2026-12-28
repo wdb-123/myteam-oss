@@ -3,6 +3,7 @@ import Foundation
 public struct Archive: Codable, Sendable {
     public var demo = Workspace()
     public var projects = Workspace(live: true)
+    package var tokenArchive: TokenArchive?
     public var live = false
     public var demoDraft = ""
     public var projectDraft = ""
@@ -17,6 +18,8 @@ public struct Archive: Codable, Sendable {
     public var shelf: CapabilityShelf?
     /// What the user did with each suggestion, e.g. "2026-12-15 skipped".
     public var briefChoices: [String:String]?
+    /// The research library. Nil until the first paper is filed, so the chat history is read once to fill it.
+    public var papers: [Paper]?
     private let version: Int
     public init() { version = 1 }
 

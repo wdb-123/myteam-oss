@@ -120,7 +120,7 @@ swift run MyteamSmokeTests
 
 - `Package.swift`：SwiftPM 入口，拆分核心、界面、测试三个 target。
 - Sources/MyteamCore/：Role 和 SecretaryRouter 定义角色、规则路由，Workspace 管队列和报告；Archive 兼容旧 JSON，TeamDatabase 负责数据库、迁移和备份；AgentClient 负责执行，AgentAdapter 为每种 CLI 定义参数、解析和能力，新增工具从这里开始；ProjectMemory 管共享记忆，Handoff 管额度识别、对话交接和待决定的问题，FileChanges 比较执行前后的 Git 状态；SimulatedRunner 只用于演示。
-- `Sources/MyteamApp/`：`Workbench` 是三栏 SwiftUI 界面，`Theme` 管卡通窗口样式，`DemoStore` 管界面状态与运行回调。`Resources/role-art.png` 沿用已确定的全页风格稿作为头像图集，预览报告与群聊由原生控件实际渲染。
+- `Sources/MyteamApp/`：`Workbench` 是三栏 SwiftUI 界面，`Theme` 管卡通窗口样式，`AppStore` 管界面状态与运行回调。`Resources/role-art.png` 沿用已确定的全页风格稿作为头像图集，预览报告与群聊由原生控件实际渲染。
 - `Tests/MyteamCoreTests/`：检查 12 个角色、分派、直达、澄清及同角色排队。
 - `Support/`、`scripts/`：macOS 应用包元数据和可重复构建命令。`dist/` 与 `.build/` 是生成目录。
 

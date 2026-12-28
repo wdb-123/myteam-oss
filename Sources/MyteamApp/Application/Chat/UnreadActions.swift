@@ -2,7 +2,7 @@ import Foundation
 import MyteamChat
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     func firstUnread(for role: Role) -> MessageInbox.Receipt? {
         let destination: MessageInbox.Destination = role == .secretary ? .secretary : .member(role.id)
         return inbox.pending.first { $0.destination == destination }
@@ -32,6 +32,6 @@ extension DemoStore {
         case .secretary: openChat(.secretary)
         case .group: openChat(nil)
         }
-        unreadTarget = item.id
+        chat.unreadTarget = item.id
     }
 }

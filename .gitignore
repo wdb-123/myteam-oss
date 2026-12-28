@@ -53,3 +53,6 @@ workspace-v*.json
 # Claude Code session worktrees and personal settings
 .claude/worktrees/
 .claude/settings.local.json
+
+# Local Cage MCP wake-up markers (no memory data)
+/.myteam-cage-requests/

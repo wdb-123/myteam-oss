@@ -14,7 +14,7 @@ public struct ProjectMemory: Identifiable, Equatable, Sendable {
     }
     /// The `project` of a memory that belongs to the whole company rather than one folder.
     public static let company = ""
-    /// Company memories are sent with every task, so together they have to stay short.
+    /// Non-interactive tasks can still receive the whole company brief.
     public static let companyLimit = 2_000
     /// How many open progress notes each member keeps per project. Older ones are archived.
     public static let progressKept = 5
@@ -87,6 +87,8 @@ public struct RunRecord: Identifiable, Equatable, Sendable {
     public let instruction: String
     /// nil means unknown (read-only run or no Git repository), [] means no change.
     public let files: [String]?
+    /// Why a stopped run ended. nil for finished runs and for runs saved before the reason was kept.
+    public var reason: StopCause? = nil
 }
 
 /// Left through the memory interface and not yet part of the shared memory.

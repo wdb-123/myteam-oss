@@ -2,12 +2,8 @@ import MyteamChat
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     func canUseProject(_ assignments: [Assignment]) -> Bool {
-        if !draftReferences.isEmpty && assignments.contains(where: { chatState(for: $0)?.engine == .claude }) {
-            warning = "Cage 无法读取本机引用，请粘贴所需内容或添加附件。草稿已保留。"
-            return false
-        }
         guard usesLocalFile else { return true }
         for item in assignments where item.modelChoice?.engine == .cursor {
             if let directory = workspace.roles[item.role]?.directory, !isTrusted(directory) {
@@ -18,11 +14,17 @@ extension DemoStore {
         return true
     }
 
-    func canSendDirectly(_ assignments: [Assignment]) -> Bool {
-        if assignments.count > 1 && (!draftReferences.isEmpty || SecretaryRouter.mentionStarts(in: draft).count < assignments.count) { return false }
+    func canSendDirectly(_ assignments: [Assignment], phoneMessage: String? = nil) -> Bool {
+        // Paired phones submit their own text and validated files, independent of the Mac draft.
+        if assignments.count > 1 {
+            if phoneMessage == nil && !draftReferences.isEmpty { return false }
+            if SecretaryRouter.mentionStarts(in: phoneMessage ?? draft).count < assignments.count { return false }
+        }
         return !assignments.isEmpty && assignments.allSatisfy { task in
-            guard task.attachments == nil, let state = chatState(for: task),
+            guard phoneMessage != nil || task.attachments == nil, let state = chatState(for: task),
                   !state.needsFork, !state.isCached, status[state.engine] == "已登录" else { return false }
+            // A missing permission is settled in one prompt before the start.
+            guard preflight(for: task)?.check.prompt == nil else { return false }
             return (try? context(for: state)) != nil
         }
     }
@@ -116,13 +118,13 @@ extension DemoStore {
     }
 
     func send() {
-        unreadTarget = nil
+        chat.unreadTarget = nil
         guard !locked, plan == nil, routingJob == nil else { return }
         if branchCommand != nil {
             warning = "请在 /branch 下选择一段对话和接手工具。"
             return
         }
-        if let branch = activeBranch {
+        if let branch = chat.activeBranch {
             sendBranch(branch)
             return
         }
@@ -135,7 +137,7 @@ extension DemoStore {
             let instruction = mention?.body ?? draft
             if let method = workspace.capabilities.first(where: { $0.localProjects }),
                let query = method.localProjectQuery(instruction) {
-                localRequest = LocalProjectRequest(member: member, query: query)
+                projectSession.localRequest = LocalProjectRequest(member: member, query: query)
                 draft = ""
                 return
             }
@@ -249,7 +251,7 @@ extension DemoStore {
             }
             do {
                 let owner = try await runCoordinator.suggestOwner(for: text, candidates: candidates, as: workspace.secretary,
-                                                                  choice: choice, tool: tool, current: current)
+                                                                  choice: choice, tool: tool, host: self, current: current)
                 guard current() else { return }
                 guard let owner else { warning = fallback; return }
                 let directed = "@\(owner.title) \(text)"

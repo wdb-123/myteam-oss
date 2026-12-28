@@ -1,9 +1,9 @@
 import Foundation
 import MyteamCore
 
-extension DemoStore {
+extension AppStore {
     var secretaryModel: ModelChoice {
-        chatModel ?? defaultSecretaryModel
+        chatModel ?? preferredSecretaryModel ?? defaultSecretaryModel
     }
 
     var defaultSecretaryModel: ModelChoice {
@@ -94,7 +94,7 @@ enum SecretaryEntry: Identifiable {
     }
 }
 
-extension DemoStore {
+extension AppStore {
     var secretaryEntries: [SecretaryEntry] {
         let turns = business.secretaryTurns ?? []
         let linked = Set(turns.compactMap(\.saved))
