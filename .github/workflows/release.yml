@@ -25,8 +25,8 @@ jobs:
     name: 构建并发布
     # 只在开源仓库发布；私有仓库推 tag 不触发构建
     if: github.repository == 'wdb-123/myteam-oss'
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-26-intel
+    timeout-minutes: 100
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
@@ -59,13 +59,20 @@ jobs:
       - name: 构建 Myteam.app 并生成官网下载包
         env:
           MYTEAM_SKIP_PERF: '1'
+          MYTEAM_RELEASE_ARM64: '1'
         run: |
           bash scripts/build-app.sh release
+          for executable in Myteam myteam-memory; do
+            lipo "dist/Myteam.app/Contents/MacOS/$executable" -verify_arch arm64
+          done
           ls -l website/downloads
 
       - name: 页面切换性能（仅供参考，不阻断发布）
         continue-on-error: true
-        run: MYTEAM_PERF_APP="$(swift build -c release --show-bin-path)/Myteam" bash scripts/check-performance.sh
+        # Time a native release binary on the runner, not the cross-compiled download.
+        run: |
+          swift build -c release --product Myteam
+          MYTEAM_PERF_APP="$(swift build -c release --show-bin-path)/Myteam" bash scripts/check-performance.sh
 
       - name: 发布 GitHub Release
         env:

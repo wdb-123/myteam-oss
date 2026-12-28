@@ -8,8 +8,16 @@ if [[ "$configuration" != debug && "$configuration" != release ]]; then
 fi
 export CLANG_MODULE_CACHE_PATH="${CLANG_MODULE_CACHE_PATH:-$root/.build/clang-cache}"
 export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-$CLANG_MODULE_CACHE_PATH}"
-swift build --package-path "$root" -c "$configuration"
-bin=$(swift build --package-path "$root" -c "$configuration" --show-bin-path)
+# Hosted Intel runners can build the Apple Silicon download with the macOS SDK.
+build=(swift build --package-path "$root" -c "$configuration")
+if [[ "${MYTEAM_RELEASE_ARM64:-0}" == 1 && "$configuration" == release ]]; then
+  build+=(--arch arm64)
+  "${build[@]}" --product Myteam
+  "${build[@]}" --product myteam-memory
+else
+  "${build[@]}"
+fi
+bin=$("${build[@]}" --show-bin-path)
 # CI 把性能检查作为单独一步运行（MYTEAM_SKIP_PERF=1），本机发布仍然必跑
 if [[ "$configuration" == release && "${MYTEAM_SKIP_PERF:-}" != 1 ]]; then
   # The same committed source tree already passed the navigation gate: reuse that result.

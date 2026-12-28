@@ -99,37 +99,32 @@ import MyteamCore
     let tool = home.appendingPathComponent("claude")
     try #"""
     #!/usr/bin/python3 -I
-    import json, queue, sys, threading, time
+    import json, sys
     sid = "8f0c6f8e-2a64-4b8e-9d2c-4c8a3f0f6a11"
-    q = queue.Queue()
-    def pump():
-        for line in sys.stdin: q.put(line)
-        q.put(None)
-    threading.Thread(target=pump, daemon=True).start()
-    def text(line):
-        c = json.loads(line)["message"]["content"]
+    def text(event):
+        c = event["message"]["content"]
         return c if isinstance(c, str) else "".join(b.get("text", "") for b in c)
-    def say(o): print(json.dumps(o, ensure_ascii=False), flush=True)
+    def say(o): print(json.dumps(o), flush=True)
+    def result(value):
+        say({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": value})
+    def receive():
+        line = sys.stdin.buffer.readline()
+        if not line: sys.exit("unexpected EOF before input")
+        event = json.loads(line)
+        if "--replay-user-messages" in sys.argv: say(event)
+        return text(event)
     say({"type": "system", "subtype": "init", "session_id": sid})
-    first = q.get()
-    task = text(first)
-    replay = "--replay-user-messages" in sys.argv
-    if replay: print(first.strip(), flush=True)
-    if "早退" in task:
-        say({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": "早退了"}); sys.exit(0)
-    heard, end = [], time.time() + 3
-    while time.time() < end:
-        try: line = q.get(timeout=0.1)
-        except queue.Empty: continue
-        if line is None: break
-        if replay: print(line.strip(), flush=True)
-        heard.append(text(line))
-    say({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": "完成" + "".join("｜" + h for h in heard)})
-    while True:
-        line = q.get()
-        if line is None: break
-        if replay: print(line.strip(), flush=True)
-        say({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": "再答：" + text(line)})
+    # Only read the initial request on the early-exit path. No daemon thread
+    # can hold Python's buffered stdin lock while the interpreter shuts down.
+    if "早退" in receive():
+        result("早退了")
+        sys.exit(0)
+    # Reply only after the follow-up, then wait for the client to close stdin.
+    result("完成｜" + receive())
+    for line in sys.stdin.buffer:
+        event = json.loads(line)
+        if "--replay-user-messages" in sys.argv: say(event)
+        result("再答：" + text(event))
     """#.write(to: tool, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
     let client = AgentClient.$offlineFixture.withValue(true) { AgentClient(engine: .claude, executable: tool) }
@@ -142,10 +137,9 @@ import MyteamCore
     // Mid-turn: the words reach the same answer, confirmed once.
     let box = Box(), live = LiveInput(opened: box.open, confirmed: box.add)
     let word = UUID()
-    let job = Task { try await client.run(Assignment(role: .workstation, instruction: "慢慢做"), directory: home.path, thread: nil, live: live) }
+    let job = Task { try await client.run(Assignment(role: .workstation, instruction: "慢慢做"), directory: home.path, thread: nil, timeout: .seconds(30), live: live) }
     for _ in 0..<100 where !live.isOpen { try await Task.sleep(for: .milliseconds(50)) }
     expect(live.isOpen && box.opened == 1, "live input opens with the process")
-    try await Task.sleep(for: .milliseconds(300))
     expect(live.offer([(id: word, text: "补充一")]) && live.offer([(id: word, text: "补充一")]), "offer while it works")
     let reply = try await job.value
     expect(reply.text.contains("完成｜") && reply.text.contains("补充一") && !reply.text.contains("再答"), "delivered mid-turn into the same answer: \(reply.text)")
@@ -155,7 +149,7 @@ import MyteamCore
 
     // A tool that ends before reading: nothing is confirmed, and the app does not crash on the closed pipe.
     let quiet = Box(), early = LiveInput(confirmed: quiet.add)
-    let gone = Task { try await client.run(Assignment(role: .workstation, instruction: "早退"), directory: home.path, thread: nil, live: early) }
+    let gone = Task { try await client.run(Assignment(role: .workstation, instruction: "早退"), directory: home.path, thread: nil, timeout: .seconds(30), live: early) }
     for _ in 0..<100 where !early.isOpen { try await Task.sleep(for: .milliseconds(20)) }
     _ = early.offer([(id: UUID(), text: "没人听")])
     let short = try await gone.value

@@ -43,7 +43,7 @@
 
 | 工作流 | 触发 | 做什么 |
 |---|---|---|
-| `.github/workflows/ci.yml` | 推送到 main、每个 PR | Linux 上跑官网服务端测试和脚本语法检查；两个仓库使用 GitHub 标准 `macos-26-intel` 运行 `check.sh --quick`，并对 iPhone 工程做无签名构建。发布包仍由 `macos-26` Apple 芯片构建 |
+| `.github/workflows/ci.yml` | 推送到 main、每个 PR | Linux 上跑官网服务端测试和脚本语法检查；两个仓库使用 GitHub 标准 `macos-26-intel` 运行 `check.sh --quick`，并对 iPhone 工程做无签名构建。发布任务使用同类机器，通过 macOS SDK 交叉编译 Apple 芯片安装包，分别校验两个可执行文件的 arm64 架构。性能参考值来自运行器原生构建 |
 | `.github/workflows/release.yml` | 推送 `v*` tag，或在 Actions 页面手动重跑 | 核对版本 → 自测 → 构建 → DMG → GitHub Release → 部署官网 |
 
 CI 不跑 `check.sh --all` 的界面压力测试（需要已登录的图形桌面），只把页面切换性能作为参考项。发布前请在本机跑完 `--all`。
