@@ -58,17 +58,37 @@
 
 ## 从源码构建
 
-运行已打包的 Mac 版需要 Apple 芯片和 macOS 14 或更新版本，无需安装 Xcode。
+| 目标 | 下载和准备 |
+| --- | --- |
+| 直接使用 Mac 版 | [下载 DMG](https://github.com/wdb-123/myteam-oss/releases)，Apple 芯片、macOS 14 起，无需 Xcode |
+| 在 Mac 上编译 | [下载完整源码 ZIP](https://github.com/wdb-123/myteam-oss/archive/refs/heads/main.zip)，或用 Git 克隆仓库。使用 Apple 芯片 Mac 和完整版 Xcode |
+| 安装到 iPhone | 下载同一份完整源码，打开 `iPhone/MyteamPhone.xcodeproj`，按[真机签名和配对步骤](https://myteam.sale/guide.html#phone)操作。可以跳过 Mac 编译 |
 
-从源码构建 Mac 版请使用 [Xcode 26.6](https://developer.apple.com/support/xcode/) 和兼容的 macOS。本版在 Swift 6.3.3 下验证通过。Xcode 16.4 的旧 SDK 在编译桌面共享模块时会出现并发检查错误。执行 `xcodebuild -version` 和 `swift --version` 核对当前工具链。
+### 1. 确认开发环境
 
-只想安装 iPhone 版，请按[真机安装步骤](https://myteam.sale/guide.html#phone)打开完整源码中的 `iPhone/MyteamPhone.xcodeproj`，不需要先编译 Mac 版。
+本版通过验证的组合为 **Xcode 26.6、Swift 6.3.3**。这版 Xcode 需要 macOS Tahoe 26.2 至 26.x，详见 [Apple 系统要求](https://developer.apple.com/xcode/system-requirements)。先从 [Apple 开发者下载](https://developer.apple.com/download/all/?q=Xcode%2026.6) 登录 Apple 账号获取对应版本，启动一次，完成必需组件安装。
+
+在终端运行 `xcodebuild -version` 和 `swift --version`。如果只找到 Command Line Tools，或者仍指向 Xcode 16.4，可在当前终端执行下面的命令，再核对版本。将路径改为你的 Xcode 实际安装位置。旧 SDK 可能在编译桌面共享时报告 `CIContext` 或 `SCShareableContent` 的并发错误。
 
 ```bash
-swift build                          # 调试构建
-bash scripts/check.sh --quick        # 自测
-bash scripts/build-app.sh release    # 打包 dist/Myteam.app
+export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 ```
+
+### 2. 解压并打包
+
+完整解压 ZIP。打开终端，输入 `cd` 和一个空格，将解压出来的项目文件夹拖进终端，按回车。确认该目录里有 `Package.swift`、`Sources` 和 `scripts`。Git 克隆用户直接进入仓库根目录即可。
+
+在已登录的 Mac 图形桌面上运行以下命令。首次编译和页面性能检查需要几分钟。单独运行 `swift build` 只生成调试程序。
+
+```bash
+bash scripts/build-app.sh release
+```
+
+### 3. 打开应用
+
+成功后运行 `open dist/Myteam.app`，或用 Finder 打开项目里的 `dist` 文件夹，将 Myteam 拖进「应用程序」。本地生成的安装包在 `website/downloads/`，不会自动上传。只想生成 App 时可改用 `MYTEAM_LOCAL_ONLY=1 bash scripts/build-app.sh release`。
+
+重新打包前，先等正在运行的任务结束并正常退出该目录中的 Myteam。需要验证功能时运行 `bash scripts/check.sh --quick`。[参与贡献](CONTRIBUTING.md)中有完整测试说明。
 
 官网和账号、统计服务在 `website/`，说明见 [website/README.md](website/README.md) 和 [website/server/README.md](website/server/README.md)。
 

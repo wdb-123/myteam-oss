@@ -43,7 +43,7 @@
 
 | 工作流 | 触发 | 做什么 |
 |---|---|---|
-| `.github/workflows/ci.yml` | 推送到 main、每个 PR | Linux 上跑官网服务端测试和脚本语法检查；macOS 15 上跑 `check.sh --quick` |
+| `.github/workflows/ci.yml` | 推送到 main、每个 PR | Linux 上跑官网服务端测试和脚本语法检查；开源仓库使用 `macos-26`，私有仓库使用自托管 Mac，运行 `check.sh --quick` |
 | `.github/workflows/release.yml` | 推送 `v*` tag，或在 Actions 页面手动重跑 | 核对版本 → 自测 → 构建 → DMG → GitHub Release → 部署官网 |
 
 CI 不跑 `check.sh --all` 的界面压力测试（需要已登录的图形桌面），只把页面切换性能作为参考项。发布前请在本机跑完 `--all`。

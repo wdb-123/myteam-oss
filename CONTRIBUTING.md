@@ -4,7 +4,7 @@
 
 ## 开发环境
 
-- Apple 芯片 Mac，macOS 14+，Xcode 16（Swift 6）
+- Apple 芯片 Mac，完整 Xcode 26.6（Swift 6.3.3）及兼容的 macOS。详见[源码构建与工具链检查](README.md#从源码构建)。
 - 官网和服务端需要 Node 22.13+
 
 ```bash
