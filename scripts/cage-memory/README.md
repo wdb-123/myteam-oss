@@ -2,11 +2,15 @@
 
 用于 Mac 上已加入 Myteam、也已共享给 Cage 的同一 Git 项目。安装仅绑定一个项目和一个 Cage Claude 账号。请在独立窗口的目标项目中确认账号使用的 Linux 环境变量 `CLAUDE_CONFIG_DIR`。Mac 上无需安装 Claude Code。
 
-在 Mac 项目根目录运行以下命令。将第二个参数改为当前账号实际使用的配置目录。安装、更新和移除时都需要 Cage 正在运行。
+[图解连接](https://myteam.sale/guide.html#memory) · [Agent 下载和验收清单](https://myteam.sale/agent.txt)
+
+在 Mac 终端运行以下命令。替换源码目录、项目根目录和目标账号的配置目录。安装、更新和移除时都需要 Cage 正在运行。
 
 ```sh
+src='/path/to/myteam-oss-0.27.30'
+project='/path/to/your-git-project'
 config='/home/<用户>/.local/share/workbench/claude-accounts/<账号目录>/config'
-python3 -I scripts/cage-memory/install.py "$PWD" "$config"
+/usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config"
 ```
 
 在该项目新开 Claude Code 对话，用 `/mcp` 检查 `myteam`。接手时按任务关键词查 `myteam_recall`，需要原文时再查 `myteam_conversation`。完成关键步骤后用 `myteam_remember` 写简短进度。在 Myteam 里发任务时使用员工默认工具，保持 Cage 已登录、项目已共享、Cursor 已信任该目录。独立对话和 Myteam 员工任务有各自的会话与授权，独立窗口不会自动派发任务。
@@ -34,7 +38,7 @@ python3 -I scripts/cage-memory/install.py "$PWD" "$config"
 - 移除时，在原路径和同一账号下运行以下命令。保留已写入的共享记忆和员工配置。
 
 ```sh
-python3 -I scripts/cage-memory/install.py "$PWD" "$config" --remove
+/usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config" --remove
 ```
 
 ## 直接在真实工程接力

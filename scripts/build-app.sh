@@ -28,7 +28,11 @@ install -m 755 "$bin/Myteam" "$app/Contents/MacOS/Myteam"
 install -m 755 "$bin/myteam-memory" "$app/Contents/MacOS/myteam-memory"
 install -m 644 "$root/Support/Info.plist" "$app/Contents/Info.plist"
 install -m 644 "$root/Support/Myteam.icns" "$app/Contents/Resources/Myteam.icns"
+python3 "$root/Tests/Scripts/CheckGuide.py"
 install -m 644 "$root/website/guide.html" "$app/Contents/Resources/guide.html"
+install -m 644 "$root/website/agent.txt" "$app/Contents/Resources/agent.txt"
+mkdir -p "$app/Contents/Resources/guide-assets"
+install -m 644 "$root"/website/guide-assets/* "$app/Contents/Resources/guide-assets/"
 if [[ "$configuration" == release ]]; then
   # Keep dSYMs and the unstripped executables in .build, never in a download.
   for executable in Myteam myteam-memory; do

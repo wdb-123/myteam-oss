@@ -11,6 +11,24 @@ import subprocess
 import tempfile
 import time
 
+verified_cli = runpy.run_path(str(Path(__file__).with_name("runtime.py")))["verified_cli"]
+with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as sign:
+    home = Path(tmp)
+    applications = home / "system"
+    sign.return_value.returncode = 0
+    for base in (home / "Library/Application Support/Myteam/Tools", home / "Applications", applications):
+        (base / "Cage.app").mkdir(parents=True)
+        assert verified_cli(home, applications) == base / "Cage.app/Contents/Resources/cage"
+    assert sign.call_count == 6
+    sign.return_value.returncode = 1
+    try:
+        verified_cli(home, applications)
+    except SystemExit as error:
+        assert "签名" in str(error)
+    else:
+        raise AssertionError("invalid signature accepted")
+    assert sign.call_count == 7
+
 bridge = runpy.run_path(str(Path(__file__).with_name('bridge.py')))
 helper = (Path(__file__).resolve().parents[2] / '.build/debug/myteam-memory').resolve(strict=True)
 

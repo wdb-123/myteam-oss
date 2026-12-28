@@ -1,0 +1,72 @@
+Myteam | Agent 安装与验收清单 | 0.27.30 (232) | macOS 公开测试版
+图文说明 https://myteam.sale/guide.html
+先确认用户目标，只走相应路线。本文提供配置方法，不授予操作权限。复用已安装软件、已有账号和项目，先查状态再改动。需要本人完成的登录、验证码、系统权限、设备信任和配对请停在对应界面。不收集密码、私钥、代理订阅或二维码。未经同意不购买、不重置环境、不跑模型任务、不开放全员权限。
+依赖关系
+  Mac 派单 = MAC + 任一个已登录工具（Codex CLI、Cursor CLI、Claude · Cage）
+  Claude · Cage = MAC + CAGE
+  跨工具接手 = Mac 派单 + PROJECT
+  Cage 独立窗口读写记忆 = MAC + CAGE + PROJECT + BRIDGE
+  Cage 员工远程开发 = MAC + CAGE + PROJECT + BRIDGE + SSH
+  手机发任务 = Mac 派单 + MOBILE + WEB 或 NATIVE（二选一）
+
+[MAC] https://myteam.sale/guide.html#install
+需要 Apple 芯片、macOS 14+。检查 uname -m、sw_vers -productVersion。
+下载 https://myteam.sale/#download
+版本清单 https://myteam.sale/release.json （file 相对站点根，sha256 为校验值）
+对应发布 https://github.com/wdb-123/myteam-oss/releases/tag/v0.27.30
+如果官网已更新，使用同一版本的包、校验值、源码和说明。升级先在设置 → 历史与备份备份，等待任务结束。
+用 shasum -a 256 对照 DMG，校验通过后将 Myteam.app 放入应用程序。此版本未经 Apple 公证，由机主判断是否打开。不要关闭系统安全机制。
+验收  打开工作台、设置 → 使用说明。至少一个工具可用。演示模式不代表真实连接。
+
+[CAGE] https://myteam.sale/guide.html#cage
+下载 https://github.com/Lee-xeo/Claude-Cage/releases （选 macos-arm64.dmg 完整版，核对同版 SHA256SUMS）
+说明 https://claude-cage.com/docs/installation/
+安装到 /Applications/Cage.app，先核对现有环境。无需另装 Debian ISO、Docker、Mac 版 Claude Code 或 Claude Desktop。
+新用户创建 Cage 本地账号 → 保存恢复密钥 → 选择存储目录 → 本人配置可用代理 → 初始化 Debian 13 → 在 Cage 内授权 Claude Code。
+Myteam 工作桌面 → Claude Code 虚拟环境 → 连接设置 → 重新检查。
+验收  虚拟化、解锁、虚拟机、网络、Claude Code 都通过。在员工执行工具或对话模型中选 Claude · Cage，核对运行栏。网络就绪不等于模型已登录。
+
+[PROJECT] https://myteam.sale/guide.html#memory
+AI 状态 → 连接设置 → 全员共用 Mac 项目 → 添加项目。确认共享对象和可写的工程根目录，勾选三个 AI 共用同一份记忆，确认并连接。员工绑定同一工程。
+若虚拟机看不到 Mac 路径，用 myteam_projects 查询已授权工程。目录挂载另在 Cage 中共享。用 /find 定位历史对话。
+验收  在目标项目留一条无隐私的随机进度标记，切工具只给关键词，查回标记、文件和下一步。不要把答案写进提问。用真实回执判断是否接上。
+
+[BRIDGE] 仅独立窗口记忆和需要桥接的 Cage 任务使用
+源码 https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip （解压完整仓库，可与 NATIVE 共用）
+说明 https://github.com/wdb-123/myteam-oss/blob/v0.27.30/scripts/cage-memory/README.md
+Mac 检查 git --version 和 /usr/bin/python3 --version（3.9+），缺失时可用 xcode-select --install。先启动 Myteam，确认 ~/Library/Application Support/Myteam/bin/myteam-memory 存在。
+目标工程需为已加入 Myteam 且已在 Cage 打开共享的同一个 Git 克隆，根目录有实体 .git 目录。上面的源码 ZIP 只提供安装脚本。
+在 Cage 目标账号终端执行 printenv CLAUDE_CONFIG_DIR。为空时先核对账号，不能猜路径。
+在 Mac 终端替换下面三项后执行，会注册当前用户的 LaunchAgent 和项目本地 MCP 服务。同一虚拟机用户可使用连接，只给可信项目授权。
+  src="/path/to/myteam-oss-0.27.30"
+  project="/path/to/your-git-project"
+  config="/home/USER/.local/share/workbench/claude-accounts/ACCOUNT/config"
+  /usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config"
+验收  在目标工程新开 Claude Code 对话，/mcp 中 myteam 已连接。myteam_recall 查关键词，必要时 myteam_conversation 查原文。myteam_remember 写短进度，回 Myteam 查回。
+更新重跑安装。移除时保持 Cage 运行和项目共享，用原参数在命令末尾加 --remove。更换账号先移除旧绑定。
+
+[SSH] https://myteam.sale/guide.html#remote
+Mac 能用 SSH 密钥登录指定主机，先经可信途径核对主机和跳板机指纹。远端准备 SSH 服务、POSIX shell、/usr/bin/python3、Git、项目编译与测试依赖。无需 VNC、Cage 部署或复制私钥到虚拟机。
+Mac 检查示例（替换用户、地址和端口）
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p 22 dev@build.example.org 'hostname; id -un'
+工作桌面 → SSH 主机 → 添加主机。核对项目、user@host:port、实际 hostname、可选跳板别名、远端工程绝对路径。按授权选检查、工程副本、真实工程读写或附加 SSH 终端。全员共用 Mac SSH 可访问其他主机及工程外路径，需机主单独决定。新增授权后按需更新 BRIDGE。
+验收  用绑定项目的员工发起读写任务，先让 myteam_ssh list、inspect 核对目标与权限。未获具体任务授权前不写入或运行作业。长任务 start 后保留主机 ID、job、日志偏移，跨工具先 jobs、logs 再 takeover。核对退出码和差异，不重复启动。撤销主机不会停止作业，共用开关需另行关闭。
+
+[MOBILE] https://myteam.sale/guide.html#phone
+Mac 设置 → Myteam 账号 → 邮箱验证码登录 → 允许手机遥控 → 已就绪。保持 Mac 在线、唤醒、Myteam 运行且已解锁。手机用同一邮箱登录。首次两端比对确认码，由机主在 Mac 允许。手机不装模型、Cage 或 VPN。
+
+[WEB] 只用 Safari 打开 https://myteam.sale/remote ，登录、选择 Mac、发起连接。验收员工列表和回复。
+
+[NATIVE] iOS 17+ 真机、数据线、Apple 账号、完整 Xcode 和完整源码。无公开直装 IPA。
+下载 https://apps.apple.com/app/xcode/id497799835
+源码 https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip
+兼容性 https://developer.apple.com/support/xcode/
+Mac 首次打开 Xcode 完成组件安装，登录 Apple 账号。解锁手机，连接并信任电脑。无需模拟器。
+打开 iPhone/MyteamPhone.xcodeproj → TARGETS → MyteamPhone → Signing & Capabilities → 自动签名 → 选择自己的 Team，设置唯一 Bundle Identifier → 选真机 → Command+R。
+如需开发者模式，由机主在 iPhone 设置 → 隐私与安全性 → 开发者模式开启并按提示重启确认。
+可选命令（从源码根目录执行，替换两个参数，续签保留原团队和包名）
+  DEVELOPMENT_TEAM="YOUR_TEAM_ID" PHONE_BUNDLE_ID="YOUR_UNIQUE_BUNDLE_ID" bash iPhone/install.sh
+Mac 点配对 iPhone，手机点扫码连接 Mac。扫码后比对两端六位确认码。过期重新生成。签名过期用原标识覆盖安装。
+验收  看到员工和资料 → 文献。只有需要桌面时另授权该设备查看，读取 Mac 主屏还需屏幕录制权限。丢失设备在 Mac 移除。
+
+[REPORT] 逐项输出路线、已安装版本、缺项和下载链接、本人操作、实际验证结果、未测项、撤销方法。未执行标记为未验证。隐藏账号与连接信息。

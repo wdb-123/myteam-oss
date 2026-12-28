@@ -24,7 +24,7 @@ if not (project / ".git").is_dir() or project in (home, Path("/")):
 root = home / "Library/Application Support/Myteam"
 program = root / "bin/myteam-memory"
 database = root / "team.sqlite3"
-cage = root / "Tools/Cage.app/Contents/Resources/cage"
+cage = runpy.run_path(str(Path(__file__).with_name("runtime.py")))["verified_cli"](home)
 tag = hashlib.sha256(str(project).encode()).hexdigest()[:12]
 label = "local.myteam.cage-memory." + tag
 folder = root / "CageMemory" / tag

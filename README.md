@@ -39,6 +39,7 @@
 
 | 文档 | 内容 |
 |---|---|
+| [图解接入](https://myteam.sale/guide.html#downloads) | [下载清单](https://myteam.sale/agent.txt) · [Cage](https://myteam.sale/guide.html#cage) · [共享记忆](https://myteam.sale/guide.html#memory) · [SSH](https://myteam.sale/guide.html#remote) · [iPhone](https://myteam.sale/guide.html#phone) |
 | [使用说明](docs/guide.md) | 群聊、员工、记忆、经营看板、数据与备份等日常操作 |
 | [更新记录](CHANGELOG.md) | 每个版本的变化 |
 | [架构](docs/ARCHITECTURE.md) | 模块划分和依赖规则 |

@@ -24,63 +24,161 @@ footer{border-top:1px solid var(--line);padding-top:24px;padding-bottom:42px;dis
 @media(max-width:820px){:root{font-size:16px}header div,main,footer{padding-left:20px;padding-right:20px}header div{gap:14px;height:58px}header span{margin-left:7px}header a:last-child{padding:4px 10px}main{display:flex;flex-direction:column;gap:26px;padding-top:24px}aside{position:static;width:100%}nav{grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}nav a{font-size:14px;padding:4px 0}nav b{margin-right:6px}section{padding-top:24px;margin-top:28px}h2{font-size:22px}.lead{font-size:16px}.sample{padding:14px 16px}}
 @media(max-width:375px){header a:nth-child(2){display:none}nav b{display:none}}
 @media print{header,aside,footer{display:none}main{display:block;padding:0}section{break-inside:avoid}details>p{display:block}}
+.routes,.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0}.routes>div{border:1px solid var(--line);border-radius:15px;padding:17px 20px;background:#fff}.routes b{display:block;font-size:18px}.routes p,.credit,figcaption{font-size:14px;color:var(--sub);line-height:1.65}
+figure{margin:22px 0}figure a{display:block;background:#f3f3ee;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:zoom-in}figure img{display:block;width:100%;height:auto;max-height:500px;object-fit:contain}figcaption{margin:8px 0 0}.pair figure{margin:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#10242b;padding:16px 18px;border-radius:12px}pre code{background:none;padding:0;color:#eefbf6;font-size:14px}section h3{margin-top:26px;font-size:20px}article,.routes>div,figure{min-width:0;overflow-wrap:anywhere}aside{max-height:calc(100vh - 124px);overflow:auto}nav a{padding:6px 0}.modes dt{font-weight:650}.modes dd{margin:0 0 10px;color:var(--sub)}
+@media(max-width:820px){aside{max-height:none;overflow:visible}main{align-items:stretch}article{width:100%}}@media(max-width:590px){.routes,.pair{grid-template-columns:1fr}nav a{font-size:13px}pre{padding:13px}pre code{font-size:13px}}
 </style>
 </head>
 <body id="top">
 <header><div><a href="https://myteam.sale/">Myteam<span>使用说明</span></a><a href="#help">排查问题</a><a href="https://myteam.sale/#download">下载 Mac 版</a></div></header>
 <main>
 <aside><small>快速定位</small><nav aria-label="使用说明目录">
-<a href="#install"><b>01</b>安装与升级</a>
-<a href="#first"><b>02</b>第一次派单</a>
-<a href="#models"><b>03</b>切换工具与额度</a>
-<a href="#papers"><b>04</b>读论文与批注</a>
-<a href="#phone"><b>05</b>连接 iPhone</a>
-<a href="#remote"><b>06</b>远程电脑</a>
-<a href="#backup"><b>07</b>备份与迁移</a>
-<a href="#help"><b>08</b>常见问题</a>
+<a href="#downloads"><b>01</b>下载清单</a>
+<a href="#install"><b>02</b>安装与升级</a>
+<a href="#cage"><b>03</b>Claude · Cage</a>
+<a href="#memory"><b>04</b>项目与记忆</a>
+<a href="#first"><b>05</b>第一次派单</a>
+<a href="#models"><b>06</b>切换工具与额度</a>
+<a href="#papers"><b>07</b>读论文与批注</a>
+<a href="#phone"><b>08</b>iPhone 安装配对</a>
+<a href="#remote"><b>09</b>SSH 远程开发</a>
+<a href="#backup"><b>10</b>备份与迁移</a>
+<a href="#help"><b>11</b>常见问题</a>
 </nav></aside>
 <article>
-<p class="kicker">Mac 0.27.29 · 公开测试版</p>
-<h1>从第一条任务开始</h1>
+<p class="kicker">Mac 0.27.30 · 公开测试版</p>
+<h1>搭好你的 AI 工作台</h1>
 <p class="lead">准备一台 Mac 和一个已登录的 AI 工具，就能在 Myteam 里派单。想先看流程，可以打开「设置 → 看看演示」，演示数据独立保存，不调用真实 AI。</p>
-<section id="install"><h2><span>01</span>安装与升级</h2>
+<section id="downloads"><h2><span>01</span>先选用途，再下载</h2>
+<p>工作台、项目和模型都在 Mac 上。只为手机发任务时，可以先试网页版。下列下载按需选择。</p>
+<div class="routes">
+<div><b>Mac 工作台</b><a href="https://myteam.sale/#download">Myteam · Mac 安装包 ↗</a><p>Apple 芯片，macOS 14 起。公开测试版未经 Apple 公证，先看<a href="#install">安装与校验</a>。</p></div>
+<div><b>使用 Claude Code</b><a href="https://github.com/Lee-xeo/Claude-Cage/releases">Cage 官方 Releases ↗</a><p>选 macos-arm64.dmg 完整版。准备自己的网络配置和 Claude 登录。<a href="#cage">开始连接</a></p></div>
+<div><b>手机快速体验</b><a href="https://myteam.sale/remote">用 Safari 打开手机遥控 ↗</a><p>无需安装。手机发任务、看回复，Mac 需在线并开启手机遥控。</p></div>
+<div><b>iPhone 原生 App</b><a href="https://apps.apple.com/app/xcode/id497799835">Xcode ↗</a>　<a href="https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip">完整源码 ZIP ↗</a><p>iOS 17 起，另备 Apple 账号和数据线。<a href="#phone">安装到真机</a></p></div>
+</div>
+<p><strong>只做 Myteam 员工对话</strong>，装好工作台和所选 AI 工具即可。Cage 自行安装 Debian 13。无需单独下载 ISO、Docker、Claude Desktop 或 Mac 原生 Claude Code。</p>
+<p><strong>独立窗口共享记忆或 Cage 远程开发</strong>，再取上面的完整源码，准备 Git、Python 3 和 Mac 命令行工具。SSH 远程端还需有可登录的账号、网络和对应开发工具。<a href="#memory">查看前置检查</a></p>
+<div class="sample"><b>交给你的 Agent 配置</b>请先读 https://myteam.sale/agent.txt 。我的目标是「在 Myteam 用 Cage Claude 开发已有项目」。先报告已安装、缺少和需要我本人完成的步骤，再按选定路线配置。最后给出每项验收结果。不发送凭证，不改其他项目。<br><a href="agent.txt">打开纯文本清单</a>　<a href="agent.txt" download="myteam-agent.txt">下载给 Agent ↓</a></div>
+</section>
+<section id="install"><h2><span>02</span>安装与升级</h2>
 <ol><li>确认 Mac 使用 Apple 芯片，系统为 macOS 14 或更新版本。打开<a href="https://myteam.sale/#download">官网下载区</a>，核对版本、构建号和 SHA-256。</li>
 <li>已有团队的用户先<a href="#backup">备份</a>，等任务结束后正常退出旧版。打开 DMG，把 Myteam 拖到「应用程序」，再从那里打开。</li>
-<li>在本机安装并登录 Codex CLI、Cursor CLI 或 Cage 内的 Claude Code。只需先接入其中一个。点工作台右上角的 AI 状态，选择「连接设置」和「重新检查」。</li></ol>
+<li>在本机安装并登录 Codex CLI、Cursor CLI 或 Cage 内的 Claude Code。只需先接入其中一个。Codex 和 Cursor 在右上角「AI 状态 → 连接设置」检查。Claude Code 从<a href="#cage">工作桌面的虚拟环境</a>接入。</li></ol>
 <p><strong>本次公开测试版未经 Apple 公证。</strong>在终端输入 <code>shasum -a 256 </code>，加一个空格后把 DMG 拖进去，再按回车。结果应与下载区完全一致。系统提示无法验证开发者时，先核实来源与校验值，确认信任后在「系统设置 → 隐私与安全性」中查看打开选项。若提示文件损坏、包含恶意软件或校验不符，请停止安装。</p>
 </section>
-<section id="first"><h2><span>02</span>第一次派单</h2>
+<section id="cage"><h2><span>03</span>连接 Claude · Cage</h2>
+<p>用 Mac 运行 Myteam，Cage 在本机 Debian 虚拟机里运行 Claude Code。Myteam 邮箱用于手机配对，Cage 本地账号用于解锁环境，Claude 账号用于模型授权。三者用途不同。</p>
+<h3>1　安装完整版</h3>
+<p>打开 Myteam「工作桌面 → Claude Code 虚拟环境 → 连接设置」，点「下载 Cage 完整版」。在 <a href="https://github.com/Lee-xeo/Claude-Cage/releases">官方发布页</a>展开 Assets，选文件名以 <code>macos-arm64.dmg</code> 结尾的安装包。核对同版 SHA256SUMS，双击 DMG，将 Cage 拖到「应用程序」，再从那里启动。已安装的用户沿用已有环境，不重复创建账号。</p>
+<figure><a href="guide-assets/mt-install.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-install.png" alt="尚未安装时，下载入口在卡片右下方。"></a><figcaption>尚未安装时，下载入口在卡片右下方。</figcaption></figure>
+<h3>2　创建环境，配置代理</h3>
+<ol><li>首次启动创建 Cage 本地账号。自行保管密码和恢复密钥。已有账号却再次看到创建页面时，先核对存储目录。</li>
+<li>在「系统与存储」选专用空目录，进入代理设置。可导入你有权使用的 Clash/Mihomo 订阅或本地 YAML，选择节点并应用代理。订阅地址只填入 Cage，不发给 Agent。</li>
+<li>确认网络检查通过，按向导启动环境，等待 Debian 13 和开发工具安装完成。Cage 不提供代理或 Claude 账号。失败时先查代理、磁盘和安装进度，保留原环境。</li></ol>
+<div class="pair">
+<figure><a href="guide-assets/account-setup.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/account-setup.jpg" alt="创建 Cage 本地账号。"></a><figcaption>创建 Cage 本地账号。</figcaption></figure>
+<figure><a href="guide-assets/proxy-subscription.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/proxy-subscription.jpg" alt="添加网络配置，选择可用节点。"></a><figcaption>添加网络配置，选择可用节点。</figcaption></figure>
+</div>
+<h3>3　登录虚拟机里的 Claude Code</h3>
+<p>在 Cage 的 Claude 账号面板添加或选择账号，按提示在 Cage 浏览器完成授权。也可以回 Myteam 的虚拟环境卡片，依次处理「去 Cage 解锁」「启动虚拟机」「登录 Claude Code」等当前提示。保留浏览器窗口直到授权返回。</p>
+<div class="pair">
+<figure><a href="guide-assets/first-start.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/first-start.jpg" alt="启动工作区，等待初始化结束。"></a><figcaption>启动工作区，等待初始化结束。</figcaption></figure>
+<figure><a href="guide-assets/claude-accounts.jpg" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/claude-accounts.jpg" alt="Claude 账号面板，空列表时先添加账号。"></a><figcaption>Claude 账号面板，空列表时先添加账号。</figcaption></figure>
+</div>
+<h3>4　确认 Myteam 已接通</h3>
+<p>回到同一张卡片点「重新检查」。本机虚拟化、Cage 解锁、虚拟机、网络、Claude Code 五项都通过后，才算连接完成。看到「打开隔离工作台」表示已就绪。若只通过前四项，回 Cage 检查 Claude 授权与当前账号。</p>
+<figure><a href="guide-assets/mt-cage.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-cage.png" alt="五项均显示勾选。这里检查的是环境，工作台右上角的 AI 状态用于查看额度。"></a><figcaption>五项均显示勾选。这里检查的是环境，工作台右上角的 AI 状态用于查看额度。</figcaption></figure>
+<p>打开员工设置，在「执行工具」选 Claude Code，或在当前对话模型菜单选择「Claude · Cage」。新发一条消息时核对运行栏的员工名与工具名。只需要聊天可以到此结束。发消息会使用对应账号额度。</p>
+<details><summary>识别不到已安装的 Cage？</summary><p>请确认打开的是开发者签名的完整版，位置为 <code>/Applications/Cage.app</code>、<code>~/Applications/Cage.app</code> 或 Myteam 已管理的 Tools 目录。先退出安装镜像里的副本，避免多版本混用。若提示签名或接口不兼容，请核对官方来源和版本。</p></details>
+<p class="credit">点截图可看原图。Cage 图片来自<a href="https://github.com/Lee-xeo/Claude-Cage/tree/v0.2.9/www/public/docs/screenshots">官方截图集</a>，首启界面为早期开发版，按钮位置可能变化。参阅<a href="https://claude-cage.com/docs/installation/">官方安装指南</a>和<a href="guide-assets/Cage-LICENSE.txt">图片许可</a>。Myteam 图片取自原生界面，使用示例项目、账号和连接状态。</p>
+</section>
+<section id="memory"><h2><span>04</span>共享项目与记忆</h2>
+<h3>路线 A　只在 Myteam 里切换员工工具</h3>
+<ol><li>点工作台右上角「AI 状态 → 连接设置」。在「全员共用 Mac 项目」点「添加项目 → 选择文件夹」，选择具体工程根目录。也可扫描后逐项确认。</li>
+<li>勾选要让全员读写的目录及「三个 AI 共用同一份记忆」，点「确认并连接」。只勾选愿意共享的项目，员工工作目录绑定同一工程。取消目录勾选后再确认，下一次任务生效。</li>
+<li>在同一项目内换工具，继续原对话。要指定旧会话，可以输入 <code>/find</code> 加标题，核对项目和轮次后选择。交接按需取回记录，模型原生会话和凭证不会一起复制。</li></ol>
+<figure><a href="guide-assets/mt-project.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-project.png" alt="项目目录和共享记忆分开确认。图中的两个文件夹仅作示例。"></a><figcaption>项目目录和共享记忆分开确认。图中的两个文件夹仅作示例。</figcaption></figure>
+<p>普通聊天可以没有项目。读写已授权的 Mac 工程时，若虚拟机文件工具看不到路径，请让员工用 <code>myteam_projects</code> 查找已授权的项目。Mac 目录授权和虚拟机内的文件挂载各自生效。</p>
+<div class="sample"><b>如何验证接力</b>先让原工具记一条无隐私的测试进度，保存项目名、一个自选标记和下一步。切到 Claude · Cage，另发「请查本项目最近的测试进度，返回标记、证据所在文件和下一步」。不要在第二条消息中泄露标记。核对工具回执与原记录。</div>
+<h3>路线 B　使用 Cage 独立窗口，或让 Cage 员工用 SSH</h3>
+<p>在路线 A 基础上，按项目安装一次记忆桥接。准备一个已加入 Myteam、含实体 <code>.git</code> 目录的普通 Git 克隆。在 Cage「项目」打开同一文件夹并同意共享。确认它是同一路径，不能用另一个副本、源码 ZIP 解压目录或只有 .git 文件的关联工作树代替目标工程。</p>
+<ol><li>在 Mac 上下载并解压<a href="https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip">Myteam 完整源码</a>，保留整个 <code>scripts/cage-memory</code>。启动 Myteam，完成共享设置。终端检查 <code>git --version</code>、<code>/usr/bin/python3 --version</code>。缺少时可运行 <code>xcode-select --install</code> 并完成系统安装。</li>
+<li>在目标 Cage 账号的 Linux 终端执行下方命令。只用输出的配置目录路径。没有输出或不是该账号的 config 目录时先核对会话，不猜路径，不读取凭证文件。</li></ol>
+<pre><code>printenv CLAUDE_CONFIG_DIR</code></pre>
+<p>回到 <strong>Mac 终端</strong>，替换下面三项。源码根目录提供脚本，项目根目录决定共享范围。最后一项使用刚才查到的 Linux 路径。</p>
+<pre><code>src="/path/to/myteam-oss-0.27.30"
+project="/path/to/your-git-project"
+config="/home/USER/.local/share/workbench/claude-accounts/ACCOUNT/config"
+/usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config"</code></pre>
+<p>安装会注册当前 Mac 用户的 LaunchAgent，并在 Cage 内为项目添加名为 myteam 的本地 MCP 服务。同一虚拟机用户可以使用该连接。每个工程绑定一个账号，更换账号先用旧参数移除。只连接可信工程，项目记录可能交给当前使用的模型。</p>
+<p><strong>验收</strong>　在该项目新开 Claude Code 对话，输入 <code>/mcp</code>，核对 myteam 已连接。请它用 <code>myteam_recall</code> 查前面的标记，必要时用 <code>myteam_conversation</code> 查原文。再用 <code>myteam_remember</code> 写一条简短进度，在 Myteam 内按关键词查回。独立窗口不会自动派发员工任务。</p>
+<details><summary>如何更新或移除桥接？</summary><p>保持 Cage 运行，保留该账号和项目共享。更新时用新版脚本重跑安装，再新开会话。移除时在上面的 Mac 安装命令末尾追加 <code>--remove</code>。确认 /mcp 中已无该项目的 myteam 后，再按需取消目录共享。<a href="https://github.com/wdb-123/myteam-oss/blob/v0.27.30/scripts/cage-memory/README.md">查看完整技术说明</a>。</p></details>
+</section>
+<section id="first"><h2><span>05</span>第一次派单</h2>
 <p>在「项目」里选一个工作目录，给负责的员工指定工具和项目。需要写文件时确认该目录允许写入。先用一个测试文件夹熟悉流程。</p>
 <div class="sample"><b>复制到团队群聊试一试</b>请秘书把新品发布分成文案和验收两个任务。产品负责人给出三个用户痛点，市场负责人写一版 100 字介绍。请在群聊里汇总，先不要对外发布。</div>
 <p>在群聊查看分工和进度。只需要一个人处理时，从左侧打开该员工的对话。检查交付文件、关键结论和待决定事项。遇到问题不成立时，可以忽略，之后重新说明需求。</p>
 </section>
-<section id="models"><h2><span>03</span>切换工具与额度</h2>
+<section id="models"><h2><span>06</span>切换工具与额度</h2>
 <p>右上角的 AI 状态列出连接情况、额度与更新时间。显示「上次读数」时需要留意时间，未知用量也不等于已经耗尽。额度和费用由各工具账号分别承担。</p>
 <h3>让另一种工具接手</h3>
 <p>在员工设置里配置主用和备用工具。也可以在原对话的模型菜单切换后继续发消息。请让接手的工具核对项目、已有改动和下一步，尤其是 SSH 主机与工作目录。工具可以借助共享记录接续工作，原生会话、登录凭据和正在执行的命令不会自动复制。</p>
 <p>想查看 Token，在 Mac 的「运营中心」查统计表。iPhone 打开全员模型设置，滑到底部展开统计。缺少用量回执的调用单列为未知。</p>
 </section>
-<section id="papers"><h2><span>04</span>读论文与批注</h2>
+<section id="papers"><h2><span>07</span>读论文与批注</h2>
 <p>从 Mac「文献」点加号，粘贴 arXiv 链接或选择本地 PDF。也可以点员工回复里的 arXiv 链接。支持下载的原文由 Mac 保存到「文稿 → Myteam资料 → 文献库」。</p>
 <p>按研究方向展开分组，搜索原题、作者或编号。选中一段原文，点「批注」记下疑问，或点「带读」向研究员工提问。批注单独保存在 Mac，原 PDF 保持不变。</p>
 <p>iPhone 在「资料 → 文献」点论文，翻页或点击页码跳转。原件留在 Mac，手机按页接收预览。需要 Mac 保持在线，当前不支持整本文献离线阅读。</p>
 </section>
-<section id="phone"><h2><span>05</span>连接 iPhone</h2>
-<p>官网提供 Mac 安装包。iPhone 目前为开发测试版，需要 iOS 17 或更新版本，按<a href="https://github.com/wdb-123/myteam-oss/tree/v0.27.29/iPhone">源码安装说明</a>用 Xcode 安装。文献按页阅读需要手机构建 25 或更新版本。</p>
-<ol><li>Mac 保持唤醒，打开并解锁 Myteam。在「设置 → Myteam 账号」登录，开启「允许手机遥控」。</li>
-<li>手机用同一邮箱登录。Mac 点「配对 iPhone」，手机点「扫码连接 Mac」。核对两端的六位确认码，完全一致再允许。</li>
-<li>点左上角切换群聊和员工。打开「资料」查看报告和论文。要看桌面，请在 Mac 账号面板单独为这台手机开启查看权限，再到手机「设备」页打开。</li></ol>
-<p>切到后台时手机暂停接收，回到前台后重新同步。手机丢失请在 Mac 账号页移除对应配对。</p>
+<section id="phone"><h2><span>08</span>用 iPhone 接入 Mac</h2>
+<p>如果只想先试派单，直接走网页版。想看文献、资料、已授权的桌面和全员模型，使用 Myteam 原生 App。两条路线都由 Mac 执行任务。手机不用另装 Cage、Claude Code、Tailscale 或模型密钥。</p>
+<h3>两条路线共用的 Mac 设置</h3>
+<p>打开 Myteam「设置 → Myteam 账号」，用邮箱验证码登录，开启「允许手机遥控」。看到「已就绪」后，保持 Mac 唤醒、联网，工作台已解锁。首次配对需要在 Mac 确认，请先在电脑旁完成。</p>
+<figure><a href="guide-assets/mt-phone.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-phone.png" alt="在 Mac 上开启遥控。使用原生 App 时，点「配对 iPhone」显示二维码。"></a><figcaption>在 Mac 上开启遥控。使用原生 App 时，点「配对 iPhone」显示二维码。</figcaption></figure>
+<h3>A　Safari 网页版 · 无需下载</h3>
+<p>在手机 Safari 前往 <a href="https://myteam.sale/remote">myteam.sale/remote</a>，使用同一邮箱获取验证码、登录、选择 Mac 并发起连接。核对两端的确认码，在 Mac 允许。验证手机收到员工列表，再试发一条无需操作文件的任务。</p>
+<h3>B　原生 App · 从源码安装到 iPhone</h3>
+<p>目前提供开发测试版。官网 DMG 只用于 Mac，iPhone 没有可直接安装的公开 IPA。准备 iOS 17 或更新版本、支持数据传输的连接线、Apple 账号。先确认<a href="https://developer.apple.com/support/xcode/">所选 Xcode 与 Mac 和手机系统兼容</a>。</p>
+<ol><li><b>在 Mac 下载两项。</b>从 <a href="https://apps.apple.com/app/xcode/id497799835">Mac App Store 获取完整版 Xcode</a>，再解压<a href="https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip">整个 Myteam 源码包</a>。不要只复制 iPhone 子目录，项目还会引用仓库里的共享文件。已为记忆桥接下载过同版源码可直接复用。</li>
+<li><b>准备真机。</b>首次打开 Xcode 完成必需组件安装。真机运行无需专门下载模拟器。进入 Xcode → Settings → Accounts / Apple Accounts 登录 Apple 账号。连接并解锁 iPhone，出现「信任此电脑」时本人核对确认。</li>
+<li><b>设置签名。</b>打开 <code>iPhone/MyteamPhone.xcodeproj</code>。在左侧点蓝色工程，在 TARGETS 选 MyteamPhone → Signing &amp; Capabilities。勾选 Automatically manage signing，Team 选择自己的团队或可用的 Personal Team，Bundle Identifier 填自己唯一的反向域名标识。<a href="https://developer.apple.com/support/compare-memberships/">个人测试签名说明</a></li>
+<li><b>运行到手机。</b>顶部运行目标选实际 iPhone，按 ⌘R。若提示 Developer Mode，按 <a href="https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device">Apple 指引</a>在 iPhone「设置 → 隐私与安全性 → 开发者模式」自行开启，重启确认，再回 Xcode 运行。若开关没出现，先在 Xcode 配对设备。<a href="https://developer.apple.com/documentation/xcode/running-your-app-in-simulator-or-on-a-device">真机运行说明</a></li>
+<li><b>扫码配对。</b>手机打开 Myteam，用 Mac 同一邮箱登录。Mac 点「配对 iPhone」，手机点「扫码连接 Mac」，仅扫码时允许相机。二维码过期就重新打开，也可以从设备列表选 Mac。两端六位确认码一致后在 Mac 点「允许」。邮箱验证码用于登录，配对确认码只用于比对。</li></ol>
+<details><summary>让 Agent 用仓库脚本安装或续签</summary><p>完成 Xcode 登录、信任和签名配置后，连接且只连接一台已配对、已解锁的 iPhone。确认团队和包名后，从完整源码根目录执行。脚本会请求自动签名和设备注册，安装后清理临时构建。凭证、系统授权与重启由机主完成。</p>
+<pre><code>DEVELOPMENT_TEAM="YOUR_TEAM_ID" PHONE_BUNDLE_ID="YOUR_UNIQUE_BUNDLE_ID" bash iPhone/install.sh</code></pre>
+<p>已有 App 续签时使用原团队和包名，直接覆盖安装。若开发签名过期，请重新构建。不要先删 App 或配对。<a href="https://github.com/wdb-123/myteam-oss/tree/v0.27.30/iPhone">iPhone 源码和说明</a></p></details>
+<p><strong>验收</strong>　左上角能切换员工，「资料 → 文献」可按页查看 Mac 保存的 PDF。对话右上角模型菜单可查看全员设置。查看桌面要在 Mac 单独为这台手机勾选「允许查看桌面」，查看 Mac 主屏还需要屏幕录制权限。仅发任务和看文献不需要这项权限。</p>
+<p>切到后台后暂停接收，回到前台会重连。手机丢失时，在 Mac 账号面板移除那台手机。<a href="#help">看不到 Mac 或登录失败？</a></p>
 </section>
-<section id="remote"><h2><span>06</span>远程电脑</h2>
-<p>查看桌面和执行 SSH 命令是两种操作。要看画面，在 Mac 的「工作桌面」添加电脑，填主机地址、端口和用户名，核对主机指纹后按向导连接。SSH 连通但没有画面时，检查远端桌面是否解锁、视频组件或 VNC 服务是否已启动。</p>
-<p>要远程开发，先确认工具能访问目标主机和工程。把目标机器、账号、目录和验收要求写进任务。长任务接手时先查看原任务的状态和日志，避免重复启动。不要把私钥或密码粘贴到群聊。</p>
+<section id="remote"><h2><span>09</span>SSH 远程开发</h2>
+<p>这里讲的是由 Myteam 通过 Mac SSH 执行开发任务。Cage 侧栏的「部署并连接」、远程桌面 VNC 和 GPU 视频组件都不是前置条件。无需把 Mac 私钥复制进虚拟机。</p>
+<h3>1　准备目标主机</h3>
+<p>先给执行员工绑定一个具体项目。Claude · Cage 还要完成<a href="#memory">路线 B 的项目桥接</a>。准备远端 SSH 服务、可用账号、Mac 到主机的网络及密钥登录。远程终端需要 POSIX shell 和 <code>/usr/bin/python3</code>；工程开发检查 Git、编译器和项目自己的依赖。无需为 SSH 安装桌面服务。</p>
+<p>先在 Mac 终端用自己的地址、用户名、端口登录，按可信渠道核对目标主机和跳板机指纹。下列均为示例，替换后执行。第二条应无需交互即可返回主机名和用户名。失败先处理网络、指纹或密钥，别把密码发进对话。</p>
+<pre><code>ssh -p 22 dev@build.example.org
+# 首次连接核对无误后退出远端，再在 Mac 测试
+exit
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -p 22 dev@build.example.org 'hostname; id -un'</code></pre>
+<h3>2　选择授权范围</h3>
+<p>进入「工作桌面 → SSH 主机」。按项目授权时，先检查全员共用开关已关闭，点「添加主机…」。若要让所有已绑定项目的员工使用 Mac 账号能登录的主机，可由机主明确选择「所有项目的员工共用 Mac SSH」。开启后即使只给某个项目配置了检查权限，共用通道仍可访问其他主机和目录。</p>
+<figure><a href="guide-assets/mt-ssh.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-ssh.png" alt="左侧开关控制共用 Mac SSH。右上角为按项目添加主机。"></a><figcaption>左侧开关控制共用 Mac SSH。右上角为按项目添加主机。</figcaption></figure>
+<p>选择员工所在项目，填显示名称、<code>user@host:端口</code>、上一步返回的实际主机名。跳板机按需填 Mac 上的 SSH 别名，工程填远端 Git 工作树的绝对路径。按任务选择权限，核对后点「保存并授权」。</p>
+<figure><a href="guide-assets/mt-host.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" src="guide-assets/mt-host.png" alt="示例为真实工程读写。预期主机名对应远端 hostname，可能与域名不同。"></a><figcaption>示例为真实工程读写。预期主机名对应远端 hostname，可能与域名不同。</figcaption></figure>
+<dl class="modes"><dt>检查连接 / 单文件副本</dt><dd>不填单文件时先检查身份和连接。需要时指定 Python 相对路径。</dd><dt>工程副本</dt><dd>在副本改动和测试支持的源码。原工程保持原样。</dd><dt>真实工程读写</dt><dd>直接改动远端工作树。先核对分支、未提交改动和目标文件。</dd><dt>真实工程读写 + SSH 终端</dt><dd>可按 SSH 账号权限运行命令，包括访问工程外的内容。长时间构建需要此能力或已明确授权的共用 SSH。</dd></dl>
+<h3>3　先验收连接，再交接长任务</h3>
+<div class="sample"><b>可以直接发给研发员工</b>请用 myteam_ssh 的 list 找到当前项目的「研发工作站」，用 inspect 核对主机名和当前用户，列出可用操作和工程路径。只检查，不写入、不启动任务。若工具不可用，请说明缺少哪项配置。</div>
+<p>确认目标后再发具体修改和测试要求。长任务用 <code>start</code>，记录主机 ID、工程、唯一 job 和最后日志偏移。切换 Agent 后先用 <code>jobs</code>、<code>logs</code> 查询原任务，再用 <code>takeover</code> 接手。以真实退出码、差异和测试输出验收。不要重复启动、自动部署或重启服务。</p>
+<details><summary>找不到 myteam_ssh 或主机？</summary><p>核对研发员工绑定的项目、读写任务、SSH 授权和登录用户。Cage 还要核对共享的 Git 根目录、绑定账号和桥接。先添加授权，再更新该项目的桥接并新开对话。查不到时以工具实际返回为准。<a href="https://github.com/wdb-123/myteam-oss/blob/v0.27.30/scripts/cage-memory/README.md">开发与交接说明</a></p></details>
+<p>撤销前检查仍在运行的任务，按需先停止。点主机旁「撤销」仅移除该项授权；全员共用需另行关闭。断开或撤销不会自动停止远端任务。</p>
+<details><summary>我要看桌面画面</summary><p>在「工作桌面」添加电脑，核对主机指纹后按向导配对。只有 SSH 连通但无画面时，再检查桌面解锁状态、视频组件或 VNC 服务。</p></details>
 </section>
-<section id="backup"><h2><span>07</span>备份与迁移</h2>
+<section id="backup"><h2><span>10</span>备份与迁移</h2>
 <p>升级前使用「设置 → 历史与备份 → 备份团队数据」。换电脑时等任务结束，再在菜单栏「文件 → 打包带走」导出，在新 Mac 上选择「从迁移包恢复」。</p>
 <p>项目原件、外部文献和工具账号请单独核对。恢复后检查员工、对话、项目路径和工具登录，再决定是否清理旧电脑。数据库升级后请勿直接用旧版打开，回退时使用升级前的备份。</p>
 </section>
-<section id="help"><h2><span>08</span>常见问题</h2>
+<section id="help"><h2><span>11</span>常见问题</h2>
 <details open><summary>更新后手机提示 Mac 离线怎么办？</summary><p>先在 Mac 看右上角是否出现「恢复手机连接」。如果出现，点开后选择「授权并恢复」，在系统窗口核对「Myteam 登录和手机遥控」。仅在系统窗口完成授权。看到「已就绪」后，回到手机「设备」点「重新连接」。请保留原配对，关闭遥控会撤销已有连接。</p></details>
 <details><summary>为什么聊天正常，手机却看不到桌面？</summary><p>检查这台 iPhone 的「允许查看桌面」是否开启，以及 macOS 是否允许 Myteam 录制屏幕。只需读论文时不需要桌面权限。</p></details>
 <details><summary>为什么论文打开很慢？</summary><p>先在 Mac 文献库确认原文能打开。首次获取受 Mac 网络和论文来源影响。受密码保护、损坏或超过 256 MB 的 PDF 请先在 Mac 检查。报告附件另有 16 MB 限制。</p></details>

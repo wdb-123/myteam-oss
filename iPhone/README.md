@@ -1,5 +1,7 @@
 # Myteam 手机端
 
+只需派单和看回复时，可在 Safari 打开[手机遥控](https://myteam.sale/remote)。原生版请下载[完整源码](https://github.com/wdb-123/myteam-oss/archive/refs/tags/v0.27.30.zip)和 [Xcode](https://apps.apple.com/app/xcode/id497799835)。[Agent 安装清单](https://myteam.sale/agent.txt)。
+
 iPhone 当前为开发测试版，需从源码安装。参阅[使用说明](https://myteam.sale/guide.html#phone)和下方的真机安装步骤。
 
 iPhone 需要 iOS 17 及以上。Mac 端使用 Myteam 0.27.5 或更新版本，保持联网、唤醒、Myteam 正在运行并已解锁。两端使用同一个官网账号，无需在手机上配置模型密钥。
