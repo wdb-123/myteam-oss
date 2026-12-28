@@ -7,7 +7,7 @@
 在 Mac 终端运行以下命令。替换源码目录、项目根目录和目标账号的配置目录。安装、更新和移除时都需要 Cage 正在运行。
 
 ```sh
-src='/path/to/myteam-oss-0.27.30'
+src='/path/to/myteam-oss-0.27.31'
 project='/path/to/your-git-project'
 config='/home/<用户>/.local/share/workbench/claude-accounts/<账号目录>/config'
 /usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config"

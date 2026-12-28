@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 
 @Observable @MainActor
@@ -189,6 +190,22 @@ final class PhoneModel {
         }
     }
 
+    func connect(_ text: String) async throws {
+        guard session == nil else { throw ClientError("请先解除原有配对。") }
+        let key = P256.KeyAgreement.PrivateKey()
+        let claim = try await RemoteAPI(server: server, token: "").claim(text, phoneKey: RemoteCrypto.publicKey(of: key))
+        let value = PhoneSession(token: claim.token, key: key.rawRepresentation, pin: .init(id: claim.mac, publicKey: claim.key))
+        do {
+            guard session == nil else { throw ClientError("当前已经连接。") }
+            try save(value)
+        } catch {
+            await AccountAPI(server: server).logout(token: value.token)
+            throw error
+        }
+        session = value
+        restart()
+    }
+
     func login(email: String, code: String) async throws {
         let value = try await PhoneSession.login(email: email, code: code, server: server)
         try save(value)
@@ -204,8 +221,9 @@ final class PhoneModel {
     }
 
     private func expire() {
+        let pairedDevice = session?.token.hasPrefix("mtpair.") == true
         reset()
-        do { try save(nil); notice = "登录已过期，请重新登录。" }
+        do { try save(nil); notice = pairedDevice ? "配对已取消或失效，请重新扫码。" : "登录已过期，请重新登录。" }
         catch { notice = error.localizedDescription }
     }
 
@@ -294,6 +312,11 @@ final class PhoneModel {
     }
 
     private func forgetMac() throws {
+        if session?.token.hasPrefix("mtpair.") == true {
+            try save(nil)
+            reset()
+            return
+        }
         var value = session
         value?.pin = nil
         try save(value)

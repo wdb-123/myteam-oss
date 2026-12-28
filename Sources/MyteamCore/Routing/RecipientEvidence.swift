@@ -58,7 +58,8 @@ extension SecretaryRouter {
             return heads.isEmpty ? learners : heads
         }
         // Adding a member or moving one to another job is HR work, even though the sentence names that member.
-        if ["调岗", "转岗", "换岗", "改岗", "调职", "升职", "降职", "调整岗位", "岗位调整", "换岗位", "改岗位"].contains(where: part.contains)
+        if part.contains(/(组建|搭建|组一支|成立)[^，。；]{0,22}团队/)
+            || ["调岗", "转岗", "换岗", "改岗", "调职", "升职", "降职", "调整岗位", "岗位调整", "换岗位", "改岗位"].contains(where: part.contains)
             || part.contains(/^(请|帮我|再|给[^，。；]{1,10}?)?\s*(新增|增加|创建|加|配|招)[^，。；]{0,6}(员工|成员|下属)/)
             || roster.contains(where: { part.contains($0.shortName) }) && part.contains(/(角色|岗位|职位|职务)[^，。；]{0,6}(切换|对调|互换|调换|换成|改成|变成)|(切换|对调|互换|调换)[^，。；]{0,6}(角色|岗位|职位|职务)/) {
             let hr = roster.filter { $0.duty == "HR" }

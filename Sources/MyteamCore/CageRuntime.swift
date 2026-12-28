@@ -194,10 +194,12 @@ public struct CageRuntime: Sendable {
         return try await inspect()
     }
 
-    package enum Command {
+    package enum Command: Equatable {
+        case history(String, [String])
         case capabilities, doctor, initialization, auth, login, start, roster, quotas, refreshQuota
         package var args: [String] {
             switch self {
+            case let .history(pin, roots): ["run","--workdir",roots[0],"/usr/bin/python3","-I","-c",CageHistory.reader,pin] + roots
             case .capabilities: ["agent","capabilities"]
             case .doctor: ["agent","doctor"]
             case .initialization: ["agent","call","initialization.status"]
@@ -427,5 +429,33 @@ extension CageRuntime {
         }
         guard let report = snapshot.report else { throw ClientError("Cage 暂无有效额度，请点「重新检查」") }
         return report
+    }
+}
+
+extension CageRuntime {
+    package func importRoots() async throws -> Set<String> {
+        _ = try await verifiedApp()
+        let data = try await run(.doctor).data
+        let report = try JSONDecoder().decode(Envelope<Report>.self, from: data)
+        guard report.protocol == 1, report.status == "completed",
+              let environment = report.data.environment, environment.vm_running == true, environment.ready == true else {
+            throw ClientError("Cage 未就绪，启动并解锁后可重新导入。")
+        }
+        return Set((environment.projects ?? []).filter(MacProjectFiles.validRoot))
+    }
+
+    package func importHistory(_ roots: Set<String>) async throws -> Data {
+        let paths = try await importRoots().intersection(roots).sorted()
+        guard !paths.isEmpty, paths.count == roots.count else { throw ClientError("Cage 共享目录已变化，请重新扫描。") }
+        let roster = try await run(.roster).data
+        let pins = String(decoding: roster, as: UTF8.self).split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            guard fields.count >= 3, fields[0].hasPrefix("#"), fields.last == "[CLI]" else { return nil }
+            return String(fields[1])
+        }
+        guard pins.count == 1, pins[0].wholeMatch(of: /[A-Za-z0-9_-]+/) != nil else {
+            throw ClientError("请在 Cage 选择一个 Claude Code CLI 账号，再重新导入。")
+        }
+        return try await run(.history(pins[0], paths)).data
     }
 }

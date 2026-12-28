@@ -67,7 +67,44 @@ struct Primary: ButtonStyle {
     }
 }
 
+private struct ScanMac: View {
+    @Environment(PhoneModel.self) private var model
+    @State private var scanning = false
+    let scanned: (String) -> Void
+
+    var body: some View {
+        Button {
+            Task {
+                guard DataScannerViewController.isSupported,
+                      await AVCaptureDevice.requestAccess(for: .video),
+                      DataScannerViewController.isAvailable else {
+                    model.notice = "相机不可用，请改用配对码或从列表选择 Mac。"
+                    return
+                }
+                scanning = true
+            }
+        } label: { Label("扫码连接 Mac", systemImage: "qrcode.viewfinder") }
+        .buttonStyle(Primary()).disabled(model.busy)
+        .sheet(isPresented: $scanning) {
+            ZStack(alignment: .top) {
+                Scanner { result in
+                    scanning = false
+                    if let result { scanned(result) }
+                    else { model.notice = "相机暂时不可用，请改用配对码或从列表选择 Mac。" }
+                }.ignoresSafeArea()
+                HStack {
+                    Text("扫描 Myteam 配对码").bold()
+                    Spacer()
+                    Button("取消") { scanning = false }
+                }.padding().background(.regularMaterial)
+            }
+        }
+    }
+}
+
 private struct SignIn: View {
+    @State private var pairing = ""
+    @State private var emailEnabled = false
     @Environment(PhoneModel.self) private var model
     @State private var email = ""
     @State private var code = ""
@@ -80,7 +117,40 @@ private struct SignIn: View {
                 Image("Brand").resizable().frame(width: 86, height: 86).padding(.leading, -6)
                 Text("Myteam").font(.system(size: 38, weight: .bold, design: .rounded))
                 Text("随时接上 Mac 里的工作").font(.title3.bold())
-                Text("用 Mac 上的 Myteam 账号登录，再扫码连接工作台。").foregroundStyle(.secondary)
+                Text("打开 Mac 上的 Myteam → 设置 → Myteam 账号 → 配对 iPhone。首次连接在 Mac 确认一次即可。").foregroundStyle(Color.fine)
+                ScanMac { text in model.perform { try await model.connect(text) } }
+                HStack {
+                    TextField("或输入 8 位配对码", text: $pairing)
+                        .keyboardType(.numberPad).font(.body.monospacedDigit())
+                        .onChange(of: pairing) { _, value in
+                            pairing = String(value.filter { $0.isASCII && $0.isNumber }.prefix(8))
+                        }
+                    Button("连接") {
+                        UIApplication.shared.endTyping()
+                        let value = pairing
+                        model.perform { try await model.connect(value) }
+                    }.disabled(pairing.count != 8 || model.busy)
+                }.padding().background(Color.page, in: RoundedRectangle(cornerRadius: 16))
+                if emailEnabled {
+                    DisclosureGroup("已有邮箱账号登录") {
+                        legacyLogin
+                    }
+                }
+                Label("对话端到端加密，任务在你的 Mac 上执行。", systemImage: "lock.shield")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }.padding(24).padding(.top, 28)
+        }.scrollDismissesKeyboard(.immediately)
+        .task { emailEnabled = await AccountAPI(server: AccountAPI.defaultServer).emailAvailable() }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("收起键盘") { UIApplication.shared.endTyping() }
+            }
+        }
+    }
+
+    private var legacyLogin: some View {
+        VStack(alignment: .leading, spacing: 12) {
                 VStack(spacing: 0) {
                     TextField("Myteam 账号邮箱", text: $email)
                         .keyboardType(.emailAddress).textContentType(.emailAddress)
@@ -107,22 +177,12 @@ private struct SignIn: View {
                     UIApplication.shared.endTyping()
                     model.perform { try await model.login(email: email, code: code) }
                 }.buttonStyle(Primary()).disabled(model.busy || code.count != 6 || email.isEmpty)
-                Label("对话端到端加密，任务在你的 Mac 上执行。", systemImage: "lock.shield")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }.padding(24).padding(.top, 28)
-        }.scrollDismissesKeyboard(.immediately)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("收起键盘") { UIApplication.shared.endTyping() }
-            }
         }
     }
 }
 
 private struct Connections: View {
     @Environment(PhoneModel.self) private var model
-    @State private var scanning = false
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
@@ -136,25 +196,15 @@ private struct Connections: View {
                     Text("连接你的 Mac").font(.title.bold())
                     Text("在 Mac 打开 Myteam → 设置 → Myteam 账号，开启「允许手机遥控」。选择下方的电脑，或点 Mac 上的「配对 iPhone」扫码。")
                         .foregroundStyle(.secondary)
-                    Button {
-                        Task {
-                            guard DataScannerViewController.isSupported,
-                                  await AVCaptureDevice.requestAccess(for: .video),
-                                  DataScannerViewController.isAvailable else {
-                                model.notice = "相机不可用，请从下方选择同账号的 Mac。"
-                                return
-                            }
-                            scanning = true
-                        }
-                    } label: { Label("扫码连接 Mac", systemImage: "qrcode.viewfinder") }
-                    .buttonStyle(Primary()).disabled(!model.registered || model.busy)
+                    ScanMac { text in model.perform { try await model.pair(scan: text) } }
+                        .disabled(!model.registered)
                     HStack {
                         Text("同账号的 Mac").font(.headline)
                         Spacer()
                         Button("刷新", systemImage: "arrow.clockwise") { model.restart() }.labelStyle(.iconOnly)
                     }.padding(.top, 12)
                     if !model.registered { ProgressView("正在连接…") }
-                    else if model.macs.isEmpty { Text("还没找到 Mac，请确认两端登录邮箱一致。").foregroundStyle(.secondary) }
+                    else if model.macs.isEmpty { Text("还没找到同账号的 Mac。也可退出登录后使用 Mac 配对码。").foregroundStyle(.secondary) }
                     ForEach(model.macs) { peer in
                         Button { model.perform { try await model.pair(selected: peer) } } label: {
                             HStack {
@@ -168,20 +218,7 @@ private struct Connections: View {
                 }
             }.padding(24)
         }
-        .sheet(isPresented: $scanning) {
-            ZStack(alignment: .top) {
-                Scanner { result in
-                    scanning = false
-                    if let result { model.perform { try await model.pair(scan: result) } }
-                    else { model.notice = "相机暂时不可用，请从列表选择 Mac。" }
-                }.ignoresSafeArea()
-                HStack {
-                    Text("扫描 Myteam 配对码").bold()
-                    Spacer()
-                    Button("取消") { scanning = false }
-                }.padding().background(.regularMaterial)
-            }
-        }
+
     }
 }
 

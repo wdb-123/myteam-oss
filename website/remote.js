@@ -140,10 +140,26 @@
   function showLogin() {
     S.running++;
     $('state').hidden = true; $('more').hidden = true;
-    $('email-form').hidden = false; $('code-form').hidden = true;
+    $('pair-form').hidden = false; $('email-form').hidden = true; $('code-form').hidden = true;
+    api('/api/auth/options').then(function (r) {
+      $('email-form').hidden = r.email === false;
+    });
     say('login-msg', '');
     show('login');
   }
+  $('pair-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var form = e.target, btn = form.querySelector('button');
+    btn.disabled = true;
+    try {
+      var keys = await loadKeys();
+      var r = await api('/api/remote/claim', 'POST', { code: form.paircode.value, publicKey: keys.publicKey, browser: true });
+      if (r.status !== 200) return say('login-msg', r.message || '配对失败，请刷新 Mac 配对码。');
+      form.reset();
+      location.reload();
+    } catch (_) { show('unsupported'); }
+    finally { btn.disabled = false; }
+  });
   $('email-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var form = e.target, btn = form.querySelector('button');
@@ -152,7 +168,7 @@
     api('/api/auth/code', 'POST', { email: pendingEmail }).then(function (r) {
       btn.disabled = false;
       if (r.status !== 200) return say('login-msg', r.message || '验证码没发出去，请稍后再试。');
-      form.hidden = true; $('code-form').hidden = false;
+      $('pair-form').hidden = true; form.hidden = true; $('code-form').hidden = false;
       $('code-to').textContent = '验证码已发到 ' + pendingEmail;
       say('login-msg', r.devCode ? '本地开发模式：验证码 ' + r.devCode : '10 分钟内有效。没收到的话看看垃圾邮件。', true);
       $('code-form').code.focus();
@@ -170,7 +186,7 @@
     });
   });
   $('change-email').addEventListener('click', function () {
-    $('code-form').hidden = true; $('email-form').hidden = false; say('login-msg', '');
+    $('pair-form').hidden = false; $('code-form').hidden = true; $('email-form').hidden = false; say('login-msg', '');
   });
   $('more').addEventListener('click', function () {
     if (!confirm('退出登录？这台手机和 Mac 的配对会解除，本机的任务记录会清掉。')) return;
@@ -194,7 +210,7 @@
   }
   function register() {
     return api('/api/remote/devices', 'POST', { kind: 'phone', name: deviceName(), publicKey: S.keys.publicKey }).then(function (r) {
-      if (r.status === 401) { showLogin(); return false; }
+      if (r.status === 401 || r.error === 'pair_locked') { showLogin(); return false; }
       if (r.status !== 200 || !r.device) { say('pair-msg', r.message || '暂时连不上 Myteam 服务，正在重试…'); show('pair'); return sleep(3000).then(register); }
       S.selfId = r.device.id;
       return true;
@@ -590,6 +606,9 @@
   if (!subtle || !window.indexedDB || !window.isSecureContext) { show('unsupported'); return; }
   api('/api/me').then(function (r) {
     if (r.status === 404 || r.status === 0) { say('login-msg', '连不上 Myteam 服务，请稍后再试。'); return showLogin(); }
-    if (r.user) start(); else showLogin();
+    if (r.user) return start();
+    api('/api/remote/devices').then(function (list) {
+      if (list.status === 200 && list.self) start(); else showLogin();
+    });
   });
 })();

@@ -162,6 +162,10 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
     dropUser: q('DELETE FROM users WHERE id = ?'),
 
     // 手机遥控
+    expiredPhones: q(`SELECT d.id FROM remote_devices d JOIN sessions s ON d.session_id=s.id
+      LEFT JOIN remote_links l ON d.id=l.phone_id
+      WHERE s.client LIKE 'pair:%' AND (l.mac_id IS NULL OR (l.status='pending' AND l.created_at < ?))`),
+    revokePhone: q("UPDATE sessions SET revoked_at=? WHERE client LIKE 'pair:%' AND id=(SELECT session_id FROM remote_devices WHERE id=?)"),
     deviceBySession: q('SELECT * FROM remote_devices WHERE session_id = ?'),
     deviceByPid: q(`SELECT d.* FROM remote_devices d WHERE d.pid = ? AND d.user_id = ? AND ${LIVE}`),
     devices: q(`SELECT d.* FROM remote_devices d WHERE d.user_id = ? AND ${LIVE} ORDER BY d.created_at`),
@@ -189,6 +193,7 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
   };
 
   function dropDevice(id) {
+    st.revokePhone.run(now(), id);
     st.dropDeviceLinks.run(id, id);
     st.dropDeviceMessages.run(id, id);
     st.dropDevice.run(id);
@@ -291,11 +296,11 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
       st.insertSession.run(sha(token), userId, client, device || '', t, t + days * 86400_000, t);
     },
 
-    userForSession(token) {
+    userForSession(token, remote = false) {
       if (!token || token.length > 200) return null;
       const t = now();
       const row = st.sessionUser.get(sha(token), t);
-      if (!row) return null;
+      if (!row || (!remote && row.client.startsWith('pair:'))) return null;
       if (t - row.seen > 3600_000) st.seen.run(t, row.sid);
       return row;
     },
@@ -303,6 +308,10 @@ export function openStore(dbPath, secret, { retentionDays = 400 } = {}) {
     revokeSession(token) { st.revoke.run(now(), sha(token)); },
 
     /* ---- 手机遥控 ---- */
+
+    prunePairedPhones() {
+      for (const d of st.expiredPhones.all(now() - 120_000)) dropDevice(d.id);
+    },
 
     /** 当前登录会话登记的设备；没有登记过返回 null */
     deviceForSession(sid) { return st.deviceBySession.get(sid) || null; },

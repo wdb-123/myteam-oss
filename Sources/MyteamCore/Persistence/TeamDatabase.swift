@@ -51,11 +51,11 @@ public final class TeamDatabase: @unchecked Sendable {
     private func seconds(_ date: Date?) -> String? { date.map { String($0.timeIntervalSince1970) } }
     private func date(_ text: String?) -> Date? { text.flatMap(Double.init).map(Date.init(timeIntervalSince1970:)) }
 
-    public func load(legacy: URL? = nil) throws -> Archive {
-        try connection.locked { try loadLocked(legacy: legacy) }
+    public func load(legacy: URL? = nil, starterTeam: Bool = false) throws -> Archive {
+        try connection.locked { try loadLocked(legacy: legacy, starterTeam: starterTeam) }
     }
 
-    private func loadLocked(legacy: URL? = nil) throws -> Archive {
+    private func loadLocked(legacy: URL? = nil, starterTeam: Bool = false) throws -> Archive {
         var state = Archive()
         var loaded = -1
         try transaction {
@@ -232,7 +232,20 @@ public final class TeamDatabase: @unchecked Sendable {
         if loaded < 0 {
             guard state.projects.roles.isEmpty && state.projects.events.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
             if let legacy, FileManager.default.fileExists(atPath: legacy.path) { state = try Archive.load(from: legacy) }
-            else { state.live = true }
+            else {
+                state.live = true
+                // Seed only the first saved revision. Empty after deletion is still an existing team.
+                if starterTeam {
+                    try state.projects.nameSecretary("秘书-菊草叶", avatar: EmployeeAvatar.chikorita)
+                    var hr = EmployeeForm()
+                    hr.name = "HR-大黄"
+                    hr.job = "招聘 AI 员工，按目标组建团队，明确分工并提交候选人供你确认。"
+                    hr.unit = .hr
+                    hr.words = "招聘，招人，组建团队"
+                    hr.avatar = 1
+                    try state.projects.upsert(hr)
+                }
+            }
             try save(state)
         } else {
             let interrupted = [state.demo, state.projects].contains { $0.roles.values.contains { $0.current != nil } }

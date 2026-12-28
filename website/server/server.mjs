@@ -94,8 +94,14 @@ function parseCookies(req) {
 
 function sessionToken(req) {
   const auth = req.headers.authorization || '';
-  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return parseCookies(req)[COOKIE] || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : parseCookies(req)[COOKIE] || '';
+  // A scoped token must also be unusable against a pre-pairing server after a rollback.
+  if (token.startsWith('mtpair.')) return scopedToken(token);
+  return token;
+}
+
+function scopedToken(token) {
+  return crypto.createHmac('sha256', config.secret).update(token).digest('base64url');
 }
 
 function cookieHeader(value, maxAge) {
@@ -128,7 +134,11 @@ function cleanText(v, max) {
 }
 
 /* ---------------- 账号 ---------------- */
+const emailEnabled = !config.production || mailer.kind !== 'console';
+const sending = new Set();
 async function requestCode(req, res) {
+  if (!emailEnabled) return send(res, 503, { error: 'mail_unavailable',
+    message: '邮箱登录暂未开放。连接 iPhone 请在 Mac 设置中点「配对 iPhone」，扫码或输入配对码。' });
   const body = await readBody(req);
   const email = cleanText(body.email, 254).toLowerCase();
   if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'invalid_email', message: '邮箱格式不对' });
@@ -138,19 +148,22 @@ async function requestCode(req, res) {
   if (wait > 0) return send(res, 429, { error: 'rate_limited', retryAfter: wait, message: `请 ${wait} 秒后再获取验证码` });
 
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-  store.saveCode(email, code, 10 * 60);
+  if (sending.has(email)) return send(res, 429, { error: 'rate_limited', message: '邮件正在发送，请稍候' });
+  sending.add(email);
   try {
     await mailer.sendCode(email, code);
   } catch (e) {
-    console.error('[邮件] 发送失败：', e.message);
+    console.error('[邮件] 发送失败');
     return send(res, 502, { error: 'mail_failed', message: '验证码邮件发送失败，请稍后再试' });
-  }
+  } finally { sending.delete(email); }
+  store.saveCode(email, code, 10 * 60);
   const out = { ok: true, resendAfter: 60 };
   if (mailer.kind === 'console' && !config.production) out.devCode = code; // 本地开发直接回显
   send(res, 200, out);
 }
 
 async function verifyCode(req, res) {
+  if (!emailEnabled) return send(res, 503, { error: 'mail_unavailable', message: '邮箱登录暂未开放，请使用 Mac 配对码。' });
   const body = await readBody(req);
   const email = cleanText(body.email, 254).toLowerCase();
   const code = cleanText(body.code, 12).replace(/\s/g, '');
@@ -179,13 +192,13 @@ async function verifyCode(req, res) {
 }
 
 function publicUser(u) {
-  return { id: u.id, email: u.email, name: u.name || '', createdAt: u.created_at };
+  return { id: u.id, email: u.email.startsWith('device:') ? '' : u.email, name: u.name || '', createdAt: u.created_at };
 }
 
 function me(req, res) {
   const user = store.userForSession(sessionToken(req));
   // 未登录返回 200 + null，免得浏览器控制台每次都报 401
-  if (!user) return send(res, 200, { user: null });
+  if (!user) return send(res, 200, { user: null, emailEnabled });
   send(res, 200, { user: publicUser(user) });
 }
 
@@ -214,7 +227,7 @@ async function deleteMe(req, res) {
 
 function logout(req, res) {
   const token = sessionToken(req);
-  const user = token && store.userForSession(token);
+  const user = token && store.userForSession(token, true);
   const device = user && store.deviceForSession(user.sid);
   if (device) {   // 退出登录即取消这台设备的遥控资格
     const peers = store.linksOf(device.id).map((l) => (l.mac_id === device.id ? l.phone_id : l.mac_id));
@@ -223,14 +236,17 @@ function logout(req, res) {
     peers.forEach(wake);
   }
   if (token) store.revokeSession(token);
+  if (user?.email.startsWith('device:') && user.client === 'app') {
+    store.deleteUser(user.id);
+    return send(res, 200, { ok: true });
+  }
   if (user) store.addEvent({ name: 'account_logout', user_id: user.id, client: req.headers.authorization ? 'app' : 'web' });
   send(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader('', 0) });
 }
 
 /* ---------------- 手机遥控：配对与转发 ----------------
-   手机和 Mac 用同一个邮箱登录后各登记一台设备。手机申请连接，Mac 上确认，之后两端互发消息。
-   消息内容由两端用配对时交换的公钥加密，服务器只负责转发，送达即删。
-   这里的登录只证明「是同一个账号」；能不能遥控由 Mac 端的确认决定。 */
+   登录过的设备沿用邮箱会话，新设备可申请单台 Mac 专用的设备会话。
+   两种方式均须 Mac 确认；消息由两端加密，服务器只负责转发。 */
 const KEY_RE = /^[A-Za-z0-9+/_=-]{32,200}$/;
 const ONLINE_MS = 75_000;      // 轮询最长挂起 50 秒，超过 75 秒没来就算离线
 const MAX_WAIT = 50;           // 秒；要小于反向代理的读超时（Nginx 配置里是 60 秒）
@@ -242,11 +258,83 @@ function wake(deviceId) {
 }
 
 function remoteAuth(req, res, { needDevice = true } = {}) {
-  const user = store.userForSession(sessionToken(req));
+  const user = store.userForSession(sessionToken(req), true);
   if (!user) { send(res, 401, { error: 'unauthorized' }); return null; }
   const device = store.deviceForSession(user.sid);
+  if (user.client.startsWith('pair:')) {
+    user.mac = user.client.slice(5);
+    const mac = store.deviceByPid(user.id, user.mac);
+    if (!mac || !device || store.linkStatus(mac.id, device.id) === 'none') {
+      send(res, 401, { error: 'pair_expired' }); return null;
+    }
+  }
   if (needDevice && !device) { send(res, 409, { error: 'no_device', message: '这台设备还没有登记' }); return null; }
   return { user, device };
+}
+
+// Only the Mac holds an account session. A code grants one pending request, never account access.
+const invites = new Map();
+function startRemote(req, res) {
+  if (limited('start:' + clientIp(req), 10, 3600_000)) return send(res, 429, { error: 'rate_limited' });
+  const { user } = store.upsertUser('device:' + crypto.randomUUID(), '这台 Mac', 'device');
+  const token = crypto.randomBytes(32).toString('base64url');
+  store.createSession(token, user.id, 'app', 'Myteam Mac', 365);
+  send(res, 200, { token, user: publicUser(user) });
+}
+
+function pruneInvites() {
+  for (const [code, entry] of invites) if (entry.until <= Date.now()) invites.delete(code);
+}
+setInterval(() => { pruneInvites(); store.prunePairedPhones(); }, 30_000).unref();
+
+async function invitePhone(req, res) {
+  const body = await readBody(req);
+  const ctx = remoteAuth(req, res);
+  if (!ctx) return;
+  const { user, device } = ctx;
+  if (device.kind !== 'mac' || user.client !== 'app') return send(res, 403, { error: 'mac_only' });
+  pruneInvites();
+  if (body.cancel) {
+    if (invites.get(body.cancel)?.pid === device.pid) invites.delete(body.cancel);
+    return send(res, 200, { ok: true });
+  }
+  if (limited('invite:' + device.pid, 15, 60_000)) return send(res, 429, { error: 'rate_limited' });
+  for (const [code, entry] of invites) if (entry.pid === device.pid) invites.delete(code);
+  let code;
+  do { code = String(crypto.randomInt(100_000_000)).padStart(8, '0'); } while (invites.has(code));
+  invites.set(code, { pid: device.pid, key: device.public_key, owner: user.id, until: Date.now() + 120_000 });
+  send(res, 200, { code });
+}
+
+async function claimPhone(req, res) {
+  const body = await readBody(req);
+  if (limited('claim:' + clientIp(req), 10, 60_000)) return send(res, 429, { error: 'rate_limited', message: '尝试次数过多，请稍后再试。' });
+  const key = cleanText(body.publicKey, 200);
+  if (!KEY_RE.test(key)) return send(res, 400, { error: 'invalid_device' });
+  if (body.browser && store.userForSession(sessionToken(req))) {
+    return send(res, 409, { error: 'signed_in', message: '已有账号登录，请刷新页面。' });
+  }
+  const invite = invites.get(body.code);
+  const mac = invite && store.deviceByPid(invite.owner, invite.pid);
+  if (!mac || mac.public_key !== invite.key || invite.until <= Date.now() ||
+      (body.mac && body.mac !== mac.pid) || (body.macKey && body.macKey !== mac.public_key)) {
+    return send(res, 400, { error: 'invalid_invite', message: '配对码无效或已过期，请在 Mac 上刷新。' });
+  }
+  invites.delete(body.code);
+  store.prunePairedPhones();
+  const token = 'mtpair.' + crypto.randomBytes(32).toString('base64url');
+  const internal = scopedToken(token);
+  store.createSession(internal, mac.user_id, 'pair:' + mac.pid, 'Myteam iPhone', 365);
+  const result = store.registerDevice(mac.user_id, store.userForSession(internal, true).sid, 'phone', body.browser ? 'Myteam · 手机浏览器' : 'Myteam · iPhone', key);
+  if (result.error) {
+    store.revokeSession(internal);
+    return send(res, 409, { error: result.error, message: '配对设备已达上限，请在 Mac 上解除不用的设备。' });
+  }
+  store.requestLink(mac.id, result.device.id);
+  wake(mac.id);
+  const payload = { mac: mac.pid, publicKey: mac.public_key };
+  if (body.browser) return send(res, 200, payload, { 'Set-Cookie': cookieHeader(token, 365 * 86400) });
+  send(res, 200, { token, ...payload });
 }
 
 function publicDevice(d, self, links) {
@@ -261,7 +349,8 @@ function publicDevice(d, self, links) {
 
 function deviceList(user, self) {
   const links = self ? store.linksOf(self.id) : [];
-  return store.devicesForUser(user.id).map((d) => publicDevice(d, self, links));
+  return store.devicesForUser(user.id)
+    .filter(d => !user.mac || d.pid === user.mac || d.id === self?.id).map((d) => publicDevice(d, self, links));
 }
 
 // 登记本机。Mac 只能用应用登录（Bearer），手机只能用网页登录（Cookie）。
@@ -272,6 +361,7 @@ async function remoteRegister(req, res) {
   const kind = body.kind === 'mac' ? 'mac' : body.kind === 'phone' ? 'phone' : '';
   const publicKey = cleanText(body.publicKey, 200);
   if (!kind || !KEY_RE.test(publicKey)) return send(res, 400, { error: 'invalid_device' });
+  if (ctx.user.mac && (kind !== 'phone' || publicKey !== ctx.device.public_key)) return send(res, 403, { error: 'pair_locked' });
   if ((kind === 'mac') !== (ctx.user.client === 'app')) return send(res, 403, { error: 'wrong_client', message: 'Mac 要在 Myteam 应用里登记，手机在网页里登记' });
   const result = store.registerDevice(ctx.user.id, ctx.user.sid, kind, cleanText(body.name, 60), publicKey);
   if (result.error) return send(res, 409, { error: result.error });
@@ -291,6 +381,7 @@ async function remoteRemoveDevice(req, res) {
   if (!ctx) return;
   const body = await readBody(req);
   const target = body.id ? store.deviceByPid(ctx.user.id, body.id) : ctx.device;
+  if (ctx.user.mac && target?.id !== ctx.device.id) return send(res, 403, { error: 'pair_locked' });
   if (!target) return send(res, 404, { error: 'not_found' });
   const peers = store.linksOf(target.id).map((l) => (l.mac_id === target.id ? l.phone_id : l.mac_id));
   store.removeDevice(target.id);
@@ -305,7 +396,7 @@ async function remotePair(req, res) {
   if (!ctx) return null;
   const body = await readBody(req, 96 * 1024);
   const peer = store.deviceByPid(ctx.user.id, body.to ?? body.id);
-  if (!peer || peer.kind === ctx.device.kind) { send(res, 404, { error: 'not_found' }); return null; }
+  if (!peer || (ctx.user.mac && peer.pid !== ctx.user.mac) || peer.kind === ctx.device.kind) { send(res, 404, { error: 'not_found' }); return null; }
   const mac = ctx.device.kind === 'mac' ? ctx.device : peer, phone = ctx.device.kind === 'mac' ? peer : ctx.device;
   return { ...ctx, body, peer, mac, phone };
 }
@@ -316,6 +407,7 @@ async function remoteLinkRequest(req, res) {
   if (!p) return;
   if (p.device.kind !== 'phone') return send(res, 403, { error: 'phone_only', message: '连接要从手机发起' });
   if (limited(`link:${p.user.id}`, 20, 3600_000)) return send(res, 429, { error: 'rate_limited' });
+  if (p.user.mac && store.linkStatus(p.mac.id, p.phone.id) === 'none') return send(res, 401, { error: 'pair_expired' });
   const status = store.requestLink(p.mac.id, p.phone.id);
   wake(p.mac.id);
   send(res, 200, { link: status });
@@ -326,6 +418,7 @@ async function remoteLinkApprove(req, res) {
   const p = await remotePair(req, res);
   if (!p) return;
   if (p.device.kind !== 'mac') return send(res, 403, { error: 'mac_only', message: '只能在 Mac 上确认' });
+  store.prunePairedPhones();
   if (!store.approveLink(p.mac.id, p.phone.id)) return send(res, 409, { error: 'no_request' });
   store.addEvent({ name: 'remote_paired', client: 'app', user_id: p.user.id });
   wake(p.phone.id);
@@ -337,6 +430,7 @@ async function remoteLinkRemove(req, res) {
   const p = await remotePair(req, res);
   if (!p) return;
   store.removeLink(p.mac.id, p.phone.id);
+  store.prunePairedPhones();
   wake(p.peer.id);
   send(res, 200, { link: 'none' });
 }
@@ -369,7 +463,7 @@ function remotePoll(req, res) {
 
   const reply = () => {
     const device = store.deviceForSession(ctx.user.sid);
-    if (!device || !store.userForSession(sessionToken(req))) return send(res, 409, { error: 'no_device' });
+    if (!device || !store.userForSession(sessionToken(req), true)) return send(res, 409, { error: 'no_device' });
     store.touchDevice(id);
     send(res, 200, { messages: store.takeMessages(id, after), devices: deviceList(ctx.user, device) });
   };
@@ -521,6 +615,10 @@ function notFound(res) {
 
 /* ---------------- 路由 ---------------- */
 const routes = {
+  'GET /api/auth/options': (_, res) => send(res, 200, { email: emailEnabled, pairing: true }),
+  'POST /api/remote/start': startRemote,
+  'POST /api/remote/invite': invitePhone,
+  'POST /api/remote/claim': claimPhone,
   'POST /api/auth/code': requestCode,
   'POST /api/auth/verify': verifyCode,
   'POST /api/auth/logout': logout,

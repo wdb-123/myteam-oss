@@ -29,6 +29,15 @@ extension Workbench {
         }
     }
 
+    private var groupHint: String {
+        guard store.live else { return "输入示例任务" }
+        let team = store.workspace
+        if team.employees.count == 1, team.employees.first?.duty == "HR", team.events.isEmpty {
+            return "试试说「帮我组建一个机器人研发团队」"
+        }
+        return "交给秘书分工、记日程，或 @ 指定员工"
+    }
+
     var messageBox: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let branch = store.activeBranch {
@@ -50,7 +59,7 @@ extension Workbench {
                         .frame(maxWidth:.infinity)
                         .overlay(alignment:.topLeading) {
                             if store.draft.isEmpty {
-                                Text(store.personalOnly ? (store.prepareAgenda ? "直接发消息给秘书" : "只记日程，例如明天下午三点和客户开会") : store.groupFilter.map { "直接发送给 \($0.title)" } ?? (store.live ? "交给秘书分工、记日程，或 @ 指定员工" : "输入示例任务"))
+                                Text(store.personalOnly ? (store.prepareAgenda ? "直接发消息给秘书" : "只记日程，例如明天下午三点和客户开会") : store.groupFilter.map { "直接发送给 \($0.title)" } ?? groupHint)
                                     .font(.system(size: 14)).foregroundStyle(Palette.fine.opacity(0.8)).lineLimit(1)
                                     .padding(.horizontal, 9).padding(.vertical, 7).allowsHitTesting(false)
                             }

@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Myteam｜Mac 上的 AI 团队工作台，统一调度 Codex、Cursor 和 Claude Code</title>
-<meta name="description" content="Myteam 是面向个人和小团队的 macOS AI 团队工作台。为不同岗位配置 Codex、Cursor 或 Claude Code，在群聊里提出需求，AI 秘书分派任务，同一屏查看进度、验收和推广。">
+<title>Myteam｜一个入口，调动顶尖 AI</title>
+<meta name="description" content="在一个界面调度 Codex、Claude Code 和 Cursor。用手机远程给 Mac 上的 AI 派任务、看进度、收结果。">
 <meta name="theme-color" content="#0a1018">
-<meta property="og:title" content="Myteam｜Mac 上的 AI 团队工作台">
-<meta property="og:description" content="用顶尖的 AI 员工，为你创造价值。在一个群聊里调度 Codex、Cursor 和 Claude Code。">
+<meta property="og:title" content="Myteam｜一个入口，调动顶尖 AI">
+<meta property="og:description" content="在一个界面调度 Codex、Claude Code 和 Cursor。用手机远程给 Mac 上的 AI 派任务、看进度、收结果。">
 <link rel="canonical" href="https://myteam.sale/">
 <meta property="og:url" content="https://myteam.sale/">
 <meta property="og:image" content="https://myteam.sale/assets/myteam-icon.png">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/myteam-icon.png">
-<link rel="stylesheet" href="styles.css?v=film6">
+<link rel="stylesheet" href="styles.css?v=brand8">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Myteam","operatingSystem":"macOS 14 或更高版本（Apple 芯片）","applicationCategory":"BusinessApplication","license":"https://www.gnu.org/licenses/agpl-3.0.html","codeRepository":"https://github.com/wdb-123/myteam-oss","description":"在 macOS 上按岗位配置 Codex、Cursor 或 Claude Code，在团队群聊分派任务、跟踪进度、验收结果并安排推广。"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Myteam","operatingSystem":"macOS 14 或更高版本（Apple 芯片）","applicationCategory":"BusinessApplication","license":"https://www.gnu.org/licenses/agpl-3.0.html","codeRepository":"https://github.com/wdb-123/myteam-oss","description":"在一个界面调度 Codex、Claude Code 和 Cursor。用手机远程给 Mac 上的 AI 派任务、看进度、收结果。"}
 </script>
 <script src="release.js"></script>
 <script src="track.js"></script>
@@ -24,15 +24,12 @@
 <header class="nav">
   <a class="brand" href="#top"><img src="assets/myteam-icon.png" alt="" width="32" height="32">Myteam</a>
   <nav>
-    <a href="#flow">工作流程</a>
-    <a href="#features">能力</a>
+    <button type="button" aria-controls="product-overview">产品介绍</button>
     <a href="#download">下载</a>
     <a href="guide.html">使用说明</a>
-    <a href="#faq">常见问题</a>
   </nav>
   <a class="gh-link" href="https://github.com/wdb-123/myteam-oss" target="_blank" rel="noopener" data-track="github" aria-label="GitHub 源代码" title="GitHub 源代码"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
   <div class="account" id="account" hidden>
-    <button class="btn btn-small btn-ghost" id="login-btn" type="button">登录 / 注册</button>
     <div class="account-menu" id="account-menu" hidden>
       <button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false"></button>
       <div class="menu" id="menu" hidden>
@@ -48,12 +45,12 @@
 
 <div class="glow" aria-hidden="true"></div>
 <main id="top">
-  <!-- 滚动播放：左侧文字随滚动切换章节，右侧 Mac 演示片跟着跳到对应片段 -->
+  <!-- 滚动只高亮章节，点击章节才跳转视频 -->
   <section class="story" id="flow">
     <div class="hero">
       <p class="eyebrow"><span class="dot"></span>Mac 公开测试版 · 未经 Apple 公证</p>
-      <h1><span>用顶尖的 AI 员工，</span><br><em><span>为你创造价值。</span></em></h1>
-      <p class="lead">在一个群聊里调度 Codex、Cursor 和 Claude Code。为每个岗位选好工具，说出需求，AI 秘书分派任务，你在同一屏查看进度和结果。</p>
+      <h1><span>一个入口，</span><br><em><span>调动顶尖 AI</span></em></h1>
+      <p class="lead">在一个界面调度 Codex、Claude Code 和 Cursor。离开电脑，也能用手机派任务、看进度、收结果。</p>
       <div class="cta">
         <a class="btn btn-lg" href="#download" data-download data-track="hero"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>下载 Mac 版</a>
         <a class="btn btn-ghost btn-lg" href="guide.html" data-cta="hero_guide">使用说明 →</a>
@@ -148,15 +145,18 @@
     </div>
   </section>
 
-  <section class="features" id="features">
-    <h2 class="section-title">不是又一个聊天框，<em>是一支能交付的团队</em></h2>
+  <section class="features" id="product-overview" tabindex="-1">
+    <h2 class="section-title">换个 AI，<em>项目接着做</em></h2>
+    <div class="product-intro">
+      <p>多个 AI 共享项目和记忆。额度不足或网络不稳时，换工具也不用从头交代。</p>
+    </div>
     <div class="grid">
-      <div class="card"><h3>多工具统一调度</h3><p>Codex、Cursor、Claude Code（经 Cage）按岗位分配。额度和登录状态集中查看，不自动切换账号或开启付费。</p></div>
-      <div class="card"><h3>群聊分工</h3><p>一句话交给秘书拆分，或 @ 多位成员分别派发、共同评审。执行过程和回复都留在群聊。</p></div>
-      <div class="card"><h3>跨工具接着聊</h3><p>用 <code>/branch</code> 选中任一已收录对话，换员工、换工具继续，带入的文字发送前可预览。</p></div>
-      <div class="card"><h3>团队记忆与权限</h3><p>公共知识、岗位记忆、共享资料分层授权。员工按需查证并注明来源，停用和负责人限制始终生效。</p></div>
-      <div class="card"><h3>本机优先</h3><p>团队数据、索引和关键词匹配都在你的 Mac 上完成。只有任务需要的内容会交给你选的模型。</p></div>
-      <div class="card"><h3>用量与收益</h3><p>按员工查看任务、记忆命中和 Token 用量，团队经营结余和每个人的贡献在工作台一屏呈现。</p></div>
+      <div class="card"><h3>统一调度</h3><p>按岗位选择 AI，集中查看剩余额度和每位员工的 Token 用量。</p></div>
+      <div class="card"><h3>手机遥控</h3><p>用手机远程给 Mac 上的 AI 派任务，随时查看进度和结果。</p></div>
+      <div class="card"><h3>跨工具接力</h3><p>用 <code>/branch</code> 选一段对话，换个 AI 接着做。</p></div>
+      <div class="card"><h3>共享记忆</h3><p>员工按权限查阅项目资料、历史对话和团队经验。</p></div>
+      <div class="card"><h3>本机优先</h3><p>数据和索引保存在 Mac，只把任务需要的内容交给模型。</p></div>
+      <div class="card"><h3>群聊分工</h3><p>让秘书拆分任务，或 @ 多位员工一起完成。</p></div>
     </div>
   </section>
 
@@ -271,7 +271,7 @@
   <p class="auth-msg" id="delete-msg" role="status"></p>
 </dialog>
 
-<script src="account.js"></script>
-<script src="site.js?v=film6"></script>
+<script src="account.js?v=nav2"></script>
+<script src="site.js?v=brand8"></script>
 </body>
 </html>

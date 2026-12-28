@@ -16,7 +16,7 @@ final class StorePersistence {
     private(set) var durable: Archive
 
     init(storage: URL) throws {
-        (database, durable) = try TeamTransfer.open(storage)
+        (database, durable) = try TeamTransfer.open(storage, starterTeam: storage == AppStore.localFile)
         queue = DatabaseWriteQueue(database: database)
     }
 

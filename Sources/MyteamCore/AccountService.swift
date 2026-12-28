@@ -96,6 +96,18 @@ public struct AccountAPI: Sendable {
     }
 
     /// 发送验证码，返回多少秒后可以重发。
+    public func emailAvailable() async -> Bool {
+        guard let (status, body) = try? await call("GET", "api/auth/options"), status == 200 else { return true }
+        return body["email"] as? Bool ?? true
+    }
+
+    public func startPairing() async throws -> AccountLogin {
+        let (status, object) = try await call("POST", "api/remote/start", body: [:])
+        guard status == 200, let token = object["token"] as? String, !token.isEmpty,
+              let user = Self.user(object["user"]), user.email.isEmpty else { throw Self.failure(status, object) }
+        return AccountLogin(token: token, user: user, isNew: true)
+    }
+
     public func requestCode(email: String) async throws -> Int {
         guard let email = Self.validEmail(email) else { throw ClientError("邮箱格式不对。") }
         let (status, object) = try await call("POST", "api/auth/code", body: ["email": email])

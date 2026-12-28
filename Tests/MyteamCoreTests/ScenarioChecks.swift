@@ -1040,14 +1040,23 @@ import SQLite3
     expect(SearchQuery("之前的？") == nil, "nothing to look for")
     expect(SearchQuery("小安，找一下之前的",secretary:{ var t = Workspace(live:true); try! t.nameSecretary("小安",avatar:5); return t.secretary }()) == nil && SearchQuery("小安，找一下之前的") != nil, "its name is not a search word")
     // Name and picture are kept; a team from before they could be changed keeps whom it knows.
+    let starterFile = temp.appendingPathComponent("starter/team.sqlite3")
+    let starterDB = try TeamDatabase(url: starterFile)
+    let starter = try starterDB.load(starterTeam: true).projects
+    expect(starter.secretary.title == "秘书-菊草叶" && starter.employees.map(\.title) == ["HR-大黄"], "starter team")
+    if case .dispatch(let tasks) = SecretaryRouter(roster: starter.employees).route("帮我组建一个机器人研发团队") {
+        expect(tasks.map(\.role) == starter.employees, "starter hiring routes to HR")
+    } else { fatalError("starter team failed to route") }
+    let reopenedStarter = try TeamDatabase(url: starterFile).load(starterTeam: true).projects
+    expect(reopenedStarter.employees == starter.employees, "opening again preserves the starter")
     let secretaryFile = temp.appendingPathComponent("secretary/team.sqlite3")
     var namedTeam = try TeamDatabase(url:secretaryFile)
     var namedArchive = try namedTeam.load()
     expect(namedArchive.projects.secretary.title == "秘书" && namedArchive.projects.secretary.index == 5, "new database, neutral secretary")
     try namedTeam.save(namedArchive)
     namedTeam = try TeamDatabase(url:secretaryFile)
-    namedArchive = try namedTeam.load()
-    expect(namedArchive.projects.secretary.title == "秘书", "still neutral when opened again")
+    namedArchive = try namedTeam.load(starterTeam: true)
+    expect(namedArchive.projects.employees.isEmpty && namedArchive.projects.secretary.title == "秘书", "still neutral when opened again")
     try namedArchive.projects.nameSecretary("小安",avatar:3)
     try namedTeam.save(namedArchive)
     let namedAgain = try TeamDatabase(url:secretaryFile).load().projects.secretary

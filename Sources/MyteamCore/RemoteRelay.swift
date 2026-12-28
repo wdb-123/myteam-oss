@@ -319,7 +319,7 @@ public struct RemoteAPI: Sendable {
         if !query.isEmpty { url.append(queryItems: query) }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -339,7 +339,38 @@ public struct RemoteAPI: Sendable {
         (object["devices"] as? [[String: Any]] ?? []).compactMap(RemoteDevice.init)
     }
 
-    /// 登记这台 Mac，返回它在服务器上的编号。重复登记不会多出一台。
+    /// 获取真实中继签发的一次性配对码。
+    public func issueCode() async throws -> String {
+        let result = try await call("POST", "api/remote/invite", body: [:])
+        guard let code = result["code"] as? String, RemoteInvite.validCode(code) else {
+            throw ClientError("未能获取配对码，请重试。")
+        }
+        return code
+    }
+
+    public func cancelCode(_ code: String) async {
+        _ = try? await call("POST", "api/remote/invite", body: ["cancel": code])
+    }
+
+    public func claim(_ text: String, phoneKey: String) async throws -> (token: String, mac: String, key: String) {
+        let code = text.filter { !$0.isWhitespace }
+        var body = ["publicKey": phoneKey]
+        let invite = RemoteInvite.validCode(code) ? nil : try RemoteInvite.parse(text)
+        guard let proof = invite?.code ?? (invite == nil ? code : nil), RemoteInvite.validCode(proof) else {
+            throw ClientError("请在 Mac 更新 Myteam，并刷新配对码。")
+        }
+        body["code"] = proof
+        body["mac"] = invite?.mac
+        body["macKey"] = invite?.publicKey
+        let result = try await call("POST", "api/remote/claim", body: body)
+        guard let token = result["token"] as? String, token.hasPrefix("mtpair."),
+              let mac = result["mac"] as? String, !mac.isEmpty, let key = result["publicKey"] as? String,
+              (try? RemoteCrypto.decode(key)) != nil,
+              invite == nil || (invite?.mac == mac && invite?.publicKey == key)
+        else { throw ClientError("Mac 身份不匹配，请刷新配对码。") }
+        return (token, mac, key)
+    }
+
     public func register(name: String, publicKey: String) async throws -> String {
         try await register(kind: "mac", name: name, publicKey: publicKey)
     }
@@ -393,13 +424,19 @@ public struct RemoteAPI: Sendable {
     }
 }
 
-/// 二维码只用于选中同一账号下的 Mac 并核对公钥。它没有登录或批准配对的权限。
+/// 旧二维码用于同账号选择 Mac。新二维码还带单次配对码，仍须 Mac 确认。
 public struct RemoteInvite: Codable, Equatable, Sendable {
     public let mac: String
     public let publicKey: String
     private let expires: Int
+    fileprivate let code: String?
 
-    public init(mac: String, publicKey: String, now: Date = Date()) {
+    static func validCode(_ value: String) -> Bool {
+        value.count == 8 && value.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    public init(mac: String, publicKey: String, now: Date = Date(), code: String? = nil) {
+        self.code = code
         self.mac = mac
         self.publicKey = publicKey
         expires = Int(now.timeIntervalSince1970) + 120
@@ -410,6 +447,14 @@ public struct RemoteInvite: Codable, Equatable, Sendable {
     }
 
     public static func resolve(_ text: String, devices: [RemoteDevice], now: Date = Date()) throws -> RemoteDevice {
+        let invite = try parse(text, now: now)
+        guard let peer = devices.first(where: { $0.isMac && $0.id == invite.mac && $0.publicKey == invite.publicKey }) else {
+            throw ClientError("没有找到这台 Mac，请确认两端使用同一个 Myteam 账号。")
+        }
+        return peer
+    }
+
+    fileprivate static func parse(_ text: String, now: Date = Date()) throws -> Self {
         let prefix = "myteam-pair-v1:"
         guard text.count <= 1024, text.hasPrefix(prefix),
               let data = Data(base64Encoded: String(text.dropFirst(prefix.count))),
@@ -419,10 +464,7 @@ public struct RemoteInvite: Codable, Equatable, Sendable {
         }
         let remaining = Double(invite.expires) - now.timeIntervalSince1970
         guard remaining > 0, remaining <= 150 else { throw ClientError("二维码已过期，请在 Mac 上刷新。") }
-        guard let peer = devices.first(where: { $0.isMac && $0.id == invite.mac && $0.publicKey == invite.publicKey }) else {
-            throw ClientError("没有找到这台 Mac，请确认两端使用同一个 Myteam 账号。")
-        }
-        return peer
+        return invite
     }
 }
 

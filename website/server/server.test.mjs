@@ -446,3 +446,72 @@ test('手机遥控：会话过期后设备随清理一起删除，过期消息�
   assert.equal(s.db.prepare('SELECT COUNT(*) n FROM remote_messages').get().n, 0);
   s.close();
 });
+
+test('手机配对码仅限单台 Mac，刷新、关闭、使用后失效，不能操作账号', async () => {
+  const mac = await login('pairing@example.com', 'app');
+  const sibling = await login('pairing@example.com', 'app');
+  const add = async (auth, publicKey) => (await json(await post('/api/remote/devices', {kind: 'mac', publicKey}, auth))).device.id;
+  const id = await add(mac, KEY_A), other = await add(sibling, KEY_C);
+  const invite = async () => (await json(await post('/api/remote/invite', {}, mac))).code;
+  const claim = (code, browser = false) => post('/api/remote/claim', {code, publicKey: KEY_B, browser});
+  const stale = await invite();
+  const closed = await invite();
+  assert.match(stale, /^\d{8}$/);
+  assert.equal((await claim(stale)).status, 400);
+  await post('/api/remote/invite', {cancel: closed}, mac);
+  assert.equal((await claim(closed)).status, 400);
+  const expired = await invite();
+  const realTime = Date.now;
+  try {
+    Date.now = () => realTime() + 121000;
+    assert.equal((await claim(expired)).status, 400);
+  } finally { Date.now = realTime; }
+  const code = await invite();
+  const phone = {Authorization: 'Bearer ' + (await json(await claim(code))).token};
+  assert.equal((await claim(code)).status, 400);
+  assert.equal((await json(await get('/api/me', phone))).user, null);
+  assert.equal((await fetch(base + '/api/me', {method:'DELETE', headers:phone})).status, 401);
+  const list = await json(await get('/api/remote/devices', phone));
+  assert.deepEqual(list.devices.map(d => d.id), [id, list.self]);
+  assert.equal(list.devices[0].link, 'pending');
+  assert.equal((await post('/api/remote/devices/remove', {id}, phone)).status, 403);
+  assert.equal((await post('/api/remote/devices', {kind:'phone', publicKey:KEY_C}, phone)).status, 403);
+  assert.equal((await post('/api/remote/links', {id:other}, phone)).status, 404);
+  assert.equal((await post('/api/remote/messages', {to:id, body:'sealed'}, phone)).status, 403);
+  assert.equal((await post('/api/remote/links/approve', {id:list.self}, mac)).status, 200);
+  assert.equal((await post('/api/remote/messages', {to:id, body:'sealed'}, phone)).status, 200);
+  assert.equal((await post('/api/remote/links/remove', {id:list.self}, mac)).status, 200);
+  assert.equal((await get('/api/remote/devices', phone)).status, 401);
+  const browser = await claim(await invite(), true);
+  assert.equal((await browser.json()).token, undefined);
+  const cookie = browser.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/);
+  const web = {cookie:cookie.split(';')[0]};
+  assert.equal((await get('/api/remote/devices', web)).status, 200);
+  assert.equal((await json(await get('/api/me', web))).user, null);
+  assert.equal((await json(await get('/api/me', mac))).user.email, 'pairing@example.com');
+  await post('/api/auth/logout', {}, mac);
+  assert.equal((await get('/api/remote/devices', web)).status, 401);
+});
+
+test('生产环境没有配置邮件服务时，不生成验证码，仍可开通独立设备', async () => {
+  const restore = {...process.env};
+  Object.assign(process.env, {NODE_ENV:'production', APP_SECRET:'test-only', DB_PATH:path.join(dir, 'prod-test.db')});
+  const prod = (await import('./server.mjs?test-no-email')).server;
+  for (const k of ['NODE_ENV','APP_SECRET','DB_PATH']) {
+    if (restore[k] == null) delete process.env[k]; else process.env[k] = restore[k];
+  }
+  await new Promise(r => prod.listen(0, '127.0.0.1', r));
+  const local = 'http://127.0.0.1:' + prod.address().port;
+  try {
+    const count = codes.length;
+    const req = (p, data) => fetch(local+p, {method:'POST',body:JSON.stringify(data)});
+    const disabled = await req('/api/auth/code', {email:'blocked@example.com'});
+    assert.equal(disabled.status, 503);
+    assert.equal(codes.length, count);
+    assert.deepEqual(await (await fetch(local+'/api/auth/options')).json(), {email:false, pairing:true});
+    const device = await (await req('/api/remote/start', {})).json();
+    assert.equal(device.user.email, '');
+    assert.ok(device.token);
+  } finally { prod.close(); }
+});

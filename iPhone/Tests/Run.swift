@@ -51,6 +51,31 @@ struct PhoneTest {
         try await videoLoopback()
         let url = URL(string: CommandLine.arguments[1])!
         precondition(url.host == "127.0.0.1")
+        let device = try await AccountAPI(server: url).startPairing()
+        let standalone = RemoteAPI(server: url, token: device.token)
+        let macKey = RemoteCrypto.publicKey(of: P256.KeyAgreement.PrivateKey())
+        let macID = try await standalone.register(name: "Test", publicKey: macKey)
+        for scan in [true, false] {
+            let code = try await standalone.issueCode()
+            var saved: PhoneSession?
+            func fresh() -> PhoneModel { PhoneModel(server: url, load: { saved }, save: { saved = $0 }) }
+            let trial = fresh()
+            try await trial.connect(scan ? RemoteInvite(mac: macID, publicKey: macKey, code: code).string : code)
+            let observer = Task { await trial.listen() }
+            try await until { trial.code != nil }
+            let phone = try await standalone.devices().first { !$0.isMac }!
+            precondition(phone.link == .pending && trial.code == RemoteCrypto.confirmationCode(macKey: macKey, phoneKey: phone.publicKey))
+            try await standalone.approve(phone.id)
+            try await until { trial.paired }
+            observer.cancel()
+            let restored = fresh()
+            let second = Task { await restored.listen() }
+            try await until { restored.paired }
+            try await standalone.unlink(phone.id)
+            try await until { !restored.signedIn && saved == nil }
+            second.cancel()
+        }
+        print("PASS: QR and digits, approval, relaunch and revocation without email")
         let mac = RemoteAPI(server: url, token: CommandLine.arguments[2])
         let key = P256.KeyAgreement.PrivateKey()
         let pub = RemoteCrypto.publicKey(of: key)

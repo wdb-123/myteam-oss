@@ -2,7 +2,7 @@
 // 开发用：本地起一个官网服务器，并扮演一台开了遥控的 Mac，用来在浏览器里调试手机页面（/remote）。
 // 不需要运行 Myteam，也不动应用的登录状态。用临时数据库，退出即删。
 //   node scripts/remote-mock-mac.mjs [端口] [邮箱]      默认 8799、dev@example.com
-// 在浏览器打开 http://127.0.0.1:端口/remote ，用同一个邮箱登录（验证码会显示在页面上）。
+// 在浏览器打开 http://127.0.0.1:端口/remote ，输入终端显示的临时配对码，也可测试原来的同账号登录。
 // 手机申请连接后，这台假 Mac 等 6 秒自动同意；任务会先走几步再回复，发给「测试（会失败）」则回一个错误。
 // 任务里带「问」字时，回复后员工会提一个问题等你回答。
 // 发到群聊的话默认分给研发；带「谁」字时秘书只给出建议，等手机确认。每段对话预置了十几条带公式的长回复。
@@ -39,7 +39,8 @@ new DatabaseSync(process.env.DB_PATH).prepare('UPDATE login_codes SET created_at
 const keys = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
 const macKey = b64(new Uint8Array(await subtle.exportKey('raw', keys.publicKey)));
 const me = (await call('POST', '/api/remote/devices', { kind: 'mac', name: 'Mac（模拟）', publicKey: macKey })).device.id;
-console.log(`\n假 Mac 已上线。打开 ${base}/remote ，用 ${email} 登录。\n`);
+const invite = await call("POST", "/api/remote/invite", {});
+console.log(`\n假 Mac 已上线。打开 ${base}/remote ，输入测试配对码 ${invite.code}，或用 ${email} 登录。\n`);
 
 const shared = new Map();
 async function keyFor(phone) {

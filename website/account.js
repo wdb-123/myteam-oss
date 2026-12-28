@@ -23,15 +23,17 @@
   function say(text, ok) { msg.textContent = text || ''; msg.classList.toggle('ok', !!ok); }
 
   function show(user) {
-    box.hidden = false;
+    box.hidden = !user && !loginBtn;
     current = user;
     var hint = $('account-hint');
     if (!user) {
-      loginBtn.hidden = false; menuWrap.hidden = true;
+      if (loginBtn) loginBtn.hidden = false;
+      menuWrap.hidden = true;
       if (hint) { hint.hidden = true; }
       return;
     }
-    loginBtn.hidden = true; menuWrap.hidden = false;
+    if (loginBtn) loginBtn.hidden = true;
+    menuWrap.hidden = false;
     var label = user.name || user.email;
     avatar.textContent = label.trim().charAt(0).toUpperCase();
     avatar.title = user.email;
@@ -106,7 +108,7 @@
   $('auth-back').addEventListener('click', function () { clearInterval(countdown); say(''); step('email'); });
   resend.addEventListener('click', function () { sendCode(); });
 
-  loginBtn.addEventListener('click', function () {
+  if (loginBtn) loginBtn.addEventListener('click', function () {
     say(''); codeForm.reset(); step('email');
     dialog.showModal();
     T.track('auth_open', { from: 'nav' });
@@ -150,6 +152,6 @@
 
   // 有后端才显示账号入口
   api('/api/me').then(function (r) {
-    if (r.status === 200 && 'user' in r) show(r.user);
+    if (r.status === 200 && 'user' in r && (r.user || r.emailEnabled !== false)) show(r.user);
   }).catch(function () {});
 })();

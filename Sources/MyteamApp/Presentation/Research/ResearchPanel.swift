@@ -117,8 +117,16 @@ struct ResearchPanel: View {
             Task { @MainActor in
                 var paths: [String] = []
                 for provider in providers {
-                    if let url = try? await provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) as? Data,
-                       let file = URL(dataRepresentation: url, relativeTo: nil) { paths.append(file.path) }
+                    // Decode in the callback. Only the file path crosses into the main actor.
+                    let path: String? = await withCheckedContinuation { continuation in
+                        provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
+                            let url = (item as? URL) ?? (item as? Data).flatMap {
+                                URL(dataRepresentation: $0, relativeTo: nil)
+                            }
+                            continuation.resume(returning: url?.isFileURL == true ? url?.path : nil)
+                        }
+                    }
+                    if let path { paths.append(path) }
                 }
                 addFiles(paths)
             }

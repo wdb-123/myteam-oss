@@ -15,14 +15,14 @@ package final class TeamTransfer {
         self.includeLocalHistory = includeLocalHistory
     }
 
-    package static func open(_ storage: URL) throws -> (TeamDatabase, Archive) {
+    package static func open(_ storage: URL, starterTeam: Bool = false) throws -> (TeamDatabase, Archive) {
         try Migration.adoptPending(for: storage)
         let database = try TeamDatabase(url: storage)
         let folder = storage.deletingLastPathComponent()
         let legacy = ["workspace-v2.json", "workspace-v1.json"]
             .map { folder.appendingPathComponent($0) }
             .first { FileManager.default.fileExists(atPath: $0.path) }
-        return (database, try database.load(legacy: legacy))
+        return (database, try database.load(legacy: legacy, starterTeam: starterTeam))
     }
 
     package func backup(to url: URL) throws {

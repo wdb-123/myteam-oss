@@ -43,7 +43,7 @@ final class AppStore {
         return DevicePreview(database: database)
     }
 
-    private var database: TeamDatabase? { persistence?.database }
+    var database: TeamDatabase? { persistence?.database }
     /// Where the vault's passwords and keys belong. Metadata only, never a sealed value.
     var vaultEntries: [Credential] { usesLocalFile && live ? ((try? database?.credentials()) ?? []) : [] }
     private let persistence: StorePersistence?

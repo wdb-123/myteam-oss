@@ -66,6 +66,7 @@ final class RemoteControl {
     @ObservationIgnored private var sentChange = ""
     @ObservationIgnored private var api: RemoteAPI?
     @ObservationIgnored private var key: P256.KeyAgreement.PrivateKey?
+    var pairingAPI: RemoteAPI? { api }
     private(set) var selfID: String?
     @ObservationIgnored private var cursor = 0
     @ObservationIgnored private var waiting: [UUID: Waiting] = [:]

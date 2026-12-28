@@ -523,6 +523,7 @@ let smokeGroups: [SmokeGroup] = [
         try checkRouting()
     },
     SmokeGroup("memory", "sessions, resources, discovery, member recall") {
+        try await checkFirstImport()
         try checkSessions()
         try checkResources()
         try await checkDiscovery()

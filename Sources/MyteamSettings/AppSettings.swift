@@ -76,6 +76,7 @@ package final class AppSettings {
         guard usesLocalFile else { return }
         defaults?.set(projects.sorted(), forKey: Self.trustKey)
     }
+    package var sharesMemory: Bool { defaults?.bool(forKey: Self.shareKey) == true }
     package var setupConfirmed: Bool { defaults?.bool(forKey: Self.setupKey) == true }
 
     package func install(_ engine: Engine) { prepare(engine, "正在安装…") { try await ToolSetup().install(engine) } }
@@ -103,16 +104,17 @@ package final class AppSettings {
     package func cancelSetup(_ engine: Engine) { setupTasks[engine]?.cancel() }
 
     /// Everything the user agreed to with one button.
-    package func confirmSetup(share: Bool, projects: Set<String>, boundProjects: [String]) async -> Bool {
+    package func confirmSetup(share: Bool, projects: Set<String>, boundProjects: [String],
+                              setup: ToolSetup = ToolSetup(), installed: (Engine) -> URL? = { $0.installed }) async -> Bool {
         guard usesLocalFile else { return true }
-        let setup = ToolSetup()
         var complete = true
         for engine in Engine.localCases {
-            guard let tool = engine.installed else { continue }
+            guard let tool = installed(engine) else { continue }
             setupNotes[engine] = nil
             do { if share { try await setup.connect(engine, tool: tool) } else { try await setup.disconnect(engine, tool: tool) } }
             catch { setupNotes[engine] = error.localizedDescription; complete = false }
         }
+        guard complete else { return false }
         trust(trustedProjects.subtracting(boundProjects).union(projects.intersection(boundProjects)))
         shareProjects(projects)
         defaults?.set(share, forKey: Self.shareKey)

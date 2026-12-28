@@ -201,7 +201,7 @@ extension Workspace {
             if item.isCompany { let audience = self.audience(of: item); return audience.contains(ProjectMemory.everyone) || audience.contains(duty) }
             guard item.kind == .reference else { return directory != nil && item.project == directory && concerned(item) }
             // An extract may be granted to a lead's team (in any folder) and to jobs of its own project.
-            return (directory != nil && item.project == directory && item.readers.contains(duty)
+            return (directory != nil && item.project == directory && (item.readers.contains(duty) || (item.detail.source?.hasPrefix("项目导入 · ") == true && item.readers.contains(ProjectMemory.everyone)))
                     || !item.employeeID.isEmpty && (item.employeeID == role.id || item.employeeID == manager))
                 && (talks || !item.detail.needsTalkAccess)
                 && (item.detail.session.map { business.excludedSessions?.contains($0) != true } ?? true)

@@ -1,5 +1,15 @@
 (function () {
   'use strict';
+  // 产品介绍只响应主动操作。旧链接没有对应锚点，浏览器不会抢先滚过视频。
+  if (location.hash === '#features') history.replaceState(history.state, '', location.pathname + location.search);
+  if (!location.hash && 'scrollRestoration' in history) history.scrollRestoration = 'manual';
+  var intro = document.getElementById('product-overview');
+  var showIntro = document.querySelector('button[aria-controls="product-overview"]');
+  if (showIntro && intro) showIntro.addEventListener('click', function () {
+    intro.focus({ preventScroll: true });
+    intro.scrollIntoView({ block: 'start' });
+  });
+
   var T = window.MT || { track: function () {}, trackOnce: function () {} };
 
   /* ---------- 下载信息：由 scripts/publish-site.sh 生成 release.js ---------- */
@@ -65,7 +75,7 @@
     }
   }
 
-  /* ---------- 滚动播放：滚到哪一段，演示片就播到哪一段 ---------- */
+  /* ---------- 视频连续播放，滚动只改变文字高亮 ---------- */
   var video = document.getElementById('demo');
   var steps = Array.prototype.slice.call(document.querySelectorAll('.step'));
   var chapters = Array.prototype.slice.call(document.querySelectorAll('#chapters li'));
@@ -118,10 +128,6 @@
   }
 
   function at(el) { return parseFloat(el.getAttribute('data-at')) || 0; }
-  function segmentEnd(i) {
-    return i + 1 < steps.length ? at(steps[i + 1]) : (video.duration || 40);
-  }
-
   function seek(t) {
     if (Math.abs(video.currentTime - t) < 0.3) return;
     try { video.currentTime = t; } catch (e) { /* 元数据还没加载时忽略 */ }
@@ -137,9 +143,6 @@
     steps.forEach(function (s, k) { s.classList.toggle('active', k === i); });
     var h = steps[i].querySelector('h2');
     T.trackOnce('step:' + i, 'story_step', { index: i, title: h ? h.textContent.slice(0, 40) : '' });
-    var start = at(steps[i]);
-    // 已经在这一段里播放就不打断
-    if (video.currentTime < start || video.currentTime >= segmentEnd(i)) seek(start);
   }
 
   // 取最靠近视口中线的一段作为当前段（快速滚动、跳转锚点也不会漏掉）

@@ -30,6 +30,17 @@ extension LaunchMyteam {
         if mode == "--render-desktops" { PageBenchmark.desktopFixture() }
         if copy != nil { store.status = [.codex:"已登录",.cursor:"已登录",.claude:"已登录"]; if store.infoTab == "devices" { store.snapshotDevices(temp) } }
         else if mode == "--render-demo" { store.snapshotExample() }
+        else if mode == "--render-setup" {
+            store.switchMode(true)
+            try! store.saveSecretary("秘书-菊草叶", avatar: EmployeeAvatar.chikorita)
+            var hr = EmployeeForm()
+            hr.name = "HR-大黄"
+            hr.job = "招聘"
+            hr.unit = .hr
+            hr.avatar = 1
+            try! store.saveEmployee(hr)
+            store.status = [.codex: "已登录", .cursor: "已登录", .claude: "已登录"]
+        }
         else if mode == "--render-chat", ProcessInfo.processInfo.environment["MYTEAM_SECRETARY"] == "1" {
             store.snapshotDispatch()
             store.openChat(.secretary)
@@ -152,7 +163,7 @@ extension LaunchMyteam {
         case "--render-copy" where shown != nil: NSSize(width:580,height:760)
         case "--render-routine": NSSize(width:600,height:560)
         case "--render-status": NSSize(width:402,height:680)
-        case "--render-setup": NSSize(width:560,height:480)
+        case "--render-setup": NSSize(width:580,height:432)
         case "--render-desktop-pair": NSSize(width:560,height:560)
         case "--render-memory": NSSize(width:800,height:480)
         case "--render-attachment": NSSize(width:1140,height:1040)
@@ -183,7 +194,8 @@ extension LaunchMyteam {
         case "--render-copy" where shown != nil: AnyView(MemberCard(store:store,role:shown!) {})
         case "--render-routine": AnyView(RoutineEditor(store:store,item:store.routines[0],fromChat:true))
         case "--render-status": AnyView(AIStatusPanel(store:store) {})
-        case "--render-setup": AnyView(SetupPanel(store:store))
+        case "--render-setup": AnyView(SetupPanel(store: store, completed:
+            ProcessInfo.processInfo.environment["MYTEAM_SETUP_STAGE"] == "hr" ? "已共享 1 个项目，新增 4 条记忆。" : nil))
         case "--render-desktop-pair":
             // MYTEAM_PAIR_STEP=2 shows the password step for a filled-in card. No key is generated there.
             AnyView(DesktopPairingSheet(store: store, profile: {

@@ -158,8 +158,12 @@ mtd{padding:.25em .4em}
 
   <section class="pane" id="login" hidden>
     <h1>用手机给 AI 员工派活</h1>
-    <p>登录和 Mac 上 Myteam 相同的邮箱。任务在你的 Mac 上执行，这里只负责发任务和看回复。</p>
-    <form class="auth-form" id="email-form">
+    <p>打开 Mac 上的 Myteam → 设置 → Myteam 账号 → 配对 iPhone。输入二维码下方的数字，再在 Mac 确认。</p>
+    <form class="auth-form" id="pair-form">
+      <label>Mac 配对码<input type="text" name="paircode" autocomplete="off" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 位数字" required></label>
+      <button class="btn" type="submit">连接 Mac</button>
+    </form>
+    <form class="auth-form" id="email-form" hidden>
       <label>邮箱<input type="email" name="email" autocomplete="email" inputmode="email" required></label>
       <button class="btn" type="submit">获取验证码</button>
     </form>
@@ -179,7 +183,7 @@ mtd{padding:.25em .4em}
       <p>这个账号下还没有开启遥控的 Mac。在 Mac 上：</p>
       <ol class="steps">
         <li>打开 Myteam，进入「设置 → 账号」</li>
-        <li>登录同一个邮箱</li>
+        <li>已登录同一账号时可直接选择 Mac。否则退出网页登录，输入 Mac 配对码。</li>
         <li>打开「允许手机遥控」</li>
       </ol>
       <p class="fine">开启后这里会自动出现，不用刷新。</p>
@@ -208,6 +212,6 @@ mtd{padding:.25em .4em}
 </main>
 <script src="remote-math.js"></script>
 <script src="remote-markdown.js"></script>
-<script src="remote.js"></script>
+<script src="remote.js?v=31"></script>
 </body>
 </html>

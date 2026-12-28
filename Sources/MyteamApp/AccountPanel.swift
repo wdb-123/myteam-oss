@@ -7,6 +7,9 @@ struct AccountPanel: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(UsageReporter.enabledKey) private var usageStats = true
     @State private var user: AccountUser?
+    @State private var emailEnabled = false
+    @State private var showCode = false
+    @State private var sessionProblem = false
     @State private var email = ""
     @State private var name = ""
     @State private var code = ""
@@ -23,8 +26,8 @@ struct AccountPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Myteam 账号").font(.title2.weight(.semibold))
-                Text("和官网共用同一个账号。第一次用邮箱验证即自动注册。").foregroundStyle(Palette.fine)
+                Text("连接 iPhone").font(.title2.weight(.semibold))
+                Text("手机扫码或输入配对码，在这台 Mac 确认一次。无需邮箱。").foregroundStyle(Palette.fine)
             }
             if checking {
                 ProgressView().controlSize(.small)
@@ -33,11 +36,27 @@ struct AccountPanel: View {
                 Button("授权并恢复") { Task { await refresh(authorize: true) } }
                     .disabled(working)
             } else if let user {
-                signedIn(user)
-                Divider()
-                RemoteSection(host: api.server.host() ?? "")
+                RemoteSection(showCode: $showCode)
+                if !user.email.isEmpty {
+                    Divider()
+                    signedIn(user)
+                } else {
+                    Button("退出设备会话并解除配对", role: .destructive) { confirmingDelete = true }
+                        .buttonStyle(.link).disabled(working)
+                        .confirmationDialog("解除所有手机配对？下次需要重新扫码。", isPresented: $confirmingDelete) {
+                            Button("解除并退出", role: .destructive) { Task { await signOut() } }
+                        }
+                }
+            } else if sessionProblem {
+                Button("重试连接") { Task { await refresh() } }
             } else {
-                signIn
+                Button { Task { await startPairing() } } label: {
+                    Label("开启遥控并配对 iPhone", systemImage: "qrcode")
+                }.buttonStyle(.borderedProminent).disabled(working)
+                Text("允许后，手机可查看对话和资料、派发任务。桌面查看需要单独开启。").font(.callout).foregroundStyle(Palette.fine)
+                if emailEnabled {
+                    DisclosureGroup("已有邮箱账号登录") { signIn.padding(.top, 8) }.disabled(working)
+                }
             }
             Divider()
             Toggle(isOn: $usageStats) {
@@ -124,6 +143,25 @@ struct AccountPanel: View {
         .textFieldStyle(.roundedBorder)
     }
 
+    private func startPairing() async {
+        guard !working else { return }
+        working = true
+        message = nil
+        defer { working = false }
+        do {
+            guard try await AccountSession.shared.token() == nil else {
+                sessionProblem = true
+                return
+            }
+            let login = try await api.startPairing()
+            do { try await AccountSession.shared.setToken(login.token) }
+            catch { await api.logout(token: login.token); throw error }
+            user = login.user
+            RemoteControl.shared.setEnabled(true)
+            showCode = true
+        } catch { message = error.localizedDescription }
+    }
+
     private func refresh(authorize: Bool = false) async {
         guard !working else { return }
         checking = true
@@ -139,16 +177,24 @@ struct AccountPanel: View {
             message = error.localizedDescription
             return
         }
-        guard let token = session else { return }
+        sessionProblem = false
+        guard let token = session else {
+            checking = false
+            working = false
+            emailEnabled = await api.emailAvailable()
+            return
+        }
         do {
             user = try await api.currentUser(token: token)
             if user == nil {
                 try await AccountSession.shared.setToken(nil)
                 RemoteControl.shared.stop()
+                emailEnabled = await api.emailAvailable()
             } else {
                 RemoteControl.shared.start()
             }
         } catch {
+            sessionProblem = true
             message = error.localizedDescription
         }
     }
@@ -221,32 +267,32 @@ struct AccountPanel: View {
         }
         RemoteControl.shared.stop()   // 服务器在退出登录时已经撤销这台 Mac 的遥控登记
         user = nil
-        message = "已退出登录，不再发送使用统计。"
+        message = "已退出登录。"
+        emailEnabled = await api.emailAvailable()
     }
 }
 
 /// 「设置 → 账号」里的手机遥控：开关、连接状态、申请连接和已配对的手机。
 private struct RemoteSection: View {
-    let host: String
+    @Binding var showCode: Bool
     @State private var remote = RemoteControl.shared
     @State private var on = RemoteControl.shared.enabled
-    @State private var showCode = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle(isOn: $on) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("允许手机遥控").fontWeight(.semibold)
-                    Text("用同一个邮箱在手机上登录后，可以查看对话、文件看板和报告关联的项目文档，给在岗员工派文字任务。每台手机第一次连接都要在这台 Mac 上确认。对话和资料加密后经 Myteam 服务器转发，服务器看不到内容。Mac 需要开机联网。")
+                    Text("连接后可查看对话和资料、派发任务。内容加密转发，Mac 需保持联网。关闭遥控会解除配对。")
                         .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .onChange(of: on) { _, value in remote.setEnabled(value) }
             if on {
                 Text(statusText).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
-                if remote.status == .online, let id = remote.selfID, let key = remote.macKey {
+                if remote.status == .online, let id = remote.selfID, let key = remote.macKey, let api = remote.pairingAPI {
                     Button { showCode = true } label: { Label("配对 iPhone", systemImage: "qrcode") }
-                        .popover(isPresented: $showCode) { PairingCode(mac: id, key: key) }
+                        .popover(isPresented: $showCode) { PairingCode(mac: id, key: key, api: api) }
                         .onChange(of: remote.phones) { _, phones in
                             if phones.contains(where: { $0.link == .pending }) { showCode = false }
                         }
@@ -261,7 +307,7 @@ private struct RemoteSection: View {
         case .off, .connecting: "正在连接…"
         case .authorization(let reason): reason
         case .signedOut: "登录已失效，请重新登录。"
-        case .online: remote.phones.isEmpty ? "已就绪。用 Myteam 手机 App 扫码，或在手机浏览器打开 \(host)/remote。" : "已就绪。"
+        case .online: remote.phones.isEmpty ? "已就绪。用 iPhone 上的 Myteam 扫码或输入配对码。" : "已就绪。"
         case .retrying(let reason): "暂时连不上，会自动重试。\(reason)"
         }
     }
@@ -301,33 +347,52 @@ private struct RemoteSection: View {
 private struct PairingCode: View {
     let mac: String
     let key: String
+    let api: RemoteAPI
     @State private var issued = Date()
+    @State private var code: String?
     @State private var image: CGImage?
+    @State private var errorText: String?
+    @State private var refresh = 0
 
     var body: some View {
         VStack(spacing: 10) {
             Text("连接这台 Mac").font(.headline)
-            TimelineView(.periodic(from: issued, by: 1)) { tick in
-                let seconds = 120 - Int(tick.date.timeIntervalSince(issued))
-                if seconds > 0, let image {
-                    Image(decorative: image, scale: 1)
-                        .interpolation(.none).resizable().frame(width: 220, height: 220)
-                        .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 12))
-                    Text("二维码 \(seconds) 秒后失效").monospacedDigit().foregroundStyle(.secondary)
-                } else {
-                    Text("二维码已失效")
-                    Button("刷新二维码") { issued = Date() }
+            if let code, let image {
+                TimelineView(.periodic(from: issued, by: 1)) { tick in
+                    let seconds = 120 - Int(tick.date.timeIntervalSince(issued))
+                    if seconds > 0 {
+                        Image(decorative: image, scale: 1)
+                            .interpolation(.none).resizable().frame(width: 220, height: 220)
+                            .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 12))
+                        Text("\(code.prefix(4)) \(code.suffix(4))").font(.system(size: 28, weight: .semibold, design: .monospaced))
+                        Text("\(seconds) 秒内有效 · 仅可使用一次").monospacedDigit().foregroundStyle(.secondary)
+                    } else { Text("配对码已失效") }
                 }
+            } else if let errorText { Text(errorText) }
+            else { ProgressView("正在获取配对码…") }
+            if code != nil || errorText != nil {
+                Button("刷新配对码") { refresh += 1 }
             }
-            Text("在 iPhone 的 Myteam 里登录同一邮箱，点「扫码连接 Mac」。核对两端的六位数字后，在这里允许连接。")
+            Text("用 Myteam 扫码或输入上方 8 位数字。核对两端随后显示的 6 位数字，再点「允许」。")
                 .fixedSize(horizontal: false, vertical: true)
         }.frame(width: 270).padding(20)
-            .onChange(of: issued, initial: true) { image = qr }
+            .task(id: refresh) {
+                code = nil
+                errorText = nil
+                issued = Date()
+                do {
+                    let value = try await api.issueCode()
+                    guard !Task.isCancelled else { await api.cancelCode(value); return }
+                    code = value
+                    image = qr(value)
+                } catch { if !Task.isCancelled { errorText = error.localizedDescription } }
+            }
+            .onDisappear { if let code { Task { await api.cancelCode(code) } } }
     }
 
-    private var qr: CGImage? {
+    private func qr(_ value: String) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(RemoteInvite(mac: mac, publicKey: key, now: issued).string.utf8)
+        filter.message = Data(RemoteInvite(mac: mac, publicKey: key, now: issued, code: value).string.utf8)
         guard let output = filter.outputImage else { return nil }
         return CIContext().createCGImage(output, from: output.extent)
     }
