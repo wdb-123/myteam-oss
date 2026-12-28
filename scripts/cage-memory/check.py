@@ -210,17 +210,26 @@ with tempfile.TemporaryDirectory() as tmp:
         return json.loads(direct(action,terminal=True,**params))
     direct('jobs',True)
     direct('logs',True,terminal=True,job='../bad')
-    cmd="printf '开始\\n'; sleep 4; printf '接力成功\\n'; exit 9"
+    # Keep the producer alive until all three owners have observed the same job.
+    # A fixed sleep can finish before the first log read on a cold CI host.
+    gate=root/'.continue-long-test'
+    cmd=("printf '开始\\n'; n=0; "
+         "while [ ! -f .continue-long-test ]; do "
+         "n=$((n+1)); [ $n -lt 600 ] || exit 124; sleep 0.1; done; "
+         "printf '接力成功\\n'; exit 9")
     key='long_test'
-    original=task('exec',job=key,command=cmd)
-    assert original['status']=='running',original
-    assert task('start',job=key,command=cmd)['pid']==original['pid']
-    direct('start',True,terminal=True,job=key,command='exit 1')
-    read=task('logs',job=key,offset=0)
-    assert read['output']=='开始\n' and read['nextOffset']==7
-    for actor in ('Claude','Cursor','Codex'):
-        info=task('takeover',job=key,engine=actor,note='next')
-        assert info['owner']==actor and info['pid']==original['pid']
+    try:
+        original=task('exec',job=key,command=cmd)
+        assert original['status']=='running',original
+        assert task('start',job=key,command=cmd)['pid']==original['pid']
+        direct('start',True,terminal=True,job=key,command='exit 1')
+        read=task('logs',job=key,offset=0,wait=3)
+        assert read['output']=='开始\n' and read['nextOffset']==7, read
+        for actor in ('Claude','Cursor','Codex'):
+            info=task('takeover',job=key,engine=actor,note='next')
+            assert info['owner']==actor and info['pid']==original['pid']
+    finally:
+        gate.touch()
     read=task('logs',job=key,offset=7,wait=3)
     assert read['output']=='接力成功\n'
     if read['status']=='running': read=task('logs',job=key,offset=read['nextOffset'],wait=2)
