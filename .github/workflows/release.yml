@@ -25,7 +25,7 @@ jobs:
     name: 构建并发布
     # 只在开源仓库发布；私有仓库推 tag 不触发构建
     if: github.repository == 'wdb-123/myteam-oss'
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -39,6 +39,8 @@ jobs:
       - name: 核对版本号
         id: version
         run: |
+          xcodebuild -version
+          swift --version
           version=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
           build=$(plutil -extract CFBundleVersion raw Support/Info.plist)
           if [[ "$TAG" != "v$version" ]]; then

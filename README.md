@@ -58,7 +58,11 @@
 
 ## 从源码构建
 
-需要 Apple 芯片 Mac、macOS 14+、Xcode 16（Swift 6）。
+运行已打包的 Mac 版需要 Apple 芯片和 macOS 14 或更新版本，无需安装 Xcode。
+
+从源码构建 Mac 版请使用 [Xcode 26.6](https://developer.apple.com/support/xcode/) 和兼容的 macOS。本版在 Swift 6.3.3 下验证通过。Xcode 16.4 的旧 SDK 在编译桌面共享模块时会出现并发检查错误。执行 `xcodebuild -version` 和 `swift --version` 核对当前工具链。
+
+只想安装 iPhone 版，请按[真机安装步骤](https://myteam.sale/guide.html#phone)打开完整源码中的 `iPhone/MyteamPhone.xcodeproj`，不需要先编译 Mac 版。
 
 ```bash
 swift build                          # 调试构建
