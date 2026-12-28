@@ -98,7 +98,13 @@ import MyteamCore
     defer { try? FileManager.default.removeItem(at: home) }
     let tool = home.appendingPathComponent("claude")
     try #"""
-    #!/usr/bin/python3 -I
+    #!/bin/sh
+    # Emit the protocol handshake before launching Python. A cold Xcode
+    # interpreter can take longer than the offline fixture's silent-tool limit.
+    printf '%s\n' '{"type":"system","subtype":"init","session_id":"8f0c6f8e-2a64-4b8e-9d2c-4c8a3f0f6a11"}'
+    exec /usr/bin/python3 -I "$0.py" "$@"
+    """#.write(to: tool, atomically: true, encoding: .utf8)
+    try #"""
     import json, sys
     sid = "8f0c6f8e-2a64-4b8e-9d2c-4c8a3f0f6a11"
     def text(event):
@@ -113,7 +119,6 @@ import MyteamCore
         event = json.loads(line)
         if "--replay-user-messages" in sys.argv: say(event)
         return text(event)
-    say({"type": "system", "subtype": "init", "session_id": sid})
     # Only read the initial request on the early-exit path. No daemon thread
     # can hold Python's buffered stdin lock while the interpreter shuts down.
     if "早退" in receive():
@@ -125,7 +130,7 @@ import MyteamCore
         event = json.loads(line)
         if "--replay-user-messages" in sys.argv: say(event)
         result("再答：" + text(event))
-    """#.write(to: tool, atomically: true, encoding: .utf8)
+    """#.write(to: tool.appendingPathExtension("py"), atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
     let client = AgentClient.$offlineFixture.withValue(true) { AgentClient(engine: .claude, executable: tool) }
     final class Box: @unchecked Sendable {
@@ -138,8 +143,9 @@ import MyteamCore
     let box = Box(), live = LiveInput(opened: box.open, confirmed: box.add)
     let word = UUID()
     let job = Task { try await client.run(Assignment(role: .workstation, instruction: "慢慢做"), directory: home.path, thread: nil, timeout: .seconds(30), live: live) }
-    for _ in 0..<100 where !live.isOpen { try await Task.sleep(for: .milliseconds(50)) }
-    expect(live.isOpen && box.opened == 1, "live input opens with the process")
+    // Opening stdin alone does not mean the client has consumed the init event.
+    for _ in 0..<200 where live.thread == nil { try await Task.sleep(for: .milliseconds(50)) }
+    expect(live.thread != nil && live.isOpen && box.opened == 1, "live input opens with the process")
     expect(live.offer([(id: word, text: "补充一")]) && live.offer([(id: word, text: "补充一")]), "offer while it works")
     let reply = try await job.value
     expect(reply.text.contains("完成｜") && reply.text.contains("补充一") && !reply.text.contains("再答"), "delivered mid-turn into the same answer: \(reply.text)")

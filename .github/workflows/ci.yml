@@ -33,7 +33,7 @@ jobs:
     name: 应用构建与自测
     # Keep test capacity independent of the Apple Silicon release queue.
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Swift 版本
