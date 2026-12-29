@@ -1,0 +1,48 @@
+<section id="welcome">
+  <div class="brand"><img src="data:image/png;base64,@@ICON@@" alt=""><b>Myteam</b></div>
+  <div id="setup">
+    <h1>连接你的 Mac</h1>
+    <p>在 Mac 上打开 Myteam，进入「设置」里的「Myteam 账号」，打开手机配对。</p>
+    <button id="scan" class="primary"><svg viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M3 12h18"/></svg>扫码配对</button>
+    <div class="or">或输入 8 位配对码</div>
+    <form id="pair"><input id="code" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="0000 0000" aria-label="8 位配对码"><button id="connect" disabled>连接</button></form>
+  </div>
+  <div id="confirm" hidden><h1 id="stage"></h1><p id="instruction"></p><strong id="digits"></strong>
+    <button id="forget">清除本机配对</button></div>
+  <p id="notice" role="alert"></p>
+  <button class="plain" id="demo">预览对话效果　›</button>
+  <small>Android　·　0.1.2</small>
+</section>
+<div id="app" hidden>
+ <header>
+  <button class="plain" id="menu" aria-label="切换对话">
+   <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
+   <span><strong id="title"></strong><small id="status"></small></span>
+   <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+  </button>
+  <button id="modelButton" class="plain" aria-haspopup="dialog">
+   <span><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></svg><span id="modelLabel">模型</span></span>
+  </button>
+  <button id="dismissKeys" hidden class="plain" aria-label="收起键盘"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M6 7h.1m4 0h.1m4 0h.1m4 0h.1M7 12h10m-8 7 3 3 3-3"/></svg></button>
+  <button id="refresh" class="plain" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button></header>
+ <section id="chat">@@TRANSCRIPT@@</section>
+ <section id="panel" hidden></section>
+ <footer>
+  <div id="action" hidden></div>
+  <form id="compose"><textarea rows="1" maxlength="4000" placeholder="发消息给团队" aria-label="消息"></textarea><button class="primary" id="send" disabled aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
+  <nav>
+   <button><svg viewBox="0 0 24 24"><path d="M20 15a4 4 0 0 1-4 4H9l-5 3V7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4zM8 9h8m-8 4h5"/></svg>对话</button>
+   <button><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></svg>资料</button>
+   <button><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>设备</button>
+  </nav>
+ </footer>
+</div>
+<div id="models" hidden>
+ <section role="dialog" aria-modal="true" aria-labelledby="modelsTitle">
+  <div class="bar"><strong id="modelsTitle">全员模型</strong><button class="plain" id="doneModels">完成</button></div>
+  <input id="modelSearch" type="search" hidden placeholder="搜索工具或模型" aria-label="搜索工具或模型">
+  <div id="modelRows"></div>
+ </section>
+</div>
+<div id="shade" hidden><section id="sheet"></section></div>
+<div id="snack" hidden role="status"></div>

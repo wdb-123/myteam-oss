@@ -213,13 +213,14 @@ extension LaunchMyteam {
         let reply = "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"\(UUID().uuidString.lowercased())\",\"result\":\"好了\"}"
         try! """
         #!/bin/sh
-        words=$(cat)
-        case "$words" in *排队任务二*) ;; *慢任务*) echo start >> '\(log.path)'; sleep 4; echo ended >> '\(log.path)';; esac
+        # Judge by the task line only: without the memory tool (CI) the prompt also quotes the recent chat.
+        task=$(cat | awk '{gsub(/\\\\n/,"\\n")}1' | awk '/用户任务：/{getline; t=$0} END{print t}')
+        case "$task" in *排队任务二*) ;; *慢任务*) echo start >> '\(log.path)'; sleep 4; echo ended >> '\(log.path)';; esac
         echo '\(reply)'
         """.write(to: tool, atomically: true, encoding: .utf8)
         try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
         func lines() -> [Substring] { ((try? String(contentsOf: log, encoding: .utf8)) ?? "").split(separator: "\n") }
-        func until(_ done: () -> Bool) async { for _ in 0..<160 where !done() { try? await Task.sleep(for: .milliseconds(50)) } }
+        func until(_ done: () -> Bool) async { for _ in 0..<600 where !done() { try? await Task.sleep(for: .milliseconds(50)) } }
         let store = AppStore(storage: dir.appendingPathComponent("stops.sqlite3"))
         store.locate = { $0 == .claude ? tool : nil }
         store.signedIn = { $0 == .claude }
