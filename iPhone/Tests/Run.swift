@@ -96,13 +96,18 @@ struct PhoneTest {
         try await mac.approve(peer.id)
         let shared = try RemoteCrypto.sharedKey(key, peer: peer.publicKey, macID: desktop, phoneID: peer.id)
         var cursor = 0
+        // hello and the first history request go out side by side, so either may come first.
+        var early: [RemotePacket] = [], opening = true
         func read(_ type: String) async throws -> RemotePacket {
+            defer { if type == "history" { opening = false; early = [] } }
+            if let i = early.firstIndex(where: { $0.t == type }) { return early.remove(at: i) }
             for _ in 0..<6 {
                 let batch = try await mac.poll(after: cursor, wait: 2)
                 for msg in batch.messages {
                     cursor = msg.id
                     let p = try RemoteCrypto.open(msg.body, key: shared, from: peer.id, to: desktop)
                     if p.t == type { return p }
+                    if opening && (p.t == "hello" || p.t == "history") { early.append(p) }
                 }
             }
             throw ClientError("Missing packet \(type)")
@@ -110,7 +115,8 @@ struct PhoneTest {
         func write(_ p: RemotePacket) async throws {
             try await mac.send(try RemoteCrypto.seal(p, key: shared, from: desktop, to: peer.id), to: peer.id)
         }
-        _ = try await read("hello")
+        let greeting = try await read("hello")
+        precondition(greeting.live == true, "phone asks for pushed pages and live text")
         let history = try await read("history")
         precondition(history.member == "")
         try await write(.init("roster", members: [.init(id: "r", name: "员工", job: "测试", busy: false, avatar: 17)]))
@@ -361,7 +367,21 @@ struct PhoneTest {
         try await write(.init("steps", id: task.id, member: "r", steps: [.init(k: "test", x: "测试中")]))
         try await until { phone.progress[task.id!]?.steps?.first?.x == "测试中" }
         precondition(phone.activities.first?.title(at: Date()).contains("正在工作") == true)
+        // The reply as it is written: a whole copy, then only what is new; a piece that does not line up is dropped.
+        func draft(_ text: String, at offset: Int) -> RemotePacket {
+            var packet = RemotePacket("steps", id: task.id, member: "r", n: 1)
+            packet.draft = text
+            packet.draftAt = offset
+            return packet
+        }
+        try await write(draft("第一段", at: 0))
+        try await until { phone.liveDrafts(for: "r").first?.text == "第一段" }
+        try await write(draft("错位", at: 99))
+        try await write(draft("，接着写", at: "第一段".utf16.count))
+        try await until { phone.liveDrafts(for: "r").first?.text == "第一段，接着写" }
+        precondition(phone.liveDrafts(for: "").isEmpty && phone.progress[task.id!]?.steps?.first?.x == "测试中", "draft stays in its conversation, steps kept")
         try await write(.init("reply", id: task.id, member: "r", text: "完成", n: 0))
+        try await until { phone.liveDrafts(for: "r").first?.finished == true }
         try await write(.init("asks", asks: [.init(id: "q", member: "r", name: "员工", text: "继续吗", options: ["继续"])]))
         try await until { phone.questions.count == 1 && phone.progress.isEmpty }
         try await write(.init("asks", asks: phone.questions + [.init(id: "skip", member: "r", name: "员工", text: "有误的问题", options: ["同意"])]))

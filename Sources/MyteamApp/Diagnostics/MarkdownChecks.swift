@@ -50,6 +50,10 @@ extension LaunchMyteam {
             precondition(fit.reduce(0,+) < 600 && fit.allSatisfy { $0 <= 260 }, "Report table columns follow their content, not the page width")
         }
         precondition(ReplyTable.sizes(cells,available:100,fontSize:15).reduce(0,+) >= 128)
+        // Long prose fills the reading width before it wraps; the short column keeps its width.
+        let prose = [["项目","说明"],["应收账款",String(repeating: "客户已经拿到货但还没付的钱，年底要逐笔核对账龄。", count: 4)]].map { $0.map { AttributedString($0) } }
+        let filled = ReplyTable.sizes(prose, available:740, fontSize:14)
+        precondition(abs(filled.reduce(0,+) - 740) < 1 && filled[0] < 130, "A prose table spans the reading width: \(filled)")
         print("PASS: single report, inline plot, adaptive table, picture, movie and appendix")
         for view in [MarkdownReply(source), MarkdownReply(source, report: true)] {
             guard view.blocks.count == document.blocks.count,
@@ -131,7 +135,63 @@ extension LaunchMyteam {
         }
         precondition(abs(width("[S1] 腕摄图像 ──→ ①│") - width("[S1] abcdefgh ──→ x|")) < 0.5)
         precondition(abs(width("力与状态▼") - width("abcdefgh▼")) < 0.5 && ChatCode.cells("中") == 2 && ChatCode.cells("▼") == 1)
-        let flow = ChatCode(source: "      A\n      │\n      ▼\n  [S0] 任务\n", language: "text", diagram: nil)
+        let statements = """
+        ```text
+        利润表：本月利润
+              │ 利润计入"所有者权益"
+              ▼
+        资产负债表：资产 = 负债 + 权益
+              ▲
+              │ 期末现金 = 资产负债表上的"货币资金"
+        现金流量表：本月现金增减
+        ```
+        """
+        let cycle = """
+        筹资（找钱） → 投资（买能力） → 经营（赚钱）
+             ↑                                  │
+             └──── 赚到的钱还债、分红、再投资 ←──┘
+        """
+        guard let ring = TextFlow(cycle, language: "text") else { fatalError("Cash flow cycle") }
+        precondition(ring.nodes.map(\.title) == ["筹资","投资","经营"] && ring.nodes[1].detail == "买能力")
+        precondition(ring.feedback == "赚到的钱还债、分红、再投资")
+        precondition(TextFlow(String(cycle.dropLast()), language: "text") == nil)
+        precondition(TextFlow(cycle, language: "swift") == nil)
+        for width: CGFloat in [260, 390, 1080] {
+            let drawing = ring.layout(width: width)
+            precondition(drawing.arrows.count == 3 && drawing.returnPath.first?.x == drawing.boxes.last?.midX)
+            precondition(drawing.arrows.last!.end.x <= drawing.boxes[0].midX)
+            precondition(drawing.labels.allSatisfy { $0.1.minX >= 0 && $0.1.maxX <= width && $0.1.maxY <= drawing.height })
+        }
+        let figures = ReplyDocument.parse(statements)
+        guard case .code(let code) = figures.blocks.first?.content, let figure = code.panel.flow else {
+            fatalError("The three statements form a diagram in a text fence")
+        }
+        precondition(figure.nodes.map(\.title) == ["利润表", "资产负债表", "现金流量表"])
+        precondition(figure.nodes[1].detail == "资产 = 负债 + 权益")
+        precondition(figure.links.map(\.forward) == [true, false])
+        precondition(figure.links.map(\.caption) == ["利润计入\"所有者权益\"", "期末现金 = 资产负债表上的\"货币资金\""])
+        precondition(code.panel.source == code.source && code.source.contains("▲"))
+        let landscape = figure.layout(width: 1080), portrait = figure.layout(width: 360)
+        precondition(landscape.arrows[0].start.x < landscape.arrows[0].end.x && landscape.arrows[1].start.x > landscape.arrows[1].end.x)
+        precondition(portrait.arrows[0].start.y < portrait.arrows[0].end.y && portrait.arrows[1].start.y > portrait.arrows[1].end.y)
+        precondition(code.panel.height(for: 360) > code.panel.height(for: 1080))
+        let longReply = ReplyDocument.parse(statements + String(repeating: "\n\n说明文字。", count: 80))
+        guard let sheet = longReply.chatParts.first?.page, let index = sheet.rows.firstIndex(where: { $0.code?.flow != nil }) else {
+            fatalError("The diagram survives long reply pagination")
+        }
+        for width: CGFloat in [320, 560, 776, 1080] {
+            let layout = figure.layout(width: width)
+            precondition(layout.labels.allSatisfy { $0.1.minX >= 0 && $0.1.maxX <= width && $0.1.maxY <= layout.height })
+            let frame = sheet.layout(width: width).frames[index]
+            precondition(frame.height == code.panel.height(for: frame.width))
+        }
+        precondition(TextFlow(code.source, language: "swift") == nil)
+        precondition(TextFlow("A\n↓", language: "text") == nil)
+        precondition(TextFlow("A\n│\nB", language: "text") == nil)
+        precondition(TextFlow("A\n↓   ↓\nB   C", language: "text") == nil)
+        precondition(TextFlow("A\n↓\nB", language: "")?.links.first?.forward == true)
+        let flow = ChatCode(source: "目录\n├── Sources\n└── Tests\n", language: "text", diagram: nil)
+        precondition(flow.flow == nil)
         let style = flow.text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle
         precondition(style?.lineSpacing == 0 && style?.maximumLineHeight == ChatCode.lineHeight, "Text diagrams use tight, fixed lines")
         precondition(flow.size.height <= ChatCode.lineHeight * 4 + 1)

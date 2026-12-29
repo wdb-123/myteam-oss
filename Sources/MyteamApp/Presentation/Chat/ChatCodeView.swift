@@ -1,23 +1,37 @@
 import SwiftUI
 
-/// Size code once, independently of the chat width. A narrow window scrolls
-/// horizontally without wrapping, changing the row height or modifying the copy.
+/// Code scrolls horizontally at its natural size. Plain-text diagrams reflow
+/// to fit the reply, while the copy action always uses the original source.
 @MainActor struct ChatCode {
     let source: String
     let language: String
     let text: NSAttributedString
     let graph: MermaidGraph?
+    let flow: TextFlow?
     let size: CGSize
     static let header: CGFloat = 34
     static let font = NSFont.monospacedSystemFont(ofSize: ReplyDocument.Code.fontSize, weight: .regular)
     /// The natural height of the monospaced font. A fallback CJK font must not stretch a line.
     static let lineHeight: CGFloat = 16
-    var height: CGFloat { Self.header + size.height + 12 }
+    var height: CGFloat { Self.header + size.height + (flow == nil ? 12 : 0) }
+
+    func height(for width: CGFloat) -> CGFloat {
+        guard let flow else { return height }
+        return Self.header + flow.layout(width: width).height
+    }
 
     init(source: String, language: String, diagram: TextDiagram?) {
         self.source = source
         self.language = language
         let body = source.hasSuffix("\n") ? String(source.dropLast()) : source
+        flow = diagram == nil ? TextFlow(body, language: language) : nil
+        if let flow {
+            graph = nil
+            text = NSAttributedString(string: body)
+            // The proposed width takes precedence over this intrinsic size.
+            size = CGSize(width: 780, height: flow.layout(width: 808).height)
+            return
+        }
         let content = NSMutableAttributedString()
         if let diagram {
             for run in diagram.display.runs {
@@ -103,7 +117,7 @@ struct CodeBlock: NSViewRepresentable {
     func updateNSView(_ view: ChatCodeView, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatCodeView, context: Context) -> CGSize? {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? code.size.width + 28
-        return CGSize(width: max(0, width), height: code.height)
+        return CGSize(width: max(0, width), height: code.height(for: width))
     }
 }
 
@@ -117,8 +131,11 @@ final class ChatCodeView: NSView {
 
     init(_ code: ChatCode, frame: NSRect) {
         self.code = code
-        language = NSTextField(labelWithString: code.language.isEmpty ? "代码" : code.language)
-        if let graph = code.graph {
+        let title = code.language.isEmpty ? "代码" : code.language
+        language = NSTextField(labelWithString: code.flow == nil ? title : "关系图")
+        if let flow = code.flow {
+            content = TextFlowCanvas(flow, source: code.source)
+        } else if let graph = code.graph {
             content = MermaidCanvas(graph)
         } else {
             let view = NSTextView(usingTextLayoutManager: false)
@@ -159,6 +176,12 @@ final class ChatCodeView: NSView {
         let width = bounds.width
         language.frame = NSRect(x: 12, y: 9, width: max(0, width - 52), height: 17)
         button.frame = NSRect(x: width - 36, y: 5, width: 25, height: 24)
+        if code.flow != nil {
+            content.frame = NSRect(x: 0, y: ChatCode.header, width: width, height: max(0, bounds.height - ChatCode.header))
+            if content.superview !== self { addSubview(content) }
+            content.needsDisplay = true
+            return
+        }
         let inner = NSSize(width: max(width, code.size.width + 28), height: code.size.height + 12)
         content.frame = NSRect(origin: .zero, size: inner)
         // Only a block wider than the chat gets its own horizontal scroller.
@@ -186,12 +209,12 @@ final class ChatCodeView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(Palette.ink.opacity(0.045)).setFill()
+        NSColor(code.flow == nil ? Palette.ink.opacity(0.045) : Palette.page).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
     }
 
     private func updateIcon(copied: Bool) {
-        let label = copied ? "已复制" : "复制代码"
+        let label = copied ? "已复制" : (code.flow == nil ? "复制代码" : "复制原文")
         button.toolTip = label
         button.setAccessibilityLabel(label)
         button.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: label)

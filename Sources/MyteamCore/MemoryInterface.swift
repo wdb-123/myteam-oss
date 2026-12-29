@@ -42,8 +42,12 @@ public final class MemoryInterface {
     /// A member's lookup: what Myteam judged readable at dispatch, and where its suggestions wait for the user.
     private let recall: MemberRecall?
     private let proposals: URL?
+    /// The member's own scheduled tasks, and where its changes wait for the end of the reply.
+    private let routines: MemberRoutines?
+    private let routineChanges: URL?
     public init(engine: Engine, database: URL, quiet: Bool = false, references: Set<String> = [], history: ToolHistory = .shared,
-                recall: URL? = nil, proposals: URL? = nil, sshProject: String? = nil, explicitProject: Bool = false, projectRoots: Set<String> = [], desktopPort: String? = nil, imageSSH: Bool = false) {
+                recall: URL? = nil, proposals: URL? = nil, sshProject: String? = nil, explicitProject: Bool = false, projectRoots: Set<String> = [], desktopPort: String? = nil, imageSSH: Bool = false,
+                routines: URL? = nil, routineChanges: URL? = nil) {
         self.desktopPort = desktopPort
         macProjects = projectRoots.isEmpty ? nil : MacProjectFiles(roots: projectRoots, imageSSH: imageSSH && database == Self.teamFile)
         self.explicitProject = explicitProject
@@ -53,6 +57,8 @@ public final class MemoryInterface {
         // An unreadable snapshot offers nothing rather than falling back to the memory tables.
         self.recall = recall.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(MemberRecall.self, from: $0) }
         self.proposals = self.recall == nil ? nil : proposals
+        let owned = routines.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(MemberRoutines.self, from: $0) }
+        (self.routines, self.routineChanges) = routineChanges == nil ? (nil, nil) : (owned, owned == nil ? nil : routineChanges)
     }
 
     // MARK: Protocol
@@ -85,7 +91,10 @@ public final class MemoryInterface {
             let ssh = shareMac || sshProject.map { !ProjectSSH.available($0).isEmpty } == true ? [ProjectSSH.tool] : []
             let projects = macProjects.map { [$0.tool] } ?? []
             let desktop = desktopPort == nil ? [] : [FreefallPort.tool]
-            return result(["tools": desktop + projects + ssh + member + (!references.isEmpty ? [Self.referenceTool(discovery: scope != nil)] : quiet || recall != nil ? [] : Self.tools)])
+            let schedule = routines == nil ? [] : [MemberRoutines.tool]
+            let shared: [[String: Any]] = !references.isEmpty ? [Self.referenceTool(discovery: scope != nil)] : quiet || recall != nil ? [] : Self.tools
+            let own: [[String: Any]] = desktop + projects + ssh
+            return result(["tools": own + schedule + member + shared])
         case "tools/call":
             let input = params["arguments"] as? [String: Any] ?? [:]
             do {
@@ -93,6 +102,8 @@ public final class MemoryInterface {
                 let name = params["name"] as? String
                 if let desktopPort, name == "myteam_desktop" {
                     text = try FreefallPort.call(desktopPort, input:input)
+                } else if let routines, let routineChanges, name == "myteam_routines" {
+                    text = try routines.call(input, changes: routineChanges)
                 } else if let macProjects, name == "myteam_projects" {
                     text = try macProjects.call(input)
                 } else if let sshProject, name == "myteam_ssh" {

@@ -162,3 +162,124 @@ import MyteamCore
     expect(short.text == "早退了" && quiet.seen.isEmpty, "unconfirmed words stay with the app: \(short.text) \(quiet.seen)")
     print("PASS: live input mid-turn, confirmation, refused after the turn, early exit falls back")
 }
+
+/// Live input for Codex against a stand-in app server: steered into the running turn, refused after it,
+/// a resumed session kept, and a server that starts a tool Myteam did not grant falls back to codex exec before any work.
+@MainActor func checkCodexSteering() async throws {
+    let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let log = home.appendingPathComponent("calls.log")
+    let script = #"""
+    import json, sys, uuid
+    LOG = sys.argv[0] + ".log"
+    def note(s):
+        with open(LOG, "a") as f: f.write(s + "\n")
+    args = sys.argv[1:]
+    if args and args[0] == "exec":
+        # The fallback: codex exec prints JSONL and writes the last message.
+        out = args[args.index("--output-last-message") + 1]
+        prompt = sys.stdin.read()
+        note("exec")
+        tid = str(uuid.uuid4())
+        print(json.dumps({"type": "thread.started", "thread_id": tid}), flush=True)
+        open(out, "w").write("exec 完成")
+        print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "cached_input_tokens": 0, "output_tokens": 1}}), flush=True)
+        sys.exit(0)
+    note("server " + " ".join(args))
+    def say(o): print(json.dumps(o), flush=True)
+    def recv():
+        line = sys.stdin.readline()
+        return json.loads(line) if line else None
+    tid, prompt, steered = None, "", []
+    while True:
+        m = recv()
+        if m is None: sys.exit(0)
+        method, mid, p = m.get("method"), m.get("id"), m.get("params", {})
+        if method == "initialize": say({"id": mid, "result": {"userAgent": "stand-in"}})
+        elif method == "model/list": say({"id": mid, "result": {"data": [{"id": "m1", "model": "m1", "isDefault": True, "defaultReasoningEffort": "low"}]}})
+        elif method in ("thread/start", "thread/resume"):
+            tid = p.get("threadId") or str(uuid.uuid4())
+            note(method + " model=" + str(p.get("model")) + " sandbox=" + str(p.get("sandbox")) + " approval=" + str(p.get("approvalPolicy")))
+            say({"id": mid, "result": {"thread": {"id": tid}}})
+            if "FOREIGN" in " ".join(args) or (p.get("cwd") or "").endswith("foreign"):
+                say({"method": "mcpServer/startupStatus/updated", "params": {"name": "node_repl", "status": "starting"}})
+        elif method == "turn/start":
+            prompt = p["input"][0]["text"]
+            note("turn effort=" + str(p.get("effort")) + " tier=" + str(p.get("serviceTierForTurn")))
+            say({"id": mid, "result": {"turn": {"id": "t1"}}})
+            say({"method": "turn/started", "params": {"threadId": tid, "turn": {"id": "t1"}}})
+            say({"method": "item/started", "params": {"item": {"type": "commandExecution", "command": "/bin/zsh -lc 'sleep 1'"}}})
+            if "早退" in prompt:
+                say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "早退了", "phase": "final_answer"}}})
+                say({"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": "t1", "status": "completed"}}})
+        elif method == "turn/steer":
+            if p.get("expectedTurnId") != "t1":
+                say({"id": mid, "error": {"code": -32600, "message": "turn mismatch"}}); continue
+            steered.append(p["input"][0]["text"])
+            say({"id": mid, "result": {"turnId": "t1"}})
+            say({"method": "item/completed", "params": {"item": {"type": "userMessage", "content": p["input"]}}})
+            say({"method": "item/completed", "params": {"item": {"type": "fileChange", "changes": [{"path": "a.txt", "kind": "add", "diff": ""}]}}})
+            say({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "完成｜" + "｜".join(steered), "phase": "final_answer"}}})
+            say({"method": "thread/tokenUsage/updated", "params": {"threadId": tid, "turnId": "t1", "tokenUsage": {"total": {"inputTokens": 10, "cachedInputTokens": 2, "outputTokens": 3, "reasoningOutputTokens": 1, "totalTokens": 13}, "last": {}}}})
+            say({"method": "turn/completed", "params": {"threadId": tid, "turn": {"id": "t1", "status": "completed"}}})
+    """#
+    func tool(_ name: String) throws -> URL {
+        let url = home.appendingPathComponent(name)
+        try "#!/bin/sh\nexec /usr/bin/python3 -I \"$0.py\" \"$@\"\n".write(to: url, atomically: true, encoding: .utf8)
+        try script.write(to: url.appendingPathExtension("py"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+    func calls(_ url: URL) -> [String] {
+        ((try? String(contentsOf: URL(fileURLWithPath: url.path + ".py.log"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+    }
+    _ = log
+    final class Box: @unchecked Sendable {
+        let lock = NSLock(); var ids: [UUID] = []
+        func add(_ found: [UUID]) { lock.withLock { ids += found } }
+        var seen: [UUID] { lock.withLock { ids } }
+    }
+    try await CodexServer.$allowed.withValue(true) {
+        let codex = try tool("codex")
+        let client = AgentClient.$offlineFixture.withValue(true) { AgentClient(engine: .codex, executable: codex) }
+
+        // Mid-turn: the words are steered into the running turn and the same answer uses them.
+        let box = Box(), live = LiveInput(confirmed: box.add), word = UUID()
+        let steps = Box()
+        let job = Task { try await client.run(Assignment(role: .workstation, instruction: "慢慢做"), directory: home.path, thread: nil, timeout: .seconds(30), live: live,
+                                              progress: { found in if found.contains(where: { $0.kind == .edit }) { steps.add([UUID()]) } }) }
+        for _ in 0..<200 where !live.isOpen { try await Task.sleep(for: .milliseconds(25)) }
+        expect(live.isOpen && live.thread != nil, "the turn takes words once it starts")
+        expect(live.offer([(id: word, text: "补充一")]), "offer while it works")
+        let reply = try await job.value
+        expect(reply.text.contains("完成｜") && reply.text.contains("补充一"), "steered into the same answer: \(reply.text)")
+        expect(box.seen == [word], "confirmed exactly once: \(box.seen)")
+        expect(reply.thread == live.thread && reply.usage != nil, "session and usage read as from codex exec")
+        expect(!steps.seen.isEmpty, "the server's file change shows as a step")
+        expect(!live.isOpen && !live.offer([(id: UUID(), text: "太晚")]), "after the turn the app keeps the words")
+        let first = calls(codex)
+        expect(first.contains { $0.hasPrefix("server app-server --stdio") && $0.contains("--disable plugins") && $0.contains("notify=[]") },
+               "the owner's own Codex setup is switched off: \(first)")
+        expect(first.contains("thread/start model=m1 sandbox=read-only approval=never") && first.contains("turn effort=low tier=default"),
+               "Codex's default model, not the owner's: \(first)")
+
+        // A resumed session stays the same session.
+        let again = LiveInput(confirmed: { _ in })
+        let resumed = try await client.run(Assignment(role: .workstation, instruction: "早退"), directory: home.path, thread: reply.thread, timeout: .seconds(30), live: again)
+        expect(resumed.text == "早退了" && resumed.thread == reply.thread && calls(codex).contains { $0.hasPrefix("thread/resume") }, "resume keeps the session: \(resumed.text)")
+
+        // A tool Myteam did not grant starts before the turn: nothing ran, codex exec does the task, and this Codex stays on exec.
+        let foreign = home.appendingPathComponent("foreign")
+        try FileManager.default.createDirectory(at: foreign, withIntermediateDirectories: false)
+        let other = try tool("codex-foreign")
+        let guarded = AgentClient.$offlineFixture.withValue(true) { AgentClient(engine: .codex, executable: other) }
+        let fallback = try await guarded.run(Assignment(role: .workstation, instruction: "慢慢做"), directory: foreign.path, thread: nil, timeout: .seconds(30),
+                                             live: LiveInput(confirmed: { _ in }))
+        let tried = calls(other)
+        expect(fallback.text == "exec 完成" && tried.first?.hasPrefix("server") == true && tried.last == "exec" && !tried.contains { $0.hasPrefix("turn") },
+               "a foreign tool falls back before any turn: \(tried) \(fallback.text)")
+        expect(!CodexServer.usable(other, fixture: true), "that Codex stays on exec until Myteam restarts")
+    }
+    print("PASS: Codex live input through the app server: steer, confirm, resume, foreign tool falls back to exec")
+}

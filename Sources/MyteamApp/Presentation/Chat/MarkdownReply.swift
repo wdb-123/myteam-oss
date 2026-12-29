@@ -13,6 +13,11 @@ struct MarkdownReply: View, Equatable {
         self.directory = directory
     }
     var blocks: [ReplyDocument.Block] { ReplyDocument.parse(source).blocks }
+    /// Below this a report is laid out in full. A lazy stack guesses the height of rows it has not
+    /// built; tables and charts change height once they measure themselves, so a report scrolled to
+    /// the middle kept correcting its offset, building and dropping rows forever (the 文献 page froze).
+    /// Real readings stay under about 80 blocks; only very long reports pay for laziness.
+    static let lazyBlocks = 100
     private var bodySize: CGFloat { report ? 16 : 14 }
 
     static func spacing(_ previous: ReplyDocument.Block, _ current: ReplyDocument.Block, size bodySize: CGFloat) -> CGFloat {
@@ -59,7 +64,7 @@ struct MarkdownReply: View, Equatable {
             case .text(let value, let level):
                 MathFormula.text(value, size: bodySize * Self.headingScale(level)).font(textFont(level)).lineSpacing(bodySize * 0.36)
                     .fixedSize(horizontal:false, vertical:true)
-            case .code(let code): CodeBlock(code: code.panel)
+            case .code(let code): CodeBlock(code: code.panel).id([code.language, code.source])
             case .math(let token):
                 if let entry = MathFormula.entry(token) {
                     let image = MathFormula.render(entry, size: bodySize).image
@@ -92,8 +97,12 @@ struct MarkdownReply: View, Equatable {
         let charts = report ? document.reportCharts : [:]
         let content = ForEach(blocks.indices, id:\.self) { i in blockView(blocks, i, charts:charts) }
         Group {
-            if report {
+            if report && blocks.count > Self.lazyBlocks {
                 LazyVStack(alignment:.leading,spacing:0) { content }
+                    .frame(maxWidth:840,alignment:.leading)
+                    .padding(.horizontal,12).padding(.vertical,10)
+            } else if report {
+                VStack(alignment:.leading,spacing:0) { content }
                     .frame(maxWidth:840,alignment:.leading)
                     .padding(.horizontal,12).padding(.vertical,10)
             } else {
@@ -119,7 +128,8 @@ struct ReplyTable: View {
     }
 
     /// Size columns by their content, the way Claude Code lays out tables: a table is only as
-    /// wide as it needs, short columns stay tight, and only long prose wraps. Free space is
+    /// wide as it needs, short columns stay tight, and long prose grows the table up to the
+    /// reading width before it wraps. Free space is
     /// never spread across columns, on a report page either: spreading pushed short and
     /// right-aligned columns far apart. The table scrolls horizontally only when even the
     /// minimum column widths cannot fit.
@@ -131,7 +141,7 @@ struct ReplyTable: View {
             for row in rows.prefix(48) where column < row.count {
                 let text = String(row[column].characters.prefix(240)) as NSString
                 longest = max(longest,ceil(text.size(withAttributes:[.font:font]).width) + 24)
-                if longest >= 460 { return 460 }
+                if longest >= 4_000 { return 4_000 }
             }
             return longest
         }

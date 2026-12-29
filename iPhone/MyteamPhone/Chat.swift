@@ -31,6 +31,7 @@ struct Chat: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var preparing = 0
     @FocusState private var typing: Bool
+    @Environment(\.scenePhase) private var scene
     private var name: String { model.members.first { $0.id == model.recipient }?.name ?? "团队群聊" }
 
     var body: some View {
@@ -39,7 +40,7 @@ struct Chat: View {
             rule
             ZStack {
                 // Keep the current document and its reading position when leaving the chat.
-                Transcript(model: model)
+                Transcript(model: model, active: tab == .chat && scene == .active)
                     .opacity(tab == .chat ? 1 : 0).allowsHitTesting(tab == .chat)
                     .accessibilityHidden(tab != .chat)
                 switch tab {
@@ -1069,6 +1070,10 @@ private struct ModelList: View {
                     }
                 }
                 if loading { ProgressView("更新模型与额度…").frame(maxWidth: .infinity) }
+                else if model.providersRefreshing {
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在读取最新额度…") }
+                        .font(.footnote).foregroundStyle(Color.fine).frame(maxWidth: .infinity)
+                }
                 else {
                     Button("刷新模型与额度", systemImage: "arrow.clockwise") { refresh += 1 }
                         .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44).disabled(!model.online)
@@ -1107,10 +1112,8 @@ private struct ModelList: View {
             do {
                 let manual = refresh != lastRefresh
                 lastRefresh = refresh
-                let reply = try await model.request(.init("providers", more: manual), expecting: "providers")
+                let reply = try await model.loadProviders(manual: manual)
                 try Task.checkCancellation()
-                model.providers = reply.providers ?? []
-                model.providerStamp = Date()
                 if reply.teamModel == nil { problem = "请更新 Mac 版 Myteam 以同步全员模型。" }
             } catch { if !Task.isCancelled { problem = error.localizedDescription } }
             if !Task.isCancelled { loading = false }

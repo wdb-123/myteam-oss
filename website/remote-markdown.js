@@ -56,7 +56,7 @@
     return i + 1 < lines.length && lines[i].includes('|') &&
       /^\s*(?:\|\s*:?-+:?\s*\||\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?)\s*$/.test(lines[i + 1]);
   }
-  function markdown(source, nested) {
+  function markdown(source, nested, renderFlow) {
     var root = el('div'); root.className = 'md';
     source = String(source).replace(/\r\n?/g, '\n');
     if (!nested) source = takeMath(source);
@@ -69,7 +69,12 @@
         var isMath = /^\s*(?:\x60{3}|~~~)\s*(?:math|latex|tex)\s*$/i.test(line);
         var code = []; i++;
         while (i < lines.length && lines[i].trim().indexOf(m[1]) !== 0) code.push(lines[i++]);
+        var closed = i < lines.length;
         i++;
+        if (closed && renderFlow && /^(?:text|txt|plain|plaintext|ascii|diagram)?$/i.test(line.trim().slice(3).trim())) {
+          var flow = renderFlow(code.join('\n'));
+          if (flow) { root.appendChild(flow); continue; }
+        }
         if (isMath && window.MTMath) {
           var block = el('div'); block.className = 'math-block';
           block.appendChild(window.MTMath.render(code.join('\n'), true)); root.appendChild(block); continue;
@@ -82,7 +87,7 @@
       } else if (/^\s*>/.test(line)) {
         var quote = [];
         while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
-        var bq = el('blockquote'); bq.appendChild(markdown(quote.join('\n'), true)); root.appendChild(bq);
+        var bq = el('blockquote'); bq.appendChild(markdown(quote.join('\n'), true, renderFlow)); root.appendChild(bq);
       } else if (startsTable(lines, i)) {
         var wrap = el('div'); wrap.className = 'table';
         var table = el('table'), head = el('tr');
@@ -122,7 +127,7 @@
             var inner = [];
             while (i < lines.length && (!lines[i].trim() ? i + 1 < lines.length && /^\s{2,}\S/.test(lines[i + 1]) : /^\s{2,}/.test(lines[i]))) inner.push(lines[i++]);
             var cut = Math.min.apply(null, inner.filter(function (x) { return x.trim(); }).map(function (x) { return /^\s*/.exec(x)[0].length; }));
-            item.appendChild(markdown(inner.map(function (x) { return x.slice(cut); }).join('\n'), true));
+            item.appendChild(markdown(inner.map(function (x) { return x.slice(cut); }).join('\n'), true, renderFlow));
           } else break;
         }
         root.appendChild(list);

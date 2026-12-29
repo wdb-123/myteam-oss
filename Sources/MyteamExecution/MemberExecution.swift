@@ -151,6 +151,7 @@ import MyteamCore
                          company: company, records: Governance.instruction(for: role, business: business),
                          lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
                          referenceDatabase: host.referenceDatabase, discoverConversations: discover, takingOver: takingOver, recall: recall,
+                         routines: MemberRoutines(member: role.id, routines: business.routines ?? []),
                          model: workspace.modelID(for: task, on: engine), memberChat: memberChat, allowHandoff: canSwitch, live: memberChat ? coordinator.inputs[role] : nil,
                          progress: coordinator.watch(run, host: host))
                 if canSwitch, let request = AgentHandoff(reply: reply.text) {

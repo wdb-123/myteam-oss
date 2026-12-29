@@ -16,6 +16,10 @@ package struct AgentAnswer {
 package enum RunResult {
     case reply(AgentAnswer)
     case simulation(String)
+    /// Scheduled-task changes the member asked for, applied by the application after the run is saved.
+    package var routineChanges: [MemberRoutines.Change] {
+        if case .reply(let answer) = self { answer.reply.routineChanges } else { [] }
+    }
     /// `byOwner` marks a stop from the member card, which has no note but must not be retried.
     case failure(message: String, cancelled: Bool, stopNote: String?, engine: Engine?, files: [String]?, byOwner: Bool = false)
 

@@ -158,32 +158,51 @@ extension LaunchMyteam {
         guard case .report(_, let answer, _)? = store.workspace.events.last(where: { $0.run != nil })?.kind else { fatalError("no reply") }
         precondition(answer.contains("松吸策略拦住了"), "the answer missed the words: \(answer)")
 
+        // 1b. The phone adds to a running task: accepted, not reported as a failure, and read by the running turn.
+        send("@小耿 慢任务三")
+        await until { store.runCoordinator.inputs[geng]?.isOpen == true }
+        let (_, phoned) = try! store.remoteDispatch("手机补充：是右臂", to: geng.id)
+        let phoneWord = store.workspace.events.last!.id
+        precondition(phoned.isEmpty, "the phone's words became another task")
+        await until { store.workspace.delivered(phoneWord, to: geng) }
+        precondition(store.workspace.delivered(phoneWord, to: geng), "the phone's words did not reach the running task")
+        await until { !store.running }
+        precondition(lines().count == 2, "a second turn ran for the phone's words: \(lines().map(\.task))")
+
         // 2. A quick burst while the owner keeps typing becomes one task.
         send("@小耿 第一句")
         store.draft = "@小耿 第二"
         try? await Task.sleep(for: .milliseconds(400))
-        precondition(store.runCoordinator.held.contains(geng) && lines().count == 1, "the first message launched while the owner was typing")
+        precondition(store.runCoordinator.held.contains(geng) && lines().count == 2, "the first message launched while the owner was typing")
         send("@小耿 第二句")
         await until { !store.running }
-        precondition(lines().count == 2 && lines().last!.task.contains("第一句\n\n第二句"), "the burst was not one task: \(lines().map(\.task))")
+        precondition(lines().count == 3 && lines().last!.task.contains("第一句\n\n第二句"), "the burst was not one task: \(lines().map(\.task))")
         let burst = store.workspace.runs.filter { $0.employeeID == geng.id }
-        precondition(burst.count == 2 && burst.last?.instruction == "第一句\n\n第二句", "burst runs: \(burst.map(\.instruction))")
+        precondition(burst.count == 3 && burst.last?.instruction == "第一句\n\n第二句", "burst runs: \(burst.map(\.instruction))")
+
+        // 2b. Sent, then the rest a second later without typing in between (the phone, a paste): still one task.
+        send("@小耿 说错了")
+        try? await Task.sleep(for: .milliseconds(1000))
+        precondition(lines().count == 3, "the first line launched before the owner could add to it")
+        send("@小耿 是左臂")
+        await until { !store.running }
+        precondition(lines().count == 4 && lines().last!.task.contains("说错了\n\n是左臂"), "a quick follow-up was not one task: \(lines().map(\.task))")
 
         // 3. 插话并改方向 on a member with no session yet: stop, keep the session the tool opened, restart at once.
         send("@小新 慢任务二")
-        await until { store.runCoordinator.session(of: fresh) != nil && lines().count == 3 }
+        await until { store.runCoordinator.session(of: fresh) != nil && lines().count == 5 }
         guard let running = store.workspace.roles[fresh]?.current, let session = store.runCoordinator.session(of: fresh) else { fatalError("no session") }
         precondition(store.workspace.roles[fresh]?.thread == nil, "already had a session")
         store.redirect(running.id, by: fresh, text: "改查松吸策略")
-        await until { lines().count == 4 }
+        await until { lines().count == 6 }
         await until { !store.running }
         let tries = lines()
-        precondition(tries.count == 4 && tries[3].resume && tries[3].sid.lowercased() == session.uuidString.lowercased(), "the restart did not continue the session: \(tries.suffix(2).map { "\($0.resume) \($0.sid)" })")
-        precondition(tries[3].task.contains("中途叫停") && tries[3].task.contains("改查松吸策略"), "the restart lacks the new direction: \(tries[3].task)")
+        precondition(tries.count == 6 && tries[5].resume && tries[5].sid.lowercased() == session.uuidString.lowercased(), "the restart did not continue the session: \(tries.suffix(2).map { "\($0.resume) \($0.sid)" })")
+        precondition(tries[5].task.contains("中途叫停") && tries[5].task.contains("改查松吸策略"), "the restart lacks the new direction: \(tries[5].task)")
         let outcomes = store.workspace.runs.filter { $0.employeeID == fresh.id }.map(\.outcome)
         precondition(outcomes == [.stopped, .completed] && store.workspace.roles[fresh]?.thread == session, "redirect outcomes \(outcomes)")
         await store.shutdown()
-        print("PASS: words reach the running task, a typed burst is one task, 插话并改方向 keeps the session")
+        print("PASS: words reach the running task (also from the phone), a typed burst is one task, 插话并改方向 keeps the session")
     }
 
     /// A task sent to the wrong member: stop it, keep the queue, hand the words over. Uses a stand-in tool, never a real AI.

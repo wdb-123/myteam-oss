@@ -28,8 +28,8 @@ import MyteamCore
     func complete(_ run: Run, started: Date, result: RunResult)
     /// The running task read these owner messages itself.
     func absorb(_ ids: [UUID], into run: Run)
-    /// The owner is still typing to this member, so a task that has not started waits for the rest.
-    func holdsLaunch(_ role: Role) -> Bool
+    /// The owner may still be talking to this member, so a task that has not started waits for the rest.
+    func holdsLaunch(_ run: Run) -> Bool
 }
 
 extension ExecutionHost {

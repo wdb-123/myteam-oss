@@ -47,13 +47,13 @@ public enum StopCause: String, Codable, Sendable, CaseIterable {
         case .owner: "需要时可以点「重试」再做一次。"
         case .replaced: "不需要处理。"
         case .interrupted: "保持 Myteam 打开，或点「重试」。"
-        case .unresponsive: "在「AI 状态」看看工具是否正常，稍后点「重试」。"
+        case .unresponsive: "在「AI 状态」看看工具是否正常，再点下方「重试」。"
         case .network: "检查网络或代理后点「重试」。"
         case .signedOut: "在终端或「AI 状态」重新登录这个工具，再点「重试」。"
         case .quota: "等额度恢复，或在员工「编辑」里设置备用引擎。"
         case .setup: "按原文提示补好设置后点「重试」。"
         case .noReply: "点「重试」再做一次。"
-        case .failed: "看一下原文，稍后点「重试」。"
+        case .failed: "看一下原文，再点下方「重试」。"
         }
     }
 

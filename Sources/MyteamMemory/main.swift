@@ -29,7 +29,9 @@ let interface = MemoryInterface(engine: engine, database: (value("--database") ?
                                 proposals: (value("--proposals") ?? ProcessInfo.processInfo.environment[MemberRecall.proposalVariable]).map { URL(fileURLWithPath: $0) },
                                 sshProject: sshProject, explicitProject: boundProject != nil, projectRoots: projects,
                                 desktopPort: value(FreefallPort.flag) ?? (member ? ProcessInfo.processInfo.environment[FreefallPort.variable] : nil),
-                                imageSSH: args.contains("--image-ssh") || (member && ProcessInfo.processInfo.environment["MYTEAM_IMAGE_SSH"] == "1"))
+                                imageSSH: args.contains("--image-ssh") || (member && ProcessInfo.processInfo.environment["MYTEAM_IMAGE_SSH"] == "1"),
+                                routines: (value("--routines") ?? (member ? ProcessInfo.processInfo.environment[MemberRoutines.variable] : nil)).map { URL(fileURLWithPath: $0) },
+                                routineChanges: (value("--routine-changes") ?? (member ? ProcessInfo.processInfo.environment[MemberRoutines.changeVariable] : nil)).map { URL(fileURLWithPath: $0) })
 while let line = readLine() {
     if let reply = interface.answer(line) { FileHandle.standardOutput.write(Data((reply + "\n").utf8)) }
 }

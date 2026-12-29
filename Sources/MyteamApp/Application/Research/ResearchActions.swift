@@ -127,6 +127,8 @@ extension AppStore {
 
     /// Keeps a PDF the member only linked to, in the library folder next to the daily reports.
     func downloadPaper(_ paper: Paper) async throws -> String {
+        // Page checks render a copy of a real library; they must not fill the user's folder.
+        if ProcessInfo.processInfo.environment["MYTEAM_RENDER_HOLD"] != nil { throw ClientError("检查时不下载。") }
         guard let id = paper.arxiv, ResearchLibrary.arxivIDs(in: "arxiv:" + id) == [id],
               let url = URL(string: "https://arxiv.org/pdf/\(id)") else { throw ClientError("只有 arXiv 论文可以直接下载。") }
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Myteam资料/文献库", isDirectory: true)

@@ -4,10 +4,13 @@ import MyteamCore
 
 extension AppStore {
     var steps: [Role: [AgentStep]] { runCoordinator.steps }
+    var drafts: [Role: String] { runCoordinator.drafts }
     var working: [Role: Engine] { runCoordinator.working }
     var exhausted: [Engine: Date] { runCoordinator.exhausted }
     var squads: [Role: [String]] { runCoordinator.squads }
     var waiting: Set<Role> { runCoordinator.waiting }
+    /// Members whose new task waits for the owner to finish talking.
+    var holding: Set<Role> { runCoordinator.held }
     var stopping: Set<UUID> { runCoordinator.stopping }
     var syncStatus: [Role: String] { runCoordinator.syncStatus }
     var locate: (Engine) -> URL? {

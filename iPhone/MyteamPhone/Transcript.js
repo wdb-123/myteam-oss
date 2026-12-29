@@ -32,7 +32,10 @@
   document.body.appendChild(toast);
   function textOf(node) {
     const body = node.querySelector('.md') || node.querySelector('p');
-    return (body ? body.innerText : node.innerText).trim();
+    if (!body?.querySelector('.flow')) return (body || node).innerText.trim();
+    body.classList.add('copying');
+    try { return body.innerText.trim(); }
+    finally { body.classList.remove('copying'); }
   }
   function speaker(node) {
     if (node.classList.contains('user')) return '我';
@@ -75,7 +78,7 @@
   let press;
   main.addEventListener('touchstart', event => {
     const node = event.target.closest('article');
-    if (!node || event.touches.length !== 1) return;
+    if (!node || event.target.closest('.flow button') || event.touches.length !== 1) return;
     const t = event.touches[0];
     press = {node, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
       press.fired = true;
@@ -99,6 +102,102 @@
   window.addEventListener('scroll', () => { if (!menu.hidden) closeMenu(); }, {passive:true});
   window.copyConversation = () => copy(wholeConversation(), '已复制整段对话');
 
+  function cycle(source) {
+    const rows = source.split('\n').map(row => row.trim()).filter(Boolean);
+    if (rows.length !== 3 || !/^[↑▲⬆]\s+[│┃|]$/.test(rows[1])) return;
+    const base = /^[└╰][─━-]+\s*([^│┃|↓↑▼▲⬇⬆→←┌└├┬┼┘─━]*?)\s*←?[─━-]*[┘╯]$/.exec(rows[2]);
+    if (!base || [...base[1]].length > 120) return;
+    const parts = rows[0].split('→').map(part => part.trim());
+    if (parts.length < 2 || parts.length > 4 ||
+        parts.some(s => [...s].length > 120 || /[│┃|↓↑▼▲⬇⬆←┌└├┬┼]/.test(s) || !/[\p{L}\p{N}]/u.test(s))) return;
+    const cards = parts.map(part => {
+      const group = /^([^（(]+)[（(]([^）)]+)[）)]$/.exec(part);
+      return group ? {title:group[1].trim(), detail:group[2]} : {title:part};
+    });
+    return drawRelation(source, cards, cards.slice(1).map(() => ({forward:true, caption:''})), base[1].trim());
+  }
+
+  // Mirror TextFlow.swift. Accept a complete, single chain or leave the code intact.
+  function relation(source) {
+    if (!/[↓↑▼▲⬇⬆]/.test(source) || source.length > 8192 || new TextEncoder().encode(source).length > 8192) return;
+    if (source.includes('→')) return cycle(source);
+    const cards = [], links = [];
+    const branch = /[│┃|↓↑▼▲⬇⬆→←┌└├┬┼]/;
+    let forward, caption = '', stem = false;
+    for (const raw of source.split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      if ([...line].length > 120) return;
+      if (/^[│┃|↓↑▼▲⬇⬆]/.test(line)) {
+        if (!cards.length) return;
+        if (!/^[│┃|]/.test(line)) {
+          if (forward !== undefined) return;
+          forward = /^[↓▼⬇]/.test(line);
+        }
+        const note = line.slice(1).trim();
+        if (branch.test(note) || (caption && note)) return;
+        if (note) caption = note;
+        stem = true;
+        continue;
+      }
+      if (cards.length >= 10 || branch.test(line) || !/[\p{L}\p{N}]/u.test(line)) return;
+      if (cards.length) {
+        if (forward === undefined) return;
+        links.push({forward, caption});
+      }
+      const colon = line.includes('：') ? line.indexOf('：') : line.indexOf(': ');
+      const split = colon > 0 && colon < line.length - 1;
+      cards.push({title:split ? line.slice(0, colon) : line, detail:split ? line.slice(colon + 1).trim() : ''});
+      forward = undefined; caption = ''; stem = false;
+    }
+    if (stem || !links.length) return;
+
+    return drawRelation(source, cards, links);
+  }
+
+  function drawRelation(source, cards, links, feedback) {
+    const figure = el('figure');
+    figure.className = 'flow';
+    const header = el('figcaption', '关系图');
+    const button = el('button', '复制原文');
+    button.onclick = () => copy(source, '已复制关系图原文');
+    header.appendChild(button);
+    const path = el('div');
+    path.className = 'flow-path';
+    if (feedback !== undefined) {
+      path.classList.add('cycle');
+      path.style.setProperty('--count', cards.length);
+    } else if (cards.length <= 3) path.classList.add('short');
+    cards.forEach(({title, detail}, i) => {
+      const card = el('div');
+      card.className = 'flow-card';
+      if (links[i - 1]?.forward && links[i]?.forward === false) card.classList.add('focus');
+      card.appendChild(el('strong', title));
+      if (detail) card.appendChild(el('span', detail));
+      path.appendChild(card);
+      const edge = links[i];
+      if (!edge) return;
+      const link = el('div', edge.caption);
+      link.className = 'flow-edge' + (edge.forward ? '' : ' reverse');
+      const arrow = el('i');
+      arrow.setAttribute('role', 'img');
+      arrow.setAttribute('aria-label', (edge.forward ? title : cards[i + 1].title) + '指向' +
+        (edge.forward ? cards[i + 1].title : title));
+      link.prepend(arrow);
+      (feedback !== undefined ? card : path).appendChild(link);
+    });
+    if (feedback !== undefined) {
+      const back = el('div', feedback);
+      back.className = 'flow-return';
+      back.setAttribute('role', 'img');
+      back.setAttribute('aria-label', cards.at(-1).title + '返回' + cards[0].title + '，' + feedback);
+      path.appendChild(back);
+    }
+    // Preserve preformatted source for both single-message and transcript copies.
+    figure.append(header, path, el('pre', source));
+    return figure;
+  }
+
   function message(item, avatar) {
     const node = el('article');
     if (item.r === 'd') {
@@ -118,7 +217,7 @@
       }
       node.appendChild(label);
     }
-    try { node.appendChild(markdown(item.x)); }
+    try { node.appendChild(markdown(item.x, false, relation)); }
     catch { node.appendChild(el('p', item.x)); }
     if (item.media?.length) node.appendChild(gallery(item));
     if (item.document) {
@@ -179,19 +278,120 @@
     if (tile) tile.querySelector('.state').textContent = String(text || '');
   };
 
-  window.updateChat = function (data) {
+  // Portraits arrive once per member, not with every update.
+  const portraits = {};
+  window.setPortraits = map => {
+    for (const [id, uri] of Object.entries(map || {})) {
+      if (typeof uri === 'string' && uri.startsWith('data:image/png;base64,')) portraits[id] = uri;
+    }
+  };
+
+  // Replies still being written, below the transcript. Only a draft whose text changed is laid out again.
+  const live = document.getElementById('live');
+  let drafts = new Map();
+  window.updateDrafts = function (list, keep) {
+    const stay = keep ?? (document.documentElement.scrollHeight - window.scrollY - innerHeight < 90);
+    const next = new Map();
+    let position = live.firstElementChild;
+    for (const item of list || []) {
+      const old = drafts.get(item.id);
+      let entry = old;
+      if (!old || old.x !== item.x || old.who !== item.who) {
+        const node = old?.node || el('article');
+        node.className = 'draft';
+        const label = el('div', item.who || '员工');
+        label.className = 'author';
+        const avatar = portraits[item.m];
+        if (avatar) { const icon = el('img'); icon.src = avatar; icon.alt = ''; label.prepend(icon); }
+        const state = el('span', '正在输入');
+        state.className = 'typing';
+        label.appendChild(state);
+        let body;
+        try { body = markdown(item.x, false); } catch { body = el('p', item.x); }
+        node.replaceChildren(label, body);
+        entry = {node, x: item.x, who: item.who};
+      }
+      next.set(item.id, entry);
+      if (entry.node !== position) live.insertBefore(entry.node, position);
+      position = entry.node.nextElementSibling;
+    }
+    while (position) { const extra = position; position = position.nextElementSibling; extra.remove(); }
+    drafts = next;
+    if (stay && list?.length) window.scrollTo(0, document.documentElement.scrollHeight);
+  };
+
+  // New messages: like a terminal chat, a divider sits above what came while the owner was away,
+  // in another conversation, or scrolled up reading older messages.
+  const readUpTo = new Map();
+  const divider = el('div');
+  divider.className = 'unread';
+  divider.appendChild(el('span', '新消息'));
+  const jump = el('button', '新消息 ↓');
+  jump.id = 'jump';
+  jump.hidden = true;
+  document.body.appendChild(jump);
+  let mark = null, freshUntil = 0, active = false;
+  jump.onclick = () => {
+    const top = divider.isConnected ? divider.getBoundingClientRect().top + window.scrollY - 12 : document.documentElement.scrollHeight;
+    window.scrollTo({top, behavior: 'smooth'});
+  };
+  function noteRead(items) {
+    const last = [...items].reverse().find(item => item.r !== 'report');
+    if (!last || !active || readUpTo.get(current) === last.id) return;
+    readUpTo.set(current, last.id);
+    window.webkit?.messageHandlers?.read?.postMessage({recipient: current, id: last.id});
+  }
+  function showJump() {
+    jump.hidden = !(divider.isConnected && divider.getBoundingClientRect().top > innerHeight - 40);
+  }
+  let shown = [];
+  window.addEventListener('scroll', () => {
+    showJump();
+    if (pinned) noteRead(shown);
+  }, {passive:true});
+
+  window.updateChat = function (data, list) {
     const before = main.firstElementChild;
     const anchor = before?.getBoundingClientRect().top;
-    const atBottom = document.documentElement.scrollHeight - window.scrollY - innerHeight < 90 || (data.pending?.length || 0) > pendingCount;
+    const wasPinned = document.documentElement.scrollHeight - window.scrollY - innerHeight < 90;
+    const typed = (data.pending?.length || 0) > pendingCount;
+    const atBottom = wasPinned || typed;
     pendingCount = data.pending?.length || 0;
     const switched = current !== data.recipient;
     current = data.recipient;
     earlier.hidden = !data.more;
+    const report = data.items[0]?.r === 'report';
+    if (switched) {
+      mark = null;
+      freshUntil = Date.now() + 4000;
+      if (!readUpTo.has(current) && data.lastRead) readUpTo.set(current, data.lastRead);
+    }
+    if (data.active && !active) freshUntil = Date.now() + 4000;
+    active = !!data.active;
+    // The owner answered: what came before has been read.
+    if (typed) {
+      mark = null;
+      const last = data.items.at(-1);
+      if (last) readUpTo.set(current, last.id);
+    }
+    let placed = false;
+    const known = readUpTo.get(current);
+    if (!report && !typed && !mark && known && data.items.length) {
+      let start = data.items.findIndex(item => item.id === known);
+      if (start === -1 && !data.more) start = data.items.length;
+      const away = !active || Date.now() < freshUntil || !wasPinned;
+      const first = away ? data.items.slice(start + 1).find(item => item.r !== 'u' && item.r !== 'd') : undefined;
+      if (first) { mark = first.id; placed = true; }
+    }
     const next = new Map();
     let position = main.firstElementChild;
     for (const item of data.items) {
+      if (item.id === mark) {
+        if (divider !== position) main.insertBefore(divider, position);
+        position = divider.nextElementSibling;
+      }
       const old = nodes.get(item.id);
-      const avatar = data.portraits?.[item.m];
+      const avatar = portraits[item.m];
       const media = (item.media || []).map(m => m.k + m.name).join('|');
       const node = old && old.avatar === avatar && old.document === item.document && old.x === item.x && old.who === item.who && old.r === item.r && old.media === media ? old.node : message(item, avatar);
       next.set(item.id, {node, avatar, document:item.document, x:item.x, who:item.who, r:item.r, media});
@@ -216,14 +416,25 @@
       position = node.nextElementSibling;
     }
     while (position) { const extra = position; position = position.nextElementSibling; extra.remove(); }
+    if (!data.items.some(item => item.id === mark)) { mark = null; divider.remove(); }
     nodes = next;
-    document.getElementById('empty').textContent = data.items.length || data.pending?.length ? '' : data.empty;
-    if (data.items[0]?.r === 'report') {
+    shown = data.items;
+    window.updateDrafts(list, false);
+    document.getElementById('empty').textContent = data.items.length || data.pending?.length || list?.length ? '' : data.empty;
+    if (report) {
       if (switched) window.scrollTo(0,0);
+    } else if (placed && (switched || atBottom)) {
+      // Start reading at the divider when what came is longer than the screen.
+      const top = divider.getBoundingClientRect().top + window.scrollY;
+      const rest = document.documentElement.scrollHeight - top;
+      window.scrollTo(0, rest > innerHeight ? top - 12 : document.documentElement.scrollHeight);
     } else if (!switched && before && before.isConnected && before !== main.firstElementChild) {
       window.scrollBy(0, before.getBoundingClientRect().top - anchor);
     } else if (switched || !before || atBottom) {
       window.scrollTo(0, document.documentElement.scrollHeight);
     }
+    pinned = document.documentElement.scrollHeight - window.scrollY - innerHeight < 64;
+    if (!report && pinned) noteRead(data.items);
+    showJump();
   };
 })();

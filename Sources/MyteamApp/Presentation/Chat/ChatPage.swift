@@ -146,7 +146,7 @@ import MyteamCore
             y += row.gap
             let available = max(1, width - row.inset)
             let widths = row.table.flatMap { columns[$0] } ?? [available]
-            var height = row.code?.height ?? 1
+            var height = row.code?.height(for: available) ?? 1
             for (cell, cellWidth) in zip(row.cells, widths) {
                 let contentWidth = max(1, cellWidth - (row.table != nil ? 20 : 0))
                 field.attributedStringValue = cell

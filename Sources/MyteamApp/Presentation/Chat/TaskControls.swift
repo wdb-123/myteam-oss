@@ -121,7 +121,9 @@ struct TaskControls: View {
                 } else {
                     if let progress, let run {
                         let held = progress == .queued || store.waiting.contains(task.role)
-                        Text(held ? "排队中" : "运行中").foregroundStyle(held ? Palette.fine : Palette.blue)
+                        let listening = progress == .running && store.holding.contains(task.role)
+                        Text(listening ? "等你说完" : held ? "排队中" : "运行中").foregroundStyle(held || listening ? Palette.fine : Palette.blue)
+                            .help(listening ? "接着说的话会合成这一条任务，停下几秒后再派出" : "")
                         Button { store.stop(run, by: task.role) } label: {
                             Label(progress == .queued ? "撤回" : "停止", systemImage: progress == .queued ? "arrow.uturn.backward" : "stop.fill")
                         }.buttonStyle(.plain).controlSize(.small)

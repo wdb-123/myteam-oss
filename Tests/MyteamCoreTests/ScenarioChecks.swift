@@ -419,6 +419,11 @@ import SQLite3
     _ = try await client.run(Assignment(role: vision, instruction: "probe-only follow-up"), directory: temp.path, thread: reply.thread, progress: heard.add)
     expect(heard.take() == [AgentStep(.run, "swift build")], "Codex shows the command without its shell, and not the final answer twice")
     let cursor = AgentClient(engine: .cursor, executable: URL(fileURLWithPath: args[0]).standardizedFileURL)
+    // Cursor resumes read-only through a copy of the chat, and writes only into a chat last run in Agent mode.
+    func cursorChat(_ id: UUID) throws {
+        try FileManager.default.createDirectory(at: CursorChats.root.appendingPathComponent("project/\(id.uuidString.lowercased())"), withIntermediateDirectories: true)
+    }
+    try cursorChat(reply.thread)
     let answer = try await cursor.run(job.assignment, directory: temp.path, thread: reply.thread, progress: heard.add)
     expect(answer.text == "verified", "Cursor adapter")
     expect(heard.take() == [AgentStep(.read, "note.txt"), AgentStep(.say, "verified")], "Cursor shows each tool call once, with the path inside the project")
@@ -434,13 +439,18 @@ import SQLite3
         fatalError("Claude accepted an unverified executable")
     } catch let error as ClientError { expect(error.localizedDescription.contains("已验证的 Cage"), "reject host CLI") }
     let freshClaude = try await claude.run(job.assignment, directory:temp.path, thread:nil, progress: heard.add)
-    expect(heard.take() == [AgentStep(.say, "先找 TODO，〔密码已隐去〕"), AgentStep(.search, "TODO")], "Claude Code shows what it says and searches, without the password")
+    expect(heard.take() == [AgentStep(.draft, ""), AgentStep(.draft, "\n\n"), AgentStep(.draft, "先找 "), AgentStep(.draft, "**TODO**"),
+                            AgentStep(.say, "先找 TODO，〔密码已隐去〕"), AgentStep(.search, "TODO")],
+           "Claude Code streams its own reply text, then shows what it says and searches, without the password")
     let nextClaude = try await claude.run(editJob, directory:temp.path, thread:freshClaude.thread, access:.workspaceWrite)
     expect(freshClaude.text == "verified" && nextClaude.thread == freshClaude.thread, "Claude Code new and resume")
     do {
         _ = try await claude.run(job.assignment, directory:temp.path, thread:UUID())
         fatalError("Claude Code accepted an unrelated session")
     } catch { checks += 1 }
+    expect(answer.thread == reply.thread && (try? FileManager.default.contentsOfDirectory(atPath: CursorChats.root.appendingPathComponent("project").path))?.count == 1,
+           "a read-only Cursor turn keeps the member's chat and removes its copy")
+    CursorChats.markAgent(reply.thread)
     let cursorEdit = try await cursor.run(editJob, directory:temp.path, thread:reply.thread, access:.workspaceWrite)
     expect(cursorEdit.thread == reply.thread, "Cursor write enables sandbox without bypass")
     do {
@@ -1693,6 +1703,7 @@ import SQLite3
     for bad in ["<html>","#!/bin/bash\nexit 3\n"] {
         do { try await setup.install(.cursor,script:Data(bad.utf8)); fatalError("accepted a bad installer") } catch { checks += 1 }
     }
+    try FileManager.default.createDirectory(at: CursorChats.root.appendingPathComponent("project/ad258ad6-0e91-4155-92b8-c0daa7463cb6"), withIntermediateDirectories: true)
     let allowedReply = try await AgentClient(engine:.cursor,executable:cli,trusted:true).run(Assignment(role:vision,instruction:"probe-only allowed-folder"),directory:temp.path,thread:UUID(uuidString:"ad258ad6-0e91-4155-92b8-c0daa7463cb6"))
     expect(allowedReply.text == "verified", "only a folder the user allowed is trusted")
     // Company information: each job gets its own part, leads go into the customer system, shared knowledge needs approval.

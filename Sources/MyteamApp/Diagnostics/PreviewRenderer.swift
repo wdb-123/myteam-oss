@@ -28,6 +28,11 @@ extension LaunchMyteam {
         let folded = ProcessInfo.processInfo.environment["MYTEAM_FOLDED"] ?? ""
         store.navigate(to: copy?.1 ?? ["--render-books":.books,"--render-customers":.customers,"--render-projects":.projects,"--render-project-run":.projects,"--render-project-new":.projects,"--render-classic-project":.projects,"--render-desktops":.desktops][mode] ?? .desk)
         if mode == "--render-desktops" { PageBenchmark.desktopFixture() }
+        // MYTEAM_PAPER=3 opens the third paper of a copied library, as a click in the list would.
+        if let wanted = ProcessInfo.processInfo.environment["MYTEAM_PAPER"],
+           let paper = Int(wanted).flatMap({ store.papers.indices.contains($0) ? store.papers[$0] : nil }) ?? store.papers.first(where: { $0.title.contains(wanted) }) {
+            store.requestedPaper = paper.id
+        }
         if copy != nil { store.status = [.codex:"已登录",.cursor:"已登录",.claude:"已登录"]; if store.infoTab == "devices" { store.snapshotDevices(temp) } }
         else if mode == "--render-demo" { store.snapshotExample() }
         else if mode == "--render-setup" {
@@ -156,7 +161,9 @@ extension LaunchMyteam {
         case "--render-small": NSSize(width:1050,height:690)
         case "--render-agenda" where ["rails", "focus"].contains(folded): NSSize(width:1800,height:1130)
         case "--render-reply" where reportWidth != nil: NSSize(width: CGFloat(min(1440,max(320,reportWidth ?? 900))),height:(reportWidth ?? 900) < 540 ? 1360 : 1810)
-        case "--render-reply" where replyFile != nil: NSSize(width:760,height:1600)
+        case "--render-reply" where replyFile != nil:
+            NSSize(width: CGFloat(min(1920, max(320, Int(ProcessInfo.processInfo.environment["MYTEAM_REPLY_WIDTH"] ?? "") ?? 760))),
+                   height: CGFloat(min(4000, max(200, Int(ProcessInfo.processInfo.environment["MYTEAM_REPLY_HEIGHT"] ?? "") ?? 1600))))
         case "--render-reply" where showDiagram: NSSize(width:720,height:550)
         case "--render-reply": NSSize(width:560,height:560)
         case "--render-member": NSSize(width:580,height:700)
@@ -183,7 +190,7 @@ extension LaunchMyteam {
             AnyView(MarketingStudio(store: store, target: StudioTarget(), start: studioPage(value)).padding(16))
         case "--render-reply" where reportWidth != nil:
             AnyView(ScrollView {
-                ReportCanvas(sampleReport, directory: FileManager.default.currentDirectoryPath, title: "内容表现周报").padding(16)
+                ReportCanvas(replyFile ?? sampleReport, directory: FileManager.default.currentDirectoryPath, title: "内容表现周报").padding(16)
             }.foregroundStyle(Palette.ink))
         case "--render-reply" where replyFile != nil:
             AnyView(ChatReply(source: replyFile!, directory: nil).padding(18).frame(maxHeight: .infinity, alignment: .top)
@@ -218,7 +225,20 @@ extension LaunchMyteam {
         window.contentView = hostingView
         window.alphaValue = 0
         window.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(reportWidth == nil ? 500 : 1500)) {
+        // MYTEAM_RENDER_HOLD=8 keeps the page up that many seconds first, to catch a layout that never settles.
+        let hold = ProcessInfo.processInfo.environment["MYTEAM_RENDER_HOLD"].flatMap(Int.init).map { $0 * 1000 }
+        // While held, scroll every scroll view to its middle once the page has loaded, as a reader would.
+        if hold != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+                for scroll in scrolls(hostingView) {
+                    guard let document = scroll.documentView else { continue }
+                    let room = document.frame.height - scroll.contentView.bounds.height
+                    if room > 40 { document.scroll(NSPoint(x: 0, y: room / 2)) }
+                }
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(hold ?? (reportWidth == nil ? 500 : 1500))) {
             hostingView.layoutSubtreeIfNeeded()
             hostingView.displayIfNeeded()
             guard let bitmap = hostingView.bitmapImageRepForCachingDisplay(in: bounds) else {

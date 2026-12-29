@@ -57,3 +57,30 @@ func checkDailyReportResume() async throws {
         }
     }
 }
+
+/// Cursor keeps a chat in Ask mode once a read-only turn ran there. Read-only turns read a copy.
+@MainActor func checkCursorChatModes() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("cursor-chats-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let chat = UUID()
+    let folder = root.appendingPathComponent("project-hash").appendingPathComponent(chat.uuidString.lowercased())
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("memory".utf8).write(to: folder.appendingPathComponent("store.db"))
+    let copy = CursorChats.copy(chat, root: root)
+    expect(copy != nil && copy?.id != chat, "a read-only turn gets its own copy of the chat")
+    if let copy {
+        let copied = root.appendingPathComponent("project-hash").appendingPathComponent(copy.id.uuidString.lowercased()).appendingPathComponent("store.db")
+        expect((try? String(contentsOf: copied, encoding: .utf8)) == "memory", "the copy keeps the conversation")
+        copy.remove()
+        expect(!FileManager.default.fileExists(atPath: copied.path) && FileManager.default.fileExists(atPath: folder.path), "only the copy is removed")
+    }
+    expect(CursorChats.copy(UUID(), root: root) == nil, "a missing chat is not resumed read-only")
+    let suite = "myteam-smoke-cursor-chats"
+    UserDefaults.standard.removePersistentDomain(forName: suite)
+    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    CursorChats.$suite.withValue(suite) {
+        expect(!CursorChats.isAgent(chat), "an unknown chat may be stuck in Ask mode, so writing starts a new one")
+        CursorChats.markAgent(chat)
+        expect(CursorChats.isAgent(chat), "a chat last run in Agent mode is resumed")
+    }
+}

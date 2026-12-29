@@ -33,7 +33,9 @@ public typealias LoginState = (label: String, noteKey: String?)
 
 /// One thing a tool did while it works: a file it read, a command, a line it said. Shown live, never stored.
 public struct AgentStep: Equatable, Sendable {
-    public enum Kind: Sendable { case say, read, search, edit, run, tool }
+    /// `draft` is reply text while it is being written, never shown as a step: an empty text starts a new
+    /// message, any other text continues the current one.
+    public enum Kind: Sendable { case say, read, search, edit, run, tool, draft }
     public let kind: Kind
     public let text: String
     public init(_ kind: Kind, _ text: String) { (self.kind, self.text) = (kind, text) }
@@ -53,6 +55,7 @@ public struct AgentStep: Equatable, Sendable {
 
     /// One short line: paths relative to the project, anything that looks like a password or key hidden.
     func shown(in directory: String) -> AgentStep? {
+        if kind == .draft { return self }
         var line = text.replacingOccurrences(of: directory + "/", with: "")
         if kind == .say { line = line.replacingOccurrences(of: "**", with: "") }
         line = SessionCatalog.clean(line).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -163,6 +166,40 @@ struct CodexAdapter: AgentAdapter {
         var args = ["exec", "--cd", request.directory, "--sandbox", request.access.rawValue, "--ignore-user-config",
                     "--skip-git-repo-check", "--json", "--output-last-message", request.replyFile.path]
         if request.ephemeral { args += ["--ephemeral"] }
+        args += tools(request)
+        if let thread = request.thread { args += ["resume", thread.uuidString.lowercased()] }
+        if let source = request.forkFrom { args += ["fork", source.uuidString.lowercased()] }
+        if let model = request.model, !model.isEmpty { args += ["--model", model] }
+        if request.web { args += ["-c", #"web_search="live""#] }
+        if request.ephemeral && !request.web {
+            args += ["-c", #"web_search="disabled""#, "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "apps"]
+        }
+        return args + request.images.flatMap { ["--image", $0] } + ["-"]
+    }
+
+    /// `codex app-server` for a member that takes words mid-turn. It reads the owner's config.toml, which exec skips,
+    /// so everything the owner set up for their own Codex is switched off here; CodexServer checks what still starts.
+    func serverArguments(_ request: AgentRequest, userServers: [String]) -> [String] {
+        var args = ["app-server", "--stdio"]
+        // As exec without config.toml: Codex's own apps and memories stay; the owner's plugins, hooks and desktop tools do not.
+        for feature in ["plugins", "computer_use", "browser_use", "hooks"] { args += ["--disable", feature] }
+        args += ["-c", "notify=[]", "-c", "shell_environment_policy.set={}"]
+        for name in userServers where name != "myteam" || request.referenceCommand == nil {
+            args += ["-c", "mcp_servers.\(Self.key(name)).enabled=false"]
+        }
+        args += tools(request)
+        if request.web { args += ["-c", #"web_search="live""#] }
+        return args
+    }
+
+    /// A TOML key for a server name, quoted unless it is a bare key.
+    static func key(_ name: String) -> String {
+        name.wholeMatch(of: /[A-Za-z0-9_\-]+/) != nil ? name : String(decoding: try! JSONEncoder().encode(name), as: UTF8.self)
+    }
+
+    /// Myteam's own scoped MCP server for this run, the same for exec and the app server.
+    private func tools(_ request: AgentRequest) -> [String] {
+        var args: [String] = []
         if let command = request.referenceCommand {
             // JSON quoted strings/arrays are valid TOML values and keep IDs literal.
             let encoder = JSONEncoder(); encoder.outputFormatting = [.withoutEscapingSlashes]
@@ -185,14 +222,7 @@ struct CodexAdapter: AgentAdapter {
                 args += ["-c", #"mcp_servers.myteam.tools.myteam_ssh.approval_mode="approve""#]
             }
         }
-        if let thread = request.thread { args += ["resume", thread.uuidString.lowercased()] }
-        if let source = request.forkFrom { args += ["fork", source.uuidString.lowercased()] }
-        if let model = request.model, !model.isEmpty { args += ["--model", model] }
-        if request.web { args += ["-c", #"web_search="live""#] }
-        if request.ephemeral && !request.web {
-            args += ["-c", #"web_search="disabled""#, "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "apps"]
-        }
-        return args + request.images.flatMap { ["--image", $0] } + ["-"]
+        return args
     }
 
     func reply(_ output: Data, _ request: AgentRequest) throws -> AgentReply {
@@ -237,6 +267,8 @@ extension CodexAdapter {
     }
 
     func steps(_ event: [String: Any]) -> [AgentStep] {
+        // Written by CodexServer from app-server deltas; codex exec has none.
+        if event["type"] as? String == "item.delta" { return (event["text"] as? String).map { [AgentStep(.draft, $0)] } ?? [] }
         guard let item = event["item"] as? [String: Any], let type = item["type"] as? String else { return [] }
         let started = event["type"] as? String == "item.started", done = event["type"] as? String == "item.completed"
         switch type {
@@ -250,7 +282,9 @@ extension CodexAdapter {
             return (item["query"] as? String).map { [AgentStep(.search, $0)] } ?? []
         case "mcp_tool_call" where started:
             return [AgentStep(.tool, [item["server"], item["tool"]].compactMap { $0 as? String }.joined(separator: "."))]
-        // The final answer arrives as the reply itself.
+        // A new message starts a new draft. The final answer still arrives as the reply itself.
+        case "agent_message" where started:
+            return [AgentStep(.draft, "")]
         case "agent_message" where done && item["phase"] as? String != "final_answer":
             return (item["text"] as? String).map { [AgentStep(.say, $0)] } ?? []
         default:
@@ -337,6 +371,8 @@ struct ClaudeAdapter: AgentAdapter {
         if !request.images.isEmpty || request.liveInput { args += ["--input-format", "stream-json"] }
         // Each message read from stdin comes back on stdout, which confirms it reached the running turn.
         if request.liveInput { args.append("--replay-user-messages") }
+        // Members stream their reply text as it is written, for the phone. Secretary calls stay whole.
+        if !request.ephemeral { args.append("--include-partial-messages") }
         var allowed = webTools
         if request.ephemeral {
             args.append("--no-session-persistence")
@@ -387,8 +423,27 @@ struct ClaudeAdapter: AgentAdapter {
     }
 
     func steps(_ event: [String: Any]) -> [AgentStep] {
+        if event["type"] as? String == "stream_event" { return Self.draft(event) }
         // Replayed owner messages are confirmations, not something the member did.
-        spoken(event)
+        return spoken(event)
+    }
+
+    /// Text deltas of the member's own messages. Subagents and thinking are left out.
+    static func draft(_ line: [String: Any]) -> [AgentStep] {
+        guard line["parent_tool_use_id"] == nil || line["parent_tool_use_id"] is NSNull,
+              let event = line["event"] as? [String: Any] else { return [] }
+        switch event["type"] as? String {
+        case "message_start":
+            return [AgentStep(.draft, "")]
+        case "content_block_start":
+            return (event["content_block"] as? [String: Any])?["type"] as? String == "text" ? [AgentStep(.draft, "\n\n")] : []
+        case "content_block_delta":
+            guard let delta = event["delta"] as? [String: Any], delta["type"] as? String == "text_delta",
+                  let text = delta["text"] as? String, !text.isEmpty else { return [] }
+            return [AgentStep(.draft, text)]
+        default:
+            return []
+        }
     }
 }
 

@@ -172,6 +172,17 @@ public extension Workspace {
         events.append(GroupEvent(kind: .clarify("已设好「\(routine.title)」：\(routine.rhythm) \(routine.time)由\(who)执行，结果存到 \((routine.folder as NSString).abbreviatingWithTildeInPath)。在日程中心查看当天结果，点员工卡片管理定时任务。"), automatic: true))
     }
 
+    /// A member changed its own scheduled tasks during a task.
+    mutating func recordRoutineNote(_ note: String) {
+        events.append(GroupEvent(kind: .clarify(note), automatic: true))
+    }
+
+    /// The owner paused, resumed, deleted or stopped one from the chat.
+    mutating func recordRoutineCommand(_ text: String, note: String) {
+        events.append(GroupEvent(kind: .user(text), sentAt: Date()))
+        events.append(GroupEvent(kind: .clarify(note), automatic: true))
+    }
+
     /// Files the answer and leaves one reminder. An unread reminder of an earlier day is replaced.
     /// `cause` comes from the run; without one the message is read.
     mutating func settle(_ run: Run, reply: String?, problem: String?, cause: StopCause? = nil, in business: inout Business, now: Date = Date()) {

@@ -46,6 +46,7 @@ package final class RunCoordinator {
                 // Private replies can contain a structured scheduling proposal.
                 // Keep that payload out of the transient progress display.
                 let safe = found.filter { step in
+                    guard step.kind != .draft else { return false }
                     guard step.kind == .say else { return true }
                     let text = step.text.trimmingCharacters(in: .whitespacesAndNewlines)
                     return !text.hasPrefix("{") && !text.hasPrefix("```") && !text.contains(#""reply""#)
@@ -63,6 +64,9 @@ package final class RunCoordinator {
     package private(set) var stopping: Set<UUID> = []
     package private(set) var waiting: Set<Role> = []
     package private(set) var steps: [Role: [AgentStep]] = [:]
+    /// Each running member's reply as it is being written. Read by the phone link only, so no view redraws for it.
+    @ObservationIgnored package private(set) var drafts: [Role: String] = [:]
+    static let draftLimit = 40_000
     package private(set) var exhausted: [Engine: Date] = [:]
     package internal(set) var working: [Role: Engine] = [:]
     package var squads: [Role: [String]] = [:]
@@ -78,7 +82,16 @@ package final class RunCoordinator {
         return { [weak self, weak host] found in
             Task { @MainActor in
                 guard let self, host?.workspace.roles[role]?.current?.id == id else { return }
-                self.steps[role] = Array(((self.steps[role] ?? []) + found).suffix(200))
+                var draft = self.drafts[role] ?? ""
+                for step in found where step.kind == .draft {
+                    if step.text.isEmpty { draft = "" }
+                    else if draft.isEmpty { draft = String(step.text.drop(while: \.isNewline)) }
+                    else if draft.utf16.count < Self.draftLimit { draft += step.text }
+                }
+                if found.contains(where: { $0.kind == .draft }) { self.drafts[role] = draft }
+                let shown = found.filter { $0.kind != .draft }
+                guard !shown.isEmpty else { return }
+                self.steps[role] = Array(((self.steps[role] ?? []) + shown).suffix(200))
             }
         }
     }
@@ -176,6 +189,8 @@ package final class RunCoordinator {
     @ObservationIgnored package private(set) var inputs: [Role: LiveInput] = [:]
     /// Members whose new task waits a moment because the owner is still typing to them.
     package private(set) var held: Set<Role> = []
+    /// The longest a new task waits for the owner to finish talking.
+    package static let holdLimit: TimeInterval = 15
 
     /// Offers the member's waiting 补充 to its running task. Nothing happens when the tool does not read input.
     package func offer(_ role: Role, host: any ExecutionHost) {
@@ -205,9 +220,9 @@ package final class RunCoordinator {
                 do {
                     try Task.checkCancellation()
                     if host.live {
-                        // Several quick messages make one task: wait while the owner is still typing, at most 8 seconds.
+                        // Several quick messages make one task: wait a moment after the owner sends, and while they keep typing.
                         let since = Date()
-                        while host.holdsLaunch(role), Date().timeIntervalSince(since) < 8 {
+                        while host.holdsLaunch(run), Date().timeIntervalSince(since) < Self.holdLimit {
                             held.insert(role)
                             try? await Task.sleep(for: .milliseconds(200))
                             if Task.isCancelled { break }
@@ -257,6 +272,7 @@ package final class RunCoordinator {
                 if seated { occupied.remove(role) }
                 working[role] = nil
                 steps[role] = nil
+                drafts[role] = nil
                 host.complete(run, started: started, result: result)
             }
         }

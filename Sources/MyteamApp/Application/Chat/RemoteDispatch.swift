@@ -32,7 +32,8 @@ extension DemoStore {
             let runs = try commit(adding: files) {
                 $0.projects.submit(task.instruction, attachments: refs, to: role, choice: choice ?? task.modelChoice)
             }
-            guard !runs.isEmpty else { throw ClientError("没能交给 \(role.title)，请回 Mac 上看一下。") }
+            // A busy member keeps the words (as 补充, or queued): offer them to the running task, and tell the phone they arrived.
+            guard !runs.isEmpty || workspace.roles[role]?.current != nil else { throw ClientError("没能交给 \(role.title)，请回 Mac 上看一下。") }
             start(runs)
             return (role, runs)
         }

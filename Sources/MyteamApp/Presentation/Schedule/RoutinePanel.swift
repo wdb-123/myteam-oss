@@ -1,43 +1,29 @@
 import SwiftUI
 import MyteamCore
 
-/// Daily tasks attached to an employee, shown from the employee card.
-struct RoutineList: View {
+/// What can be done to one scheduled task. Shared by the employee card and the editor.
+struct RoutineActionsMenu: View {
     let store: AppStore
+    let item: Routine
     @Binding var editing: Routine?
-    @State private var removing: Routine?
+    @State private var removing = false
 
     var body: some View {
-        ForEach(store.routines) { row($0) }
-            .confirmationDialog("删除这个每日任务？已经存好的文件不受影响。", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { item in
+        Menu {
+            Button("现在做一次") { store.perform(item) }.disabled(item.run != nil || item.paused)
+            if item.run != nil { Button("停掉这一次") { store.controlRoutines([item.id], .stopOnce) } }
+            if let day = item.savedDay { Button("打开最近的结果") { store.openBoard(.result(.routine(item.id, day))) } }
+            Button("打开文件夹") { store.openReport(item.folder) }
+            Divider()
+            Button("修改…") { editing = item }
+            Button(item.paused ? "继续" : "暂停") { store.toggleRoutine(item.id) }
+            Button("删除…", role: .destructive) { removing = true }
+        } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("暂停、删除或停掉这一次").accessibilityLabel("定时任务操作：\(item.title)")
+            .confirmationDialog("删除「\(item.title)」？已经存好的结果文件不受影响。", isPresented: $removing) {
                 Button("删除", role: .destructive) { store.removeRoutine(item.id) }
             }
-    }
-
-    private func row(_ item: Routine) -> some View {
-        let who = store.workspace.employees.first { $0.id == item.member }
-        let today = item.day == Routine.day(Date())
-        let state = item.run != nil ? "正在做" : item.problem.map { problem in "没有做成：\(problem)" + (item.retry.map { " \($0.formatted(date: .omitted, time: .shortened)) 自动再试。" } ?? "") } ?? (item.paused ? "已暂停" : today && item.file != nil ? "今天已完成" : "")
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "clock.arrow.circlepath").font(.system(size: 13)).foregroundStyle(item.paused ? Palette.fine : Palette.blue).frame(width: 16)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.title).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                Text("\(item.rhythm) \(item.time) · \(who?.shortName ?? "没有负责人")").font(.caption).foregroundStyle(Palette.fine)
-                if !state.isEmpty {
-                    Text(state).font(.caption).foregroundStyle(item.run == nil && item.problem != nil ? alertOrange : Palette.fine).lineLimit(2).help(state)
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Menu {
-                Button("现在做一次") { store.perform(item) }.disabled(item.run != nil)
-                if let day = item.savedDay { Button("打开最近的结果") { store.openBoard(.result(.routine(item.id, day))) } }
-                Button("打开文件夹") { store.openReport(item.folder) }
-                Divider()
-                Button("修改") { editing = item }
-                Button(item.paused ? "继续" : "暂停") { store.toggleRoutine(item.id) }
-                Button("删除", role: .destructive) { removing = item }
-            } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("每日任务操作：\(item.title)")
-        }.padding(.vertical, 4)
     }
 }
 
@@ -55,19 +41,17 @@ struct RoutineSummary: View {
             let rows = VStack(alignment: .leading, spacing: 5) {
                 ForEach(items) { item in
                     HStack(spacing: 6) {
-                        Image(systemName: item.paused ? "pause.circle" : item.problem != nil ? "exclamationmark.circle" : "clock")
-                            .foregroundStyle(item.paused ? Palette.fine : item.problem != nil ? alertOrange : Palette.blue)
+                        Image(systemName: item.run != nil ? "play.circle" : item.paused ? "pause.circle" : item.problem != nil ? "exclamationmark.circle" : "clock")
+                            .foregroundStyle(item.paused ? Palette.fine : item.problem != nil && item.run == nil ? alertOrange : Palette.blue)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(item.title).lineLimit(1).help(item.title)
-                            Text("\(item.rhythm) · \(item.time)").font(.caption).foregroundStyle(Palette.fine)
+                            Text("\(item.rhythm) · \(item.time)" + (item.run != nil ? " · 正在做" : item.paused ? " · 已暂停" : "")).font(.caption).foregroundStyle(Palette.fine)
                         }
                         Spacer()
                         if let day = item.savedDay {
                             Button("查看结果") { store.openBoard(.result(.routine(item.id, day))) }.buttonStyle(.link)
                         }
-                        Button { editing = item } label: {
-                            Label("管理定时任务", systemImage: "pencil").labelStyle(.iconOnly)
-                        }.buttonStyle(.borderless).help("管理定时任务")
+                        RoutineActionsMenu(store: store, item: item, editing: $editing)
                     }
                 }
             }
@@ -85,6 +69,7 @@ struct RoutineEditor: View {
     @State var item: Routine
     var fromChat = false
     @State private var error: String?
+    @State private var removing = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -134,11 +119,19 @@ struct RoutineEditor: View {
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 if fromChat { Button("不定时，只做这一次") { store.routineAsTask(); dismiss() }.buttonStyle(.link) }
+                if known, let saved = store.routines.first(where: { $0.id == item.id }) {
+                    if saved.run != nil { Button("停掉这一次") { store.controlRoutines([item.id], .stopOnce) } }
+                    Button(saved.paused ? "继续" : "暂停") { store.toggleRoutine(item.id); dismiss() }
+                    Button("删除…", role: .destructive) { removing = true }
+                }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("保存") { do { try store.saveRoutine(item); dismiss() } catch { self.error = error.localizedDescription } }.keyboardShortcut(.defaultAction)
             }
-        }.textFieldStyle(.roundedBorder).padding(22).frame(width: 600).foregroundStyle(Palette.ink).background(Palette.paper)
+        }.textFieldStyle(.roundedBorder).padding(22).frame(width: 600)
+            .confirmationDialog("删除「\(item.title)」？已经存好的结果文件不受影响。", isPresented: $removing) {
+                Button("删除", role: .destructive) { store.removeRoutine(item.id); dismiss() }
+            }.foregroundStyle(Palette.ink).background(Palette.paper)
     }
 
     private func choose() {

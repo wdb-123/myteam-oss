@@ -342,10 +342,23 @@ extension AppStore: ExecutionHost {
         if !save() { restore(previous) }
     }
 
-    func holdsLaunch(_ role: Role) -> Bool {
-        guard live, groupFilter == role || draftMention?.name == role.title,
-              !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let typed = chat.typedAt else { return false }
-        return Date().timeIntervalSince(typed) < 2
+    /// How long a member waits after the owner sends, in case the next sentence follows.
+    static let launchGrace: TimeInterval = 2.5
+
+    func holdsLaunch(_ run: Run) -> Bool {
+        guard live else { return false }
+        let role = run.assignment.role
+        if groupFilter == role || draftMention?.name == role.title,
+           !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let typed = chat.typedAt,
+           Date().timeIntervalSince(typed) < 2 { return true }
+        // Just sent by the owner (on the Mac or the phone): wait a moment, since people often send a sentence and then the rest.
+        // A 补充 bundle, a restart after 插话, a queued task and work the team gave itself start at once.
+        guard run.assignment.followups == nil, run.assignment.branch == nil,
+              let i = workspace.events.lastIndex(where: { $0.runs?.contains(run.id) == true }), i > 0 else { return false }
+        let dispatch = workspace.events[i], said = workspace.events[i - 1]
+        guard dispatch.automatic != true, dispatch.by == nil, dispatch.parent == nil,
+              case .user = said.kind, let sent = said.sentAt else { return false }
+        return Date().timeIntervalSince(sent) < Self.launchGrace
     }
 
     func complete(_ run: Run, started: Date, result: RunResult) {
@@ -369,5 +382,8 @@ extension AppStore: ExecutionHost {
             else { workspace.stop(next, reason: "保存失败，已暂停派发"); archive.refreshInitiatives() }
         }
         if saved, let moved { drive(moved) }
+        if saved, !result.routineChanges.isEmpty {
+            applyMemberRoutines(result.routineChanges, from: run)
+        }
     }
 }

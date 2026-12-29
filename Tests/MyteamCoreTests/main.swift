@@ -395,7 +395,10 @@ if args.count > 1, args[1] == "exec" || args[1] == "--print" {
     if prompt.contains("trust-probe") { FileHandle.standardError.write(Data("Workspace Trust Required".utf8)); exit(1) }
     if prompt.contains("pause-probe") { sleep(8); exit(1) }
     guard prompt.contains("probe-only"), !args.contains("probe-only"), !prompt.contains("hidden-data") else { exit(3) }
-    let id = "ad258ad6-0e91-4155-92b8-c0daa7463cb6"
+    // Cursor answers in the chat it was asked to resume. A read-only turn resumes a copy, so its ID varies.
+    let cursorFake = args[1] != "exec" && !args.contains("--tools")
+    let resumed = args.firstIndex(of: "--resume").map { args[$0 + 1] }
+    let id = cursorFake && resumed != nil ? resumed! : "ad258ad6-0e91-4155-92b8-c0daa7463cb6"
     let writing = prompt.contains("write-probe")
     // Memory hand-off: the prompt itself is the evidence that a tool received another tool's notes.
     let task = prompt.components(separatedBy:"用户任务：").last!
@@ -448,9 +451,16 @@ if args.count > 1, args[1] == "exec" || args[1] == "--print" {
         guard args[pos+1] == (writing ? "Read,Glob,Grep,Edit,Write" : "Read,Glob,Grep"),
               args.contains(writing ? "acceptEdits" : "dontAsk"), args.contains("--strict-mcp-config"),
               args.contains("--disable-slash-commands"), !args.contains("--dangerously-skip-permissions"),
-              args.contains("stream-json"), args.contains("--verbose"),
+              args.contains("stream-json"), args.contains("--verbose"), args.contains("--include-partial-messages"),
               !writing || args.contains("--resume") else { exit(12) }
         print(#"{"type":"system","subtype":"init","session_id":"\#(id)"}"#)
+        // Partial messages as Claude Code 2.1 writes them; a subagent's text is not the member's reply.
+        print(#"{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}"#)
+        print(#"{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"text"}},"parent_tool_use_id":null}"#)
+        print(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"想"}},"parent_tool_use_id":null}"#)
+        print(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"先找 "}},"parent_tool_use_id":null}"#)
+        print(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"子任务"}},"parent_tool_use_id":"toolu_1"}"#)
+        print(#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"**TODO**"}},"parent_tool_use_id":null}"#)
         print(#"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"先找 **TODO**，密码是 Abc12345!"},{"type":"tool_use","name":"Grep","input":{"pattern":"TODO"}}]}}"#)
         print(json(["type":"result","subtype":"success"]))
     } else {
@@ -499,10 +509,19 @@ let smokeGroups: [SmokeGroup] = [
     SmokeGroup("agents", "tool adapters: daily report resume, silent tools, live input") {
         try await checkDailyReportResume()
         try await checkSilentTools()
+        try await checkCursorChatModes()
         try await checkLiveInput()
+        try await checkCodexSteering()
     },
     SmokeGroup("scenario", "end-to-end team script: routing, chat, archive, memory, hiring, migration") {
-        try await checkScenario()
+        // A throwaway Cursor chat folder and Agent-mode record, so the scenario never touches this Mac's own.
+        let chats = FileManager.default.temporaryDirectory.appendingPathComponent("scenario-cursor-\(UUID().uuidString)")
+        let suite = "myteam-smoke-cursor-scenario"
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+        defer { try? FileManager.default.removeItem(at: chats); UserDefaults.standard.removePersistentDomain(forName: suite) }
+        try await CursorChats.$root.withValue(chats) {
+            try await CursorChats.$suite.withValue(suite) { try await checkScenario() }
+        }
     },
     SmokeGroup("desktop", "remote desktop, device credentials") {
         try checkDesktop()

@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Show the complete reply first. Only a manual collapse uses the short preview.
 struct ChatReply: View, Equatable {
+    /// A reply reads as one column, as in Claude Code: on a wide window lines stop at a comfortable
+    /// length instead of running across the whole chat. Tables size to their content within it.
+    static let readingWidth: CGFloat = 760
     let source: String
     let directory: String?
     var reportRun: UUID? = nil
@@ -70,6 +73,8 @@ struct ChatReply: View, Equatable {
                 }.scrollIndicators(.hidden)
             }
         }
+        .frame(maxWidth: Self.readingWidth, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -89,6 +89,89 @@ extension Business {
         routines?[index].settle()
     }
 
+    /// The run each one had is left to the caller to stop. Clearing it first keeps the stop
+    /// from being filed as a failure or retried.
+    package mutating func controlRoutines(_ ids: [UUID], _ action: RoutineCommand.Action, now: Date = Date()) {
+        for id in ids {
+            if action == .delete {
+                routines?.removeAll { $0.id == id }
+                clearRoutineNotice(for: id)
+                continue
+            }
+            guard let i = routines?.firstIndex(where: { $0.id == id }), var item = routines?[i] else { continue }
+            switch action {
+            case .resume:
+                item.paused = false
+                item.settle(now)
+            case .pause, .stopOnce:
+                if action == .pause { item.paused = true }
+                item.run = nil
+                (item.retry, item.problem, item.cause, item.tries) = (nil, nil, nil, nil)
+                if item.day == nil || action == .stopOnce { item.day = Routine.day(now) }
+                clearRoutineNotice(for: id)
+            case .delete: break
+            }
+            routines?[i] = item
+        }
+    }
+
+    /// Changes a member asked for with myteam_routines, limited to the member's own tasks.
+    /// Returns one line per change for the chat, and the runs the caller must stop.
+    package mutating func applyMemberRoutines(_ changes: [MemberRoutines.Change], member: String, now: Date = Date()) -> (notes: [String], halted: [UUID]) {
+        var notes: [String] = []
+        var halted: [UUID] = []
+        for change in changes.prefix(MemberRoutines.changeLimit) {
+            let current = change.id.flatMap { id in routines?.first { $0.id == id && $0.member == member } }
+            let name = "「\(current?.title ?? change.title ?? "")」"
+            do {
+                switch change.action {
+                case .add:
+                    var item = Routine()
+                    item.member = member
+                    try fill(&item, with: change)
+                    item.folder = Routine.shelf(item.title)
+                    item.settle(now)
+                    try item.validate()
+                    routines = (routines ?? []) + [item]
+                    notes.append("新建了\(name)：\(item.rhythm) \(item.time)，结果存到 \(item.folder)。")
+                case .update:
+                    guard var item = current, let i = routines?.firstIndex(where: { $0.id == item.id }) else { throw ClientError("不是 TA 负责的任务") }
+                    try fill(&item, with: change)
+                    item.settle(now)
+                    try item.validate()
+                    routines?[i] = item
+                    notes.append("修改了\(name)：现在是\(item.rhythm) \(item.time)\(item.paused ? "，仍在暂停" : "")。")
+                case .pause, .resume, .stop, .delete:
+                    guard let item = current else { throw ClientError("不是 TA 负责的任务") }
+                    let action: RoutineCommand.Action = switch change.action {
+                    case .pause: .pause
+                    case .resume: .resume
+                    case .stop: .stopOnce
+                    default: .delete
+                    }
+                    if action == .stopOnce, item.run == nil { throw ClientError("这一次没有在做") }
+                    if action != .resume, let run = item.run { halted.append(run) }
+                    controlRoutines([item.id], action, now: now)
+                    notes.append("\(action.verb)\(name)。")
+                }
+            } catch {
+                notes.append("没能处理\(name)：\(error.localizedDescription)")
+            }
+        }
+        return (notes, halted)
+    }
+
+    private func fill(_ item: inout Routine, with change: MemberRoutines.Change) throws {
+        if let title = change.title { item.title = title }
+        if let task = change.task { item.task = task }
+        if let time = change.time {
+            guard let at = MemberRoutines.minutes(time) else { throw ClientError("时间不对") }
+            item.at = at
+        }
+        if let days = change.days { item.days = days.count == 7 ? [] : Array(Set(days)).sorted() }
+        if let web = change.web { item.web = web }
+    }
+
     package mutating func ignoreRoutineNotice(_ id: UUID) {
         guard let i = routineNotices?.firstIndex(where: { $0.id == id }) else { return }
         routineNotices?[i].handled = true

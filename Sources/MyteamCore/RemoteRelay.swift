@@ -121,6 +121,13 @@ public struct RemotePacket: Codable, Sendable, Equatable {
     public var before: String?
     public var more: Bool?
     public var ev: String?
+    /// hello from a newer phone, roster from a newer Mac: the Mac pushes the page the phone is viewing
+    /// instead of sending changed, and steps carry the reply text written so far.
+    public var live: Bool?
+    /// steps: reply text written so far. draftAt is the UTF-16 length the phone should already hold;
+    /// 0 replaces the whole text, any other value appends when it matches.
+    public var draft: String?
+    public var draftAt: Int?
 
     // library → catalog; document → chunk(s). IDs refer to Mac records, never client paths.
     /// Zero-based page requested by a reader. Absent on whole-file transfers.

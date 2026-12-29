@@ -160,6 +160,7 @@ extension AppStore {
                 return
             }
         }
+        if attachments.isEmpty, draftReferences.isEmpty, let command = routineCommand(draft) { apply(command, said: draft.trimmingCharacters(in: .whitespacesAndNewlines)); return }
         if let request = secretaryRequest(draft) { review(request); return }
         if personalOnly { return }
         if let name = conflictingMention {

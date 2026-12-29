@@ -85,15 +85,93 @@ import WebKit
             window.updateChat({recipient:'test', items:[{id:'older', x:'更早的消息',r:'m'},...rows]});
             if (Math.abs(pos - document.querySelectorAll('article')[1].getBoundingClientRect().top)>1) throw new Error('scroll jump');
             const report = {id:'report',r:'m',m:'owner',document:'run-test',x:'报告'};
-            window.updateChat({recipient:'group', items:[report], portraits:{owner:'data:image/png;base64,AAAA'}});
+            window.setPortraits({owner:'data:image/png;base64,AAAA', bad:'javascript:1'});
+            window.updateChat({recipient:'group', items:[report]});
             if (!document.querySelector('.author img') || !document.querySelector('.open-document')) throw new Error('missing portrait or report');
+            // A message that came while the conversation was off screen sits under the new-messages divider.
+            const old = {id:'u1',r:'m',x:'早先的回复'};
+            window.updateChat({recipient:'unread', items:[old], active:true});
+            if (document.querySelector('.unread')) throw new Error('divider without new messages');
+            window.updateChat({recipient:'unread', items:[old, {id:'u2',r:'m',x:'离开时的新回复'}], active:false});
+            if (document.querySelector('.unread')?.nextElementSibling?.textContent.indexOf('离开时的新回复') < 0) throw new Error('missing divider');
+            window.updateChat({recipient:'unread', items:[old, {id:'u2',r:'m',x:'离开时的新回复'}], active:true, pending:['好的']});
+            if (document.querySelector('.unread')) throw new Error('divider stays after the owner answers');
+            // A reply being written shows below the transcript and goes when it is done.
+            window.updateDrafts([{id:'t1', m:'owner', who:'员工', x:'正在写 **第一段**'}]);
+            if (!document.querySelector('#live .draft strong') || !document.querySelector('#live .typing')) throw new Error('missing draft');
+            window.updateDrafts([{id:'t1', m:'owner', who:'员工', x:'正在写 **第一段**，第二段'}]);
+            if (document.querySelectorAll('#live .draft').length !== 1) throw new Error('draft repeated');
+            window.updateDrafts([]);
+            if (document.querySelector('#live .draft')) throw new Error('draft left behind');
             window.updateChat({recipient:'reader',items:[{id:'book',r:'report',x:'全文\\n\\n'.repeat(80)}]});
             if (window.scrollY > 1 || document.querySelector('.author,.open-document')) throw new Error('report should open at top');
             return checked;
             """#,arguments:[:],in:nil,in:.page) { result in
             guard case .success(let count) = result, count as? Int == 2 else { print(result); exit(1) }
             print("PASS: 390pt transcript, table, formula, code, list, HTML isolation, wide scrolling")
-            exit(0)
+            self.testFlow()
+        }
+    }
+
+    func testFlow() {
+        let message = """
+        ### 二、三者的关系
+
+        ```text
+        筹资（找钱） → 投资（买能力） → 经营（赚钱）
+             ↑                                  │
+             └──── 赚到的钱还债、分红、再投资 ←──┘
+        ```
+
+        一句话：**拿钱、花钱买能力、用能力赚钱，再循环。**
+
+        ### 三、三张表的关系
+
+        ```text
+        利润表：本月利润
+              │ 利润计入"所有者权益"
+              ▼
+        资产负债表：资产 = 负债 + 权益
+              ▲
+              │ 期末现金 = 资产负债表上的"货币资金"
+        现金流量表：本月现金增减
+        ```
+        """
+        web.callAsyncJavaScript(#"""
+            const show = (x,r) => window.updateChat({recipient:'diagrams',items:[{id:'d',r,x}]});
+            const count = s => document.querySelectorAll(s).length;
+            const fence = (text, lang = 'text') => '~~~'+lang+'\n'+text+'\n~~~';
+            for (const text of [fence('A\n↓\nB','python'),fence('A\n│\nB'),fence('A\n↓'),
+                                fence('A → B\n↑   │\n└───'), '~~~text\nA\n↓\nB']) {
+                show(text, 'm');
+                if (count('.flow') || !count('pre code')) throw new Error('code fallback');
+            }
+            show(fence('A <img src=x>\n↓\nB'), 'm');
+            if (count('img') || count('.flow-card') !== 2) throw new Error('unsafe diagram');
+            show(sample, 'report');
+            if (count('.flow')!==2 || count('.flow-card')!==6 || count('.flow-return')!==1 ||
+                count('.flow-edge.reverse')!==1 || document.querySelector('.focus strong').textContent!=='资产负债表' ||
+                document.querySelector('.flow-return').textContent!=='赚到的钱还债、分红、再投资') throw new Error('wrong diagram');
+            if (getComputedStyle(document.querySelector('#copy-menu')).display!=='none') throw new Error('copy menu');
+            const captured = [];
+            window.webkit = {messageHandlers:{copyText:{postMessage:t=>captured.push(t)}}};
+            document.querySelector('.flow button').click();
+            window.copyConversation();
+            if (!captured[0]?.includes('└────') || !captured[1]?.includes('      ▲') || captured[1].includes('复制原文'))
+                throw new Error('lost source '+captured);
+            document.querySelector('#copy-toast').hidden = true;
+            if (document.documentElement.scrollWidth>390 || [...document.querySelectorAll('.flow-card strong,.flow-card span,.flow-return')].some(n=>n.scrollWidth>n.clientWidth+1)) throw new Error('overflow '+document.documentElement.scrollWidth);
+            window.scrollTo(0,0);
+            return true;
+            """#, arguments:["sample":message], in:nil, in:.page) { result in
+            guard case .success = result else { print(result); exit(1) }
+            self.web.takeSnapshot(with:nil) { image, _ in
+                guard let image, let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data:tiff),
+                      let data = bitmap.representation(using:.png,properties:[:]) else { exit(2) }
+                try! data.write(to: URL(fileURLWithPath:CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent("relations.png"))
+                print("PASS: convergence, cycle, original copy, escaping, code fallback and width")
+                exit(0)
+            }
         }
     }
 }

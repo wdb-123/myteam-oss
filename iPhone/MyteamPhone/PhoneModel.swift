@@ -20,6 +20,16 @@ final class PhoneModel {
     var questions: [RemotePacket.Ask] = []
     var routes: [RemotePacket] = []
     var progress: [String:RemotePacket] = [:]
+    /// Reply text a member is writing for a task sent from this phone, by task id. Shown at the end of the transcript.
+    struct Draft: Equatable {
+        let id: String
+        let member: String
+        var text: String
+        var finished = false
+    }
+    private(set) var writing: [String: Draft] = [:]
+    /// The Mac pushes the page the phone is viewing and streams reply text, so the phone stops asking after each change.
+    private(set) var macLive = false
     /// What the phone sent and when, so a task in flight shows at once and keeps a running clock.
     struct Sent {
         let member: String
@@ -243,6 +253,8 @@ final class PhoneModel {
         switchError = ""
         providers = []
         providerStamp = nil
+        providerRequest = nil
+        providersRefreshing = false
         firstPage = nil
         lastReport = nil
         deviceSnapshot = nil
@@ -251,6 +263,10 @@ final class PhoneModel {
         questions = []
         routes = []
         progress = [:]
+        writing = [:]
+        macLive = false
+        read = [:]
+        UserDefaults.standard.removeObject(forKey: Self.readKey)
         sent = [:]
         failed = []
         attachments = [:]
@@ -361,16 +377,18 @@ final class PhoneModel {
                                 do { receive(try conn.receive(item)) }
                                 catch { notice = "有消息无法解密，请刷新对话。" }
                             }
-                            if peer.online && (!online || Date().timeIntervalSince(lastSync) > 90) {
-                                try await conn.send(RemotePacket("hello"), via: relay)
-                                try Task.checkCancellation()
-                                guard run == generation else { return }
-                                try await conn.send(RemotePacket("history", member: recipient), via: relay)
+                            let reconnect = !online || Date().timeIntervalSince(lastSync) > 90
+                            online = peer.online
+                            if peer.online && reconnect {
+                                // Both go out at once: the roster and the page come back in the same wait.
+                                let hello = { var packet = RemotePacket("hello"); packet.live = true; return packet }()
+                                async let greeted: Void = conn.send(hello, via: relay)
+                                async let asked: Void = conn.send(RemotePacket("history", member: recipient), via: relay)
+                                _ = try await (greeted, asked)
                                 try Task.checkCancellation()
                                 guard run == generation else { return }
                                 lastSync = Date()
                             }
-                            online = peer.online
                             wait = online ? 35 : 6
                         } else { channel = nil; online = false; wait = 4 }
                     }
@@ -387,7 +405,15 @@ final class PhoneModel {
         }
     }
 
+    #if DEBUG
+    /// Bench builds watch every packet the phone handles. Never set in shipped builds.
+    @ObservationIgnored var probe: ((RemotePacket) -> Void)?
+    #endif
+
     private func receive(_ p: RemotePacket) {
+        #if DEBUG
+        probe?(p)
+        #endif
         if let state = p.teamModel, p.ts >= teamStamp {
             teamModel = state
             teamStamp = p.ts
@@ -396,10 +422,13 @@ final class PhoneModel {
         if p.t == "devices", p.ts >= (deviceSnapshot?.ts ?? 0) { deviceSnapshot = p }
         switch p.t {
         case "dismissedAsk", "tokenUsage", "teamModel", "catalog", "chunk", "documentError", "providers", "devices", "screen", "video", "thumbnail", "uploaded":
+            // The fresh readings that follow the Mac's quick answer.
+            if p.t == "providers", let id = p.id, pending[id] == nil, id == providerRequest { applyProviders(p); return }
             guard let id = p.id, let request = pending[id] else { return }
             if p.t == "documentError" { request.finish(throwing: ClientError(p.text ?? "读取资料失败。")) }
             else { request.yield(p); resetDeadline(id) }
         case "roster":
+            macLive = p.live == true
             members = p.members ?? []
             let active = Set(members.map(\.id) + [""])
             recent = recent.filter { active.contains($0.key) }
@@ -421,6 +450,8 @@ final class PhoneModel {
                 }
             }
             loaded = true
+            // The finished reply is in the transcript now.
+            if writing.values.contains(where: \.finished) { writing = writing.filter { !$0.value.finished } }
         case "changed":
             firstPage = nil
             requestHistory(debounce: true)
@@ -446,11 +477,57 @@ final class PhoneModel {
                 if p.t == "error" || (p.t == "reply" && (p.n ?? 0) == 0) { progress[id] = nil; forget(id) }
                 else if p.t == "steps", p.steps?.isEmpty != false, let old = progress[id], old.t == "steps" { progress[id]?.n = p.n }
                 else { progress[id] = p }
+                if p.t == "steps" { write(p, task: id) }
+                if p.t == "error" { writing = writing.filter { $0.value.id != id } }
+                if p.t == "reply" { finishDraft(Self.draftKey(id, p.member ?? "")) }
             }
             if p.t == "error" { notice = p.text ?? "任务未执行。" }
-            if p.t != "steps" { requestHistory(debounce: true) }
+            // A live Mac pushes the page right after it accepts the task or the reply lands.
+            if p.t != "steps" && (!macLive || p.t == "error") { requestHistory(debounce: true) }
         default: break
         }
+    }
+
+    /// The reply as it is written. A piece that does not line up with what the phone holds waits for the next whole copy.
+    private func write(_ p: RemotePacket, task id: String) {
+        guard let text = p.draft, let at = p.draftAt else { return }
+        let member = p.member ?? sent[id]?.member ?? ""
+        // A group task can go to several members at once, each writing their own reply.
+        let key = Self.draftKey(id, member)
+        if at == 0 {
+            writing[key] = text.isEmpty ? nil : Draft(id: id, member: member, text: text)
+        } else if var draft = writing[key], !draft.finished, draft.text.utf16.count == at {
+            draft.text += text
+            writing[key] = draft
+        }
+    }
+    static func draftKey(_ task: String, _ member: String) -> String { task + "|" + member }
+
+    /// Keep the streamed words until the page with the finished reply arrives, at most a few seconds.
+    private func finishDraft(_ key: String) {
+        guard writing[key] != nil else { return }
+        writing[key]?.finished = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if self?.writing[key]?.finished == true { self?.writing[key] = nil }
+        }
+    }
+
+    /// The last message the owner saw in each conversation, for the new-messages divider. Ids only, no content.
+    @ObservationIgnored private var read: [String: String] = UserDefaults.standard.dictionary(forKey: PhoneModel.readKey) as? [String: String] ?? [:]
+    static let readKey = "myteam.phone.read"
+    func lastRead(_ recipient: String) -> String? { read[recipient] }
+    func markRead(_ recipient: String, id: String) {
+        guard read[recipient] != id, recipient.count <= 64 else { return }
+        read[recipient] = id
+        if read.count > 60 { read = read.filter { entry in entry.key.isEmpty || members.contains { $0.id == entry.key } } }
+        UserDefaults.standard.set(read, forKey: Self.readKey)
+    }
+
+    /// Drafts for the conversation on screen, oldest task first.
+    func liveDrafts(for recipient: String) -> [Draft] {
+        writing.values.filter { recipient.isEmpty ? sent[$0.id]?.member ?? "" == "" || $0.member == "" : $0.member == recipient }
+            .sorted { (sent[$0.id]?.start ?? .distantPast) < (sent[$1.id]?.start ?? .distantPast) }
     }
 
     /// Keep the words on screen until the transcript shows them, then let them go.
@@ -609,8 +686,27 @@ final class PhoneModel {
         questions.removeAll { $0.id == id }
     }
 
-    func request(_ input: RemotePacket, expecting type: String) async throws -> RemotePacket {
+    @ObservationIgnored private var providerRequest: String?
+    /// The Mac answered with the readings it had and is reading fresh ones.
+    private(set) var providersRefreshing = false
+
+    @discardableResult
+    func loadProviders(manual: Bool) async throws -> RemotePacket {
         let id = UUID().uuidString
+        providerRequest = id
+        let reply = try await request(.init("providers", more: manual), expecting: "providers", id: id)
+        applyProviders(reply)
+        return reply
+    }
+
+    private func applyProviders(_ reply: RemotePacket) {
+        providers = reply.providers ?? []
+        providerStamp = Date()
+        providersRefreshing = reply.more == true
+        if reply.more != true { providerRequest = nil }
+    }
+
+    func request(_ input: RemotePacket, expecting type: String, id: String = UUID().uuidString) async throws -> RemotePacket {
         var message = input
         message.id = id
         let (stream, sink) = AsyncThrowingStream<RemotePacket, Error>.makeStream()

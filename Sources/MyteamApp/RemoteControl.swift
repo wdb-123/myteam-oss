@@ -50,7 +50,21 @@ final class RemoteControl {
 
     var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
-    private struct Waiting { let phone: String; let task: String; let role: Role; var misses = 0; var sentSteps = "" }
+    private struct Waiting {
+        let phone: String; let task: String; let role: Role; var misses = 0; var sentSteps = ""
+        var sentDraft = ""
+        var drafts = 0
+        var lastLive = Date.distantPast
+    }
+    /// Phones that asked for pushed pages and live reply text, which page each one is looking at,
+    /// and a signature of the last page pushed to it.
+    @ObservationIgnored private var streamers: Set<String> = []
+    @ObservationIgnored private var viewing: [String: String] = [:]
+    @ObservationIgnored private var pushed: [String: Int] = [:]
+    /// How often a running task updates a live phone, and how many such updates one look may send in all.
+    /// Keeps the Mac well inside the relay's 240 messages a minute while leaving room for replies and pages.
+    static let livePace: TimeInterval = 0.9
+    static let draftWhole = 1500
 
     @ObservationIgnored private weak var host: DemoStore?
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -118,6 +132,9 @@ final class RemoteControl {
         sentAccess = [:]
         sentCapture = [:]
         sentMembers = []
+        streamers = []
+        viewing = [:]
+        pushed = [:]
         for transfer in transfers.values { transfer.task.cancel() }
         transfers.removeAll()
         for viewer in viewers.values { viewer.stop() }
@@ -270,10 +287,39 @@ final class RemoteControl {
         return (shared, phone.id, selfID)
     }
 
-    private func send(_ packet: RemotePacket, to phoneID: String) async {
+    @discardableResult
+    private func send(_ packet: RemotePacket, to phoneID: String) async -> Bool {
         guard let api, let s = session(with: phoneID),
-              let body = try? RemoteCrypto.seal(packet, key: s.key, from: s.me, to: s.phone) else { return }
-        try? await api.send(body, to: s.phone)
+              let body = try? RemoteCrypto.seal(packet, key: s.key, from: s.me, to: s.phone) else { return false }
+        do { try await api.send(body, to: s.phone); return true } catch { return false }
+    }
+
+    /// The latest page of the conversation a live phone is looking at, sent only when it differs from the last one.
+    /// Saves the phone a request after every change, accepted task and reply.
+    private func pushPage(to phone: String) async {
+        guard streamers.contains(phone), let member = viewing[phone], let host else { return }
+        let page = host.remoteHistory(member: member, before: nil)
+        var mark = Hasher()
+        mark.combine(member)
+        for item in page.items { mark.combine(item.id); mark.combine(item.x.utf8.count); mark.combine(item.document) }
+        let signature = mark.finalize()
+        guard pushed[phone] != signature else { return }
+        pushed[phone] = signature
+        if !(await send(RemotePacket("page", member: member, items: page.items, more: page.more), to: phone)) { pushed[phone] = nil }
+    }
+
+    /// New conversation content: live phones get the page they are looking at, older phones a nudge to ask for it.
+    private func noteChanges() async {
+        guard let host else { return }
+        let change = host.remoteChangeMark()
+        guard change != sentChange else { return }
+        let first = sentChange.isEmpty
+        sentChange = change
+        guard !first else { return }
+        for phone in phones where phone.link == .approved && phone.online {
+            if streamers.contains(phone.id) { await pushPage(to: phone.id) }
+            else { await send(RemotePacket("changed"), to: phone.id) }
+        }
     }
 
     /// 只认已配对手机发来、能用配对密钥解开的消息；其余一律丢弃。
@@ -282,13 +328,19 @@ final class RemoteControl {
               let packet = try? RemoteCrypto.open(message.body, key: s.key, from: s.phone, to: s.me) else { return }
         switch packet.t {
         case "hello":
-            if let host, host.live, !host.locked {
-                var update = RemotePacket("teamModel")
-                update.teamModel = host.teamModel
-                await send(update, to: s.phone)
-            }
-            await send(RemotePacket("roster", members: host?.remoteMembers() ?? [], name: "Myteam"), to: s.phone)
-            await send(RemotePacket("asks", asks: host?.remoteAsks() ?? []), to: s.phone)
+            if packet.live == true { streamers.insert(s.phone) } else { streamers.remove(s.phone) }
+            pushed[s.phone] = nil
+            var roster = RemotePacket("roster", members: host?.remoteMembers() ?? [], name: "Myteam")
+            roster.live = true
+            // Three independent answers: send them side by side rather than one relay round trip after another.
+            var team = RemotePacket("teamModel")
+            let ready = host.map { $0.live && !$0.locked } ?? false
+            if ready { team.teamModel = host?.teamModel }
+            let asks = RemotePacket("asks", asks: host?.remoteAsks() ?? [])
+            async let first: Bool = ready ? send(team, to: s.phone) : true
+            async let second: Bool = send(roster, to: s.phone)
+            async let third: Bool = send(asks, to: s.phone)
+            _ = await (first, second, third)
         case "task":
             guard let id = packet.id, !id.isEmpty, id.count <= 64, !seenTasks.contains(id) else { return }
             seenTasks.append(id)
@@ -315,6 +367,7 @@ final class RemoteControl {
                             if !names.contains(run.assignment.role.title) { names.append(run.assignment.role.title) }
                         }
                         await send(RemotePacket("accepted", id: id, text: names.joined(separator: "、"), ev: event()), to: s.phone)
+                        await pushPage(to: s.phone)
                         watch()
                     case .unsure(let reason):
                         let phone = s.phone
@@ -334,6 +387,7 @@ final class RemoteControl {
                 consume(packet.attachments)
                 for run in runs { waiting[run.id] = Waiting(phone: s.phone, task: id, role: role) }
                 await send(RemotePacket("accepted", id: id, member: role.id, text: role.title, ev: event()), to: s.phone)
+                await pushPage(to: s.phone)
                 watch()
             } catch {
                 await send(RemotePacket("error", id: id, text: error.localizedDescription), to: s.phone)
@@ -367,6 +421,14 @@ final class RemoteControl {
                 await send(host.phoneTokenUsage(packet), to: s.phone)
             case "providers":
                 let owner = s.phone
+                // A live phone sees the readings the Mac already has at once; the fresh ones follow under the same id.
+                if streamers.contains(owner), host.phoneProviders().contains(where: { !$0.options.isEmpty }) {
+                    var early = RemotePacket("providers", id: id)
+                    early.providers = host.phoneProviders()
+                    early.teamModel = host.teamModel
+                    early.more = true
+                    if (try? JSONEncoder().encode(early).count) ?? 0 <= 45_000 { await send(early, to: owner) }
+                }
                 Task { [weak self] in
                     async let models: Void = host.models.refresh(force: packet.more == true)
                     if packet.more == true { await host.checkLogin(includePlans: true, force: true) }
@@ -498,6 +560,10 @@ final class RemoteControl {
             }
         case "history":
             let member = packet.member ?? ""
+            if packet.before == nil {
+                viewing[s.phone] = member
+                pushed[s.phone] = nil
+            }
             let page = host?.remoteHistory(member: member, before: packet.before) ?? (items: [], more: false)
             await send(RemotePacket("page", member: member, items: page.items, before: packet.before, more: page.more), to: s.phone)
         case "dismissAsk":
@@ -528,6 +594,7 @@ final class RemoteControl {
                 let event = host.remoteLatestUserEvent().flatMap { $0 == earlier ? nil : $0.uuidString }
                 await send(RemotePacket("accepted", id: id, member: role.id, text: role.title, ev: event), to: s.phone)
                 if runs.isEmpty { await send(RemotePacket("reply", id: id, member: role.id, text: "已记下你的回答。"), to: s.phone) }
+                await pushPage(to: s.phone)
                 await syncAsks()
                 watch()
             } catch {
@@ -656,14 +723,7 @@ final class RemoteControl {
                 await send(RemotePacket("roster", members: members, name: "Myteam"), to: phone.id)
             }
         }
-        let change = host.remoteChangeMark()
-        if change != sentChange {
-            let first = sentChange.isEmpty
-            sentChange = change
-            if !first {
-                for phone in phones where phone.link == .approved && phone.online { await send(RemotePacket("changed"), to: phone.id) }
-            }
-        }
+        await noteChanges()
         let asks = host.remoteAsks()
         let mark = asks.map(\.id).joined(separator: ",")
         guard mark != sentAsks else { return }
@@ -675,7 +735,7 @@ final class RemoteControl {
 
     private static func kind(_ kind: AgentStep.Kind) -> String {
         switch kind {
-        case .say: "say"
+        case .say, .draft: "say"
         case .read: "read"
         case .search: "search"
         case .edit: "edit"
@@ -684,12 +744,12 @@ final class RemoteControl {
         }
     }
 
-    /// 有任务在等回复时每 1.5 秒看一次；都回完就停。
+    /// 有任务在等回复时每 0.5 秒看一次；都回完就停。
     private func watch() {
         guard watcher == nil else { return }
         watcher = Task { [weak self] in
             while let self, !Task.isCancelled, !self.waiting.isEmpty {
-                try? await Task.sleep(for: .milliseconds(1500))
+                try? await Task.sleep(for: .milliseconds(500))
                 await self.collect()
             }
             self?.watcher = nil
@@ -698,30 +758,52 @@ final class RemoteControl {
 
     private func collect() async {
         guard let host else { return }
-        for (run, item) in waiting {
+        var budget = 1
+        var answered: Set<String> = []
+        for (run, item) in waiting.sorted(by: { $0.value.lastLive < $1.value.lastLive }) {
             if let text = host.remoteReply(to: run) {
                 waiting[run] = nil
                 let body = text.count > Self.maxReply ? String(text.prefix(Self.maxReply)) + "\n\n（回复太长，后面的部分请回 Mac 上看。）" : text
                 // n 是这条任务还有几位员工没回复：群聊里一句话可能分给了几个人
                 let left = waiting.values.filter { $0.task == item.task }.count
                 await send(RemotePacket("reply", id: item.task, member: item.role.id, text: body, n: left), to: item.phone)
+                answered.insert(item.phone)
                 continue
             }
             // 进行中的步骤只发给在线的手机：离线时攒着没有意义，还会占掉回复的位置
+            let online = phones.first(where: { $0.id == item.phone })?.online == true
             let steps = host.remoteSteps(of: item.role)
             let mark = "\(steps.count)|\(steps.last?.text.prefix(60) ?? "")"
-            if !steps.isEmpty, mark != item.sentSteps, phones.first(where: { $0.id == item.phone })?.online == true {
-                waiting[run]?.sentSteps = mark
+            let stepsChanged = !steps.isEmpty && mark != item.sentSteps
+            let live = streamers.contains(item.phone)
+            var draft = live ? host.drafts[item.role] ?? "" : ""
+            if draft.count > Self.maxReply { draft = String(draft.prefix(Self.maxReply)) + "…" }
+            let draftChanged = live && draft != item.sentDraft
+            if online && (stepsChanged || draftChanged) && (!live || (budget > 0 && Date().timeIntervalSince(item.lastLive) >= Self.livePace)) {
                 let recent = steps.suffix(6).map { RemotePacket.Step(k: Self.kind($0.kind), x: String($0.text.prefix(240))) }
-                await send(RemotePacket("steps", id: item.task, member: item.role.id, steps: recent, n: steps.count), to: item.phone)
+                var packet = RemotePacket("steps", id: item.task, member: item.role.id, steps: stepsChanged || !live ? recent : nil, n: steps.count)
+                if draftChanged {
+                    // Only what is new, with the whole text now and then and whenever the start changed.
+                    let whole = item.sentDraft.isEmpty || draft.utf16.count <= Self.draftWhole || item.drafts % 10 == 9 || !draft.hasPrefix(item.sentDraft)
+                    packet.draftAt = whole ? 0 : item.sentDraft.utf16.count
+                    packet.draft = whole ? draft : String(draft.dropFirst(item.sentDraft.count))
+                }
+                if live { budget -= 1; waiting[run]?.lastLive = Date() }
+                if await send(packet, to: item.phone) {
+                    if stepsChanged { waiting[run]?.sentSteps = mark }
+                    if draftChanged { waiting[run]?.sentDraft = draft; waiting[run]?.drafts += 1 }
+                }
             }
             if host.remoteFinished(run, by: item.role) {
-                // 结束和写回复不是同一步，多等两轮再下结论
-                if item.misses >= 2 {
+                // 结束和写回复不是同一步，多等几轮（约 3 秒）再下结论
+                if item.misses >= 6 {
                     waiting[run] = nil
                     await send(RemotePacket("error", id: item.task, member: item.role.id, text: "任务已经结束，但没有留下回复，可能在 Mac 上被停止了。"), to: item.phone)
                 } else { waiting[run]?.misses += 1 }
             }
         }
+        // A reply is already in the conversation: show it now rather than at the next change check.
+        for phone in answered { await pushPage(to: phone) }
+        await noteChanges()
     }
 }

@@ -30,8 +30,58 @@ extension AppStore {
     }
 
     func ignoreRoutineNotice(_ notice: RoutineNotice) { edit { $0.ignoreRoutineNotice(notice.id) } }
-    func toggleRoutine(_ id: UUID) { edit { $0.toggleRoutine(id) } }
-    func removeRoutine(_ id: UUID) { edit { $0.routines?.removeAll { $0.id == id } } }
+    func toggleRoutine(_ id: UUID) { controlRoutines([id], routines.first { $0.id == id }?.paused == true ? .resume : .pause) }
+    func removeRoutine(_ id: UUID) { controlRoutines([id], .delete) }
+
+    /// Pause, resume, delete or stop the occurrence in progress. A running or queued run is stopped too.
+    func controlRoutines(_ ids: [UUID], _ action: RoutineCommand.Action) {
+        let halting = action == .resume ? [] : routines.filter { ids.contains($0.id) && $0.run != nil }
+        do { try updateBusiness { $0.controlRoutines(ids, action) } }
+        catch { warning = error.localizedDescription; return }
+        for item in halting {
+            if let run = item.run, let role = workspace.employees.first(where: { $0.id == item.member }) { stop(run, by: role) }
+        }
+    }
+
+    /// What a member asked for with myteam_routines, applied once its reply is in. Only its own tasks change.
+    func applyMemberRoutines(_ changes: [MemberRoutines.Change], from run: Run) {
+        guard live, let role = workspace.employees.first(where: { $0.id == run.assignment.role.id }) else { return }
+        var outcome: (notes: [String], halted: [UUID]) = ([], [])
+        do { try updateBusiness { outcome = $0.applyMemberRoutines(changes, member: role.id) } }
+        catch { warning = "\(role.shortName) 想修改定时任务，但没有保存：\(error.localizedDescription)"; return }
+        for id in outcome.halted where id != run.id { stop(id, by: role) }
+        guard !outcome.notes.isEmpty else { return }
+        let note = "\(role.title)修改了定时任务：\n" + outcome.notes.map { "- " + $0 }.joined(separator: "\n") + "\n可在员工卡片的定时任务里查看或改回。"
+        do { try commit { $0.projects.recordRoutineNote(note) } } catch { warning = error.localizedDescription }
+    }
+
+    /// "暂停财报简报的定时任务" in the chat. Members' own chats only see their tasks.
+    func routineCommand(_ text: String) -> RoutineCommand? {
+        guard live, canEditTeam else { return nil }
+        let member = groupFilter.flatMap { $0 == workspace.secretary ? nil : $0 }
+        let list = member.map { role in routines.filter { $0.member == role.id } } ?? routines
+        return RoutineCommand.read(text, routines: list, team: member.map { [$0] } ?? workspace.employees)
+    }
+
+    func apply(_ command: RoutineCommand, said text: String) {
+        switch command {
+        case .clarify(let reason):
+            if personalOnly { secretaryHint = reason; focusSecretary += 1 } else { warning = reason }
+        case .apply(let action, let ids):
+            let names = routines.filter { ids.contains($0.id) }.map { "「\($0.title)」" }.joined(separator: "、")
+            controlRoutines(ids, action)
+            let next: String = switch action {
+            case .stopOnce: "定时安排不变，下次照常执行。"
+            case .pause: "之后不会再自动执行。要恢复，对我说「恢复\(names)」，或在员工卡片的定时任务里点 ⋯ → 继续。"
+            case .resume: "会按原来的时间继续执行。"
+            case .delete: "已经存好的结果文件都还在。"
+            }
+            let note = "\(action.verb)\(names)。\(next)"
+            do { try commit { $0.projects.recordRoutineCommand(text, note: note) } } catch { warning = error.localizedDescription }
+            draft = ""
+            if personalOnly { secretaryHint = note; focusSecretary += 1 }
+        }
+    }
 
     func editRoutine(_ notice: RoutineNotice) {
         routineForm = routines.first { $0.id == notice.routine }

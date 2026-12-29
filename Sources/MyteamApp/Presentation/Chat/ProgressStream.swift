@@ -23,7 +23,7 @@ struct StepLabel: View {
 
     var body: some View {
         let (icon, verb) = switch step.kind {
-        case .say: ("text.bubble", "")
+        case .say, .draft: ("text.bubble", "")
         case .read: ("doc.text", "读取 ")
         case .search: ("magnifyingglass", "搜索 ")
         case .edit: ("pencil", "修改 ")

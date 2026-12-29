@@ -98,6 +98,14 @@ extension Workbench {
             }.padding(.leading, 36)
         case let .clarify(message) where event.automatic == true:
             chatRow("\(store.workspace.secretary.title) · 定时任务", role: store.workspace.secretary, message: message)
+            // A task that gave up after its automatic retry can be run again right under the note.
+            if let notice = store.routineNotices.first(where: { !$0.handled && message.contains("「\($0.title)」") && !message.contains("分钟后自动重试") }) {
+                HStack(spacing: 12) {
+                    Button("重试") { store.retryRoutine(notice) }.buttonStyle(SoftButton(strong: true))
+                    Button("修改任务") { store.editRoutine(notice) }.buttonStyle(.link)
+                    Button("忽略") { store.ignoreRoutineNotice(notice) }.buttonStyle(.link)
+                }.padding(.leading, 36)
+            }
         case let .clarify(message):
             chatRow("\(store.workspace.secretary.title) · 待确认", role: store.workspace.secretary, message: message)
             if store.live, message.contains("请选一位"), event.id == store.workspace.events.last?.id, let question = store.workspace.question(before: event) {
