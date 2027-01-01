@@ -54,12 +54,13 @@ final class AppStore {
     let transfer: TeamTransfer
     let skills: SkillLibrary
     let sources: SkillSources
+    let pluginHost: PluginHost
     private var archive = Archive()
     private(set) var locked = false
     var canEditTeam: Bool { live && !locked }
     var warning: String?
     let navigation = WorkspaceRouter()
-    /// `/desktop`: a paired computer's live screen with the local operator model. Window-wide while open.
+    /// `/desktop`: a saved computer's live screen, driven by the owner over VNC or the paired stream. Window-wide while open.
     var remoteDesktop: RemoteDesktopMode?
     @ObservationIgnored let classicRails = ClassicRailState()
     @ObservationIgnored var searchHome = FileManager.default.homeDirectoryForCurrentUser
@@ -160,6 +161,7 @@ final class AppStore {
         transfer = TeamTransfer(database: session?.database, includeLocalHistory: local)
         skills = SkillLibrary(folder: Self.capabilityFolder)
         sources = SkillSources(useKeychain: local)
+        pluginHost = PluginHost(root: session == nil ? nil : storage?.deletingLastPathComponent().appendingPathComponent("Plugins", isDirectory: true), useKeychain: local)
 
         if let session {
             var loaded = session.durable

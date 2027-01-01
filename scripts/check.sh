@@ -100,6 +100,7 @@ smoke_groups_for() {
       Sources/MyteamCore/CageRuntime*|Sources/MyteamStudio/Accounts/*) add="accounts" ;;
       Sources/MyteamStudio/*) add="modules distribution" ;;
       Sources/MyteamRadar/*) add="scenario" ;;
+      Sources/MyteamPlugins/*|Tests/MyteamCoreTests/PluginChecks.swift|examples/plugins/*) add="plugins" ;;
       Sources/MyteamResearch/*|Sources/MyteamCore/Paper*|Tests/MyteamCoreTests/ResearchChecks.swift) add="research" ;;
       Sources/MyteamCore/Skill*|Sources/MyteamCore/ProjectSkills*|Sources/MyteamCore/Capability*|Sources/MyteamSkills/*) add="skills scenario" ;;
       Sources/MyteamCore/Routine*|Sources/MyteamCore/ScheduleResults*|Sources/MyteamCore/DailyAgenda*|Sources/MyteamCore/ReportSeries*|\
@@ -111,7 +112,7 @@ smoke_groups_for() {
       Sources/MyteamNavigation/*|Sources/MyteamChat/*|Sources/MyteamEmployees/*|Sources/MyteamExecution/*|Sources/MyteamProjects/*|\
       Sources/MyteamOperations/*|Sources/MyteamFixtures/*|Sources/MyteamConversations/*|Sources/MyteamSettings/*) add="modules" ;;
       Sources/MyteamMigration/*) add="modules scenario" ;;
-      Tests/MyteamCoreTests/DesktopChecks.swift|Tests/MyteamCoreTests/RemoteOperatorChecks.swift|Tests/MyteamCoreTests/VaultChecks.swift|Tests/MyteamCoreTests/SSHChecks.swift|Tests/MyteamCoreTests/PreflightChecks.swift) add="desktop" ;;
+      Tests/MyteamCoreTests/DesktopChecks.swift|Tests/MyteamCoreTests/VaultChecks.swift|Tests/MyteamCoreTests/SSHChecks.swift|Tests/MyteamCoreTests/PreflightChecks.swift) add="desktop" ;;
       Sources/MyteamCore/ProjectSSH.swift|Sources/MyteamCore/RemoteDevelopment.swift|scripts/cage-memory/*.py) add="desktop agents memory" ;;
       Tests/MyteamCoreTests/WriteLockChecks.swift|Tests/MyteamCoreTests/LayerChecks.swift) add="persistence modules" ;;
       Tests/MyteamCoreTests/TeamChecks.swift|Tests/MyteamCoreTests/TeamSwitchChecks.swift|Tests/MyteamCoreTests/TransferChecks.swift|\
@@ -124,7 +125,7 @@ smoke_groups_for() {
       Tests/MyteamCoreTests/SkillChecks.swift) add="skills" ;;
       Tests/MyteamCoreTests/RoutineChecks.swift|Tests/MyteamCoreTests/ScheduleChecks.swift|Tests/MyteamCoreTests/SecretaryCalendarChecks.swift) add="schedule" ;;
       Tests/MyteamCoreTests/FeatureChecks.swift|Tests/MyteamCoreTests/WorkflowModuleChecks.swift|Tests/MyteamCoreTests/ServiceModuleChecks.swift|\
-      Tests/MyteamCoreTests/StudioModuleChecks.swift) add="modules" ;;
+      Tests/MyteamCoreTests/StudioModuleChecks.swift|Tests/MyteamCoreTests/DictationChecks.swift) add="modules" ;;
       Tests/MyteamCoreTests/AgentChecks.swift) add="agents" ;;
       Tests/MyteamCoreTests/ScenarioChecks.swift|Tests/MyteamCoreTests/RadarChecks.swift|Tests/MyteamCoreTests/LessonChecks.swift|\
       Tests/MyteamCoreTests/PromptChecks.swift|Tests/MyteamCoreTests/SkillReviewChecks.swift|Tests/MyteamCoreTests/ProjectSkillChecks.swift|\

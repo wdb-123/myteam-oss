@@ -30,7 +30,7 @@ struct StudioAssetsPanel: View {
                     Button { NSWorkspace.shared.open(file) } label: { StudioThumbnail(file:file,isImage:item.kind == .image) }.buttonStyle(.plain)
                     Text(item.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
                     HStack {
-                        Text(item.kind.rawValue + " · " + dayText(item.created)).foregroundStyle(Palette.fine).font(.caption)
+                        Text(item.kind.rawValue + " · " + dayText(item.created)).foregroundStyle(Palette.fine).scaledFont(.caption)
                         Spacer()
                         if !studio.frozen {
                             Button(item.kind == .film ? "选作成片" : "使用") {

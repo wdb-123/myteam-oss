@@ -1,0 +1,14 @@
+{
+  "name": "company-info",
+  "displayName": "公司信息",
+  "version": "1.0.0",
+  "description": "查看和整理共享记忆、原始记录，以及各岗位的资料权限。",
+  "author": {
+    "name": "Myteam"
+  },
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "team"
+  ]
+}

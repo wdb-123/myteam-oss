@@ -127,6 +127,10 @@ private final class NavigationBenchmarkWindow: NSWindow {
                 }
                 return nil
             }
+            do {
+                try await store.pluginHost.review(PluginPackageChecks.bench(copy.deletingLastPathComponent().appendingPathComponent("bench-plugin")))
+                if let package = try store.pluginHost.install() { await store.pluginHost.listViews(of: package) }
+            } catch { print("FAIL: cannot install benchmark plugin: \(error.localizedDescription)"); exit(2) }
             guard let original = editor(in: window.contentView!) else { preconditionFailure("missing chat input") }
             var samples: [String: [Double]] = [:]
             var stalls: [String: Double] = [:]
@@ -180,6 +184,12 @@ private final class NavigationBenchmarkWindow: NSWindow {
                     store.classicRails.leftCollapsed = false
                     store.classicRails.rightCollapsed = false
                 }
+                await measure("plugins") { store.showMarket() }
+                precondition(store.activePage == .plugins)
+                await measure("return-plugins", returning: true) { store.returnToChat() }
+                await measure("package") { store.navigation.openPackage("bench/main/panel") }
+                precondition(store.activePage == .package && store.plugin("bench")?.pages.contains(where: store.isOpen) == true)
+                await measure("return-package", returning: true) { store.returnToChat() }
                 await measure("memory") { store.infoTab = "access"; store.navigate(to: .memory) }
                 // Shared memory, then the three raw records, then access.
                 for tab in ["notes", "resources", "talks", "runs", "access"] {
@@ -211,18 +221,17 @@ private final class NavigationBenchmarkWindow: NSWindow {
                 await measure("desktop-after-devices") { store.openDesktop() }
                 precondition(store.activePage == .desktops && !store.navigation.showingDevices)
                 await measure("return-desktop-after-devices", returning: true) { store.returnToChat() }
-                // Remote desktop mode: the picker, one Linux computer split beside the operator chat, then back.
-                // A scripted stand-in model, no SSH connection.
-                RemoteDesktopMode.stand = { ScriptedOperatorModel([]) }
+                // `/desktop`: the picker, one computer's full-width viewer, then back. No SSH or VNC connection.
+                RemoteDesktopMode.offline = true
                 await measure("remote-desktop-picker") { store.toggleRemoteDesktop("") }
                 precondition(store.remoteDesktop != nil && store.remoteDesktop?.profile == nil)
                 await measure("remote-desktop") {
                     if let card = DesktopPanel.fixture?.first(where: { $0.os == .linux }) { store.remoteDesktop?.open(card) }
                 }
-                precondition(store.remoteDesktop?.profile?.os == .linux && store.remoteDesktop?.agent != nil)
+                precondition(store.remoteDesktop?.profile?.os == .linux)
                 await measure("return-remote-desktop", returning: true) { store.toggleRemoteDesktop("") }
                 precondition(store.remoteDesktop == nil)
-                RemoteDesktopMode.stand = nil
+                RemoteDesktopMode.offline = false
                 // The radar is a switch inside the customers page.
                 await measure("radar") { store.showRadar() }
                 precondition(store.activePage == .customers && store.navigation.showingRadar)

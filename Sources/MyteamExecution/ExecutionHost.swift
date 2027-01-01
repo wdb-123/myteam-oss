@@ -14,6 +14,8 @@ import MyteamCore
     var usesLocalFile: Bool { get }
     var referenceDatabase: URL { get }
     var guideFacts: [String: String] { get }
+    /// Plugin skills the task calls by name.
+    func pluginSkills(for task: Assignment) throws -> [Capability]
     func attachedFile(_ item: ChatAttachment) throws -> ChatFile
     func resolveSource(_ state: RoleState) async
     func context(for state: RoleState) throws -> ProjectContext

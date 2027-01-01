@@ -73,7 +73,7 @@ struct MarketingStudio: View {
             }
             Divider()
             StudioFooter(studio: studio, footnote: footnote, confirm: $confirm)
-        }.font(.system(size:13)).foregroundStyle(Palette.ink)
+        }.scaledFont(.system(size:13)).foregroundStyle(Palette.ink)
             .disabled(studio.busy)
     }
 
@@ -226,7 +226,7 @@ private struct StudioFooter: View {
     var body: some View {
         HStack {
             if studio.busy { ProgressView().controlSize(.small) }
-            Text(studio.status.isEmpty ? footnote : studio.status).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
+            Text(studio.status.isEmpty ? footnote : studio.status).scaledFont(.callout).foregroundStyle(Palette.fine).lineLimit(2).textSelection(.enabled)
             Spacer()
             if studio.tab == .edit {
                 if studio.dirty { Button("保存") { _ = studio.saveIfNeeded() }.buttonStyle(SoftButton()) }

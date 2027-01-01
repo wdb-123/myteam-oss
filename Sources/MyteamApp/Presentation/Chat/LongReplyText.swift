@@ -14,7 +14,7 @@ struct LongReplyText: NSViewRepresentable {
 
     let text: Prose
 
-    static func format(_ blocks: [ReplyDocument.Block]) -> Prose? {
+    static func format(_ blocks: [ReplyDocument.Block], scale: CGFloat = 1) -> Prose? {
         guard blocks.count >= 24, blocks.allSatisfy({ block in
             guard !block.quote, block.depth == 0, case .text(let value, _) = block.content else { return false }
             return value.runs.allSatisfy {
@@ -23,7 +23,7 @@ struct LongReplyText: NSViewRepresentable {
         }) else { return nil }
 
         let result = NSMutableAttributedString()
-        let size: CGFloat = 14
+        let size: CGFloat = 14 * scale
         let ink = NSColor(Palette.ink)
         var previous = 0
         for block in blocks {
@@ -31,7 +31,7 @@ struct LongReplyText: NSViewRepresentable {
             if result.length > 0 { result.append(NSAttributedString(string: "\n")) }
             let style = NSMutableParagraphStyle()
             style.lineSpacing = size * 0.36
-            style.paragraphSpacingBefore = level > 0 ? size * 1.25 : previous > 0 ? 7 : size
+            style.paragraphSpacingBefore = level > 0 ? size * 1.25 : previous > 0 ? 7 * scale : size
             let points = size * MarkdownReply.headingScale(level)
             for run in value.runs {
                 let intent = run.inlinePresentationIntent ?? []

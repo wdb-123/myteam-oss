@@ -62,6 +62,17 @@ extension DemoFixtures {
         return owner
     }
 
+    /// A finished reply that ends with a plain go-ahead question.
+    package static func question(in workspace: inout Workspace, owner: Role, newer: Int = 0) {
+        let run = workspace.submit("低成本标定仪器怎么定指标？", to: owner)[0]
+        let fence = "```"
+        workspace.finish(run, summary: "指标从客户的工艺公差倒推，先保证重复性，再用标准件校准。\n\n\(fence)myteam-ask\n问题：要把“低成本标定仪器”落成一份方向文档吗？\n\(fence)")
+        for index in 0..<newer {
+            let run = workspace.submit("核对第 \(index + 1) 批退款", to: owner)[0]
+            workspace.finish(run, summary: "第 \(index + 1) 批退款已核对。")
+        }
+    }
+
     package static func hire(in workspace: inout Workspace) {
         let run = workspace.submit("@小禾 帮我招聘一个市场总监")[0]
         workspace.finish(run, summary: "团队有人写推广内容，但没有人决定卖给谁、先做哪个渠道。市场总监负责方向和复盘，小夏负责执行。上岗后建议先派：选一个主渠道，写出 30 天获客计划。\n\n```myteam-hire\n姓名：市场总监-喷火龙\n职能：市场\n岗位职责：确定目标客户、定位和主攻渠道，拆成可执行的任务，按付费客户数和获客成本复盘。\n关键词：市场策略、定位\n头像：喷火龙\nAI：Codex\n备用：Claude Code\n权限：只读\n配置文件：\n# 身份\n你是市场总监，直接向 CEO 汇报。\n```", thread: UUID())

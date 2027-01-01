@@ -43,7 +43,7 @@ struct CustomersPanel: View {
                                     }
                                 }.fixedSize()
                             } else {
-                                Text("客户").font(.system(size: 18, weight: .bold))
+                                Text("客户").scaledFont(.system(size: 18, weight: .bold))
                             }
                             Spacer()
                             Button("＋ 添加") { editing = Customer() }.buttonStyle(SoftButton())
@@ -51,8 +51,8 @@ struct CustomersPanel: View {
                         HStack {
                             ForEach(Customer.Stage.allCases, id: \.self) { stage in
                                 VStack(spacing: 1) {
-                                    Text("\(counts[stage, default: 0])").font(.system(size: 17, weight: .semibold)).monospacedDigit()
-                                    Text(stage.rawValue).font(.caption).foregroundStyle(Palette.fine)
+                                    Text("\(counts[stage, default: 0])").scaledFont(.system(size: 17, weight: .semibold)).monospacedDigit()
+                                    Text(stage.rawValue).scaledFont(.caption).foregroundStyle(Palette.fine)
                                 }.frame(maxWidth: .infinity)
                             }
                         }
@@ -68,7 +68,7 @@ struct CustomersPanel: View {
                     detail(current, stacked: area.size.width - (compact ? 0 : 283) < 570).id(current.id)
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("还没有客户").font(.system(size: 17, weight: .semibold))
+                        Text("还没有客户").scaledFont(.system(size: 17, weight: .semibold))
                         Text("从第一个可能付钱的人开始记。线索、报价、成交、复购都记在同一个客户名下，秘书会据此建议下一步，由你决定。")
                             .foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                         Button("添加第一个客户") { editing = Customer() }.buttonStyle(SoftButton(strong: true))
@@ -82,7 +82,7 @@ struct CustomersPanel: View {
     private func row(_ item: Customer, selected: Bool) -> some View {
         Button { self.selected = item.id; note = "" } label: {
             VStack(alignment: .leading, spacing: 3) {
-                HStack { Text(item.name).fontWeight(.semibold).lineLimit(1); Spacer(); Text(item.due() ? "该跟进" : item.stage.rawValue).font(.caption).foregroundStyle(item.due() ? alertOrange : Palette.fine) }
+                HStack { Text(item.name).fontWeight(.semibold).lineLimit(1); Spacer(); Text(item.due() ? "该跟进" : item.stage.rawValue).scaledFont(.caption).foregroundStyle(item.due() ? alertOrange : Palette.fine) }
                 Text(item.next.isEmpty ? item.need.isEmpty ? "还没记录需求" : item.need : item.next).foregroundStyle(Palette.fine).lineLimit(1)
             }.padding(10).contentShape(Rectangle())
                 .background(selected ? Palette.paper : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -94,7 +94,7 @@ struct CustomersPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
-                    Text(item.name).font(.system(size: 18, weight: .bold)).lineLimit(1)
+                    Text(item.name).scaledFont(.system(size: 18, weight: .bold)).lineLimit(1)
                     Text(item.stage.rawValue + (item.stage == .won ? item.accepted ? " · 已验收" : " · 待验收" : "")).foregroundStyle(Palette.fine)
                     Spacer()
                     Button("编辑") { editing = item }.buttonStyle(SoftButton())
@@ -108,8 +108,8 @@ struct CustomersPanel: View {
                         }
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("下一步").font(.caption).foregroundStyle(Palette.fine)
-                    Text(item.next.isEmpty ? "还没定，点「编辑」填写" : item.next).font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text("下一步").scaledFont(.caption).foregroundStyle(Palette.fine)
+                    Text(item.next.isEmpty ? "还没定，点「编辑」填写" : item.next).scaledFont(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     if let date = item.followUp { Text("跟进日期 \(projectDay(date))" + (item.due() ? " · 该跟进了" : "")).foregroundStyle(item.due() ? alertOrange : Palette.fine) }
                 }.card(0.75)
                 let details = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
@@ -128,7 +128,7 @@ struct CustomersPanel: View {
                         ForEach(item.notes.reversed()) { line in
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                                Text(line.date.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_CN")).month().day().hour().minute())).font(.caption).foregroundStyle(Palette.fine)
+                                Text(line.date.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_CN")).month().day().hour().minute())).scaledFont(.caption).foregroundStyle(Palette.fine)
                             }.padding(.top, 4)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -138,7 +138,7 @@ struct CustomersPanel: View {
                         amount("获客成本", item.acquisition, minus: true)
                         amount("交付成本", item.delivery, minus: true)
                         amount("毛利", item.margin, bold: true)
-                        Text("只反映这个客户，不会自动计入运营中心。").font(.caption).foregroundStyle(Palette.fine).padding(.top, 6)
+                        Text("只反映这个客户，不会自动计入运营中心。").scaledFont(.caption).foregroundStyle(Palette.fine).padding(.top, 6)
                     }.frame(width: stacked ? nil : 230)
                 }
             }.padding(2)
@@ -186,7 +186,7 @@ private struct CustomerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(customer.name.isEmpty ? "添加客户" : customer.name).font(.title2.bold())
+            Text(customer.name.isEmpty ? "添加客户" : customer.name).scaledFont(.title2.bold())
             Form {
                 TextField("客户名称", text: $customer.name)
                 Picker("阶段", selection: $customer.stage) { ForEach(Customer.Stage.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
@@ -207,7 +207,7 @@ private struct CustomerEditor: View {
                 TextField("获客成本（元）", text: $acquisition, prompt: Text("未知请留空"))
                 TextField("交付成本（元）", text: $delivery, prompt: Text("未知请留空"))
             }
-            Text("资料只存在这台 Mac。派活时，名称和要解决的问题会随任务发给对应的 AI。").font(.callout).foregroundStyle(Palette.fine)
+            Text("资料只存在这台 Mac。派活时，名称和要解决的问题会随任务发给对应的 AI。").scaledFont(.callout).foregroundStyle(Palette.fine)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()

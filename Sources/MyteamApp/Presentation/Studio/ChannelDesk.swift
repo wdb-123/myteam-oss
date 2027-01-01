@@ -31,7 +31,7 @@ struct ChannelDesk: View {
             }
         } else if let item = confirm {
             VStack(alignment:.leading,spacing:14) {
-                Text(item.action).font(.title2.bold())
+                Text(item.action).scaledFont(.title2.bold())
                 Text([item.outlet.title,item.route.rawValue,item.route == .cloud ? (item.international ? "国际站" : "中国站") : "",item.account].filter{ !$0.isEmpty }.joined(separator:" · "))
                     .foregroundStyle(Palette.ink)
                 if item.route == .official { Text("封面素材 ID　" + (item.coverID ?? "")).lineLimit(2) }
@@ -70,7 +70,7 @@ struct ChannelDesk: View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
                 VStack(alignment:.leading,spacing:4) {
-                    Text(campaign.title.isEmpty ? "新作品" : campaign.title).font(.title3.bold()).lineLimit(1)
+                    Text(campaign.title.isEmpty ? "新作品" : campaign.title).scaledFont(.title3.bold()).lineLimit(1)
                     Text("排期时间仅作提醒，不会自动发送。").foregroundStyle(Palette.fine)
                 }
                 Spacer()
@@ -91,7 +91,7 @@ struct ChannelDesk: View {
                                 Image(systemName:plan == nil ? "plus.circle" : "square.and.pencil").foregroundStyle(Palette.ink)
                             }
                             Text(outlet == .officialAccount ? "文章 · 官方草稿" : outlet == .wechat ? "视频 · 存入草稿" : "笔记 · 人工确认")
-                                .font(.callout).foregroundStyle(Palette.fine)
+                                .scaledFont(.callout).foregroundStyle(Palette.fine)
                         }.frame(maxWidth:.infinity,alignment:.leading).padding(10)
                         .background(Palette.paper,in:RoundedRectangle(cornerRadius:9))
                         .overlay(RoundedRectangle(cornerRadius:9).stroke(Palette.rule.opacity(0.45)))
@@ -100,7 +100,7 @@ struct ChannelDesk: View {
                 }
             }
             HStack {
-                Text("排期与核对").font(.headline)
+                Text("排期与核对").scaledFont(.headline)
                 Spacer()
                 Picker("范围",selection:$all) {
                     Text("本作品").tag(false); Text("全部作品").tag(true)
@@ -108,7 +108,7 @@ struct ChannelDesk: View {
             }
             if schedule.isEmpty {
                 VStack(spacing:9) {
-                    Image(systemName:"calendar.badge.plus").font(.title2).foregroundStyle(Palette.ink)
+                    Image(systemName:"calendar.badge.plus").scaledFont(.title2).foregroundStyle(Palette.ink)
                     Text("还没有发布计划").fontWeight(.semibold)
                     Text("点上方平台创建第一份稿件，也可以先让市场总监准备三个版本。").foregroundStyle(Palette.fine)
                 }.frame(maxWidth:.infinity).padding(.vertical,20).card()
@@ -139,7 +139,7 @@ struct ChannelDesk: View {
                     Text(plan.route == .local && plan.account.isEmpty ? "待选账号" : plan.account.isEmpty ? plan.route.rawValue : plan.account)
                     if pending == nil && work.receipt(for:plan)?.state == .rejected { Text("已核实未发布").foregroundStyle(alertOrange) }
                     if let pending { Text(pending.state.rawValue).foregroundStyle(pending.state == .published ? moneyGreen : alertOrange) }
-                }.foregroundStyle(Palette.fine).font(.callout).lineLimit(1)
+                }.foregroundStyle(Palette.fine).scaledFont(.callout).lineLimit(1)
             }
             Spacer()
             if work.id != campaign.id {
@@ -189,7 +189,7 @@ private struct PlanEditor: View {
         VStack(alignment:.leading,spacing:13) {
             HStack {
                 PlatformIcon(outlet:plan.outlet)
-                Text(plan.outlet.title + " · 编辑计划").font(.title3.bold())
+                Text(plan.outlet.title + " · 编辑计划").scaledFont(.title3.bold())
                 Spacer()
                 let versions = replies.compactMap { ChannelCopy.extract($0,outlet:plan.outlet) }
                 Menu("导入市场稿") {
@@ -204,7 +204,7 @@ private struct PlanEditor: View {
             }
             TextField("标题",text:$plan.title).textFieldStyle(.roundedBorder)
             Text(plan.outlet == .officialAccount ? "文章正文 · 纯文本" : "发布文案")
-            TextEditor(text:$plan.body).font(.body).padding(6).frame(height:125)
+            TextEditor(text:$plan.body).scaledFont(.body).padding(6).frame(height:125)
                 .scrollContentBackground(.hidden).background(Palette.page,in:RoundedRectangle(cornerRadius:7))
             Picker("交接方式",selection:$plan.route) {
                 ForEach(ChannelPlan.Route.allCases.filter { plan.outlet == .officialAccount ? $0 != .local : $0 != .official },id:\.self) { Text($0.rawValue).tag($0) }
@@ -304,7 +304,7 @@ struct LocalSessions: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Text("Social Auto Upload").font(.headline)
+                Text("Social Auto Upload").scaledFont(.headline)
                 Spacer()
                 Text(SocialUpload.installed ? "本机已安装" : "未安装").foregroundStyle(SocialUpload.installed ? moneyGreen : alertOrange)
                 Link("项目说明 ↗",destination:URL(string:"https://github.com/dreammis/social-auto-upload")!)
@@ -392,7 +392,7 @@ struct CloudChannels: View {
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
-                Text("AiToEarn").font(.title3.bold())
+                Text("AiToEarn").scaledFont(.title3.bold())
                 Picker("站点",selection:$site) {
                     ForEach(AiToEarn.Site.allCases,id:\.self) { Text($0.rawValue).tag($0) }
                 }.labelsHidden().frame(width:112).disabled(running != nil)
@@ -416,7 +416,7 @@ struct CloudChannels: View {
             if !status.isEmpty { Text(status).foregroundStyle(Palette.ink) }
             if !result.isEmpty {
                 ScrollView {
-                    Text(result).textSelection(.enabled).font(.system(.callout,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading)
+                    Text(result).textSelection(.enabled).scaledFont(.system(.callout,design:.monospaced)).frame(maxWidth:.infinity,alignment:.leading)
                 }.frame(height:220).padding(12).background(Palette.page,in:RoundedRectangle(cornerRadius:9))
             }
         }.card()

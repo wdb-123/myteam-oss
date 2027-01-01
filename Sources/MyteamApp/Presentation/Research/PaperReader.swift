@@ -49,8 +49,8 @@ struct PaperReader: View {
                     .help(list ? "收起文献列表" : "展开文献列表").accessibilityLabel("文献列表")
                 Button { detail.toggle() } label: {
                     HStack(spacing: 5) {
-                        Text(paper.title).font(.headline).lineLimit(1).truncationMode(.tail)
-                        Image(systemName: "chevron.down").font(.caption2).foregroundStyle(Palette.fine)
+                        Text(paper.title).scaledFont(.headline).lineLimit(1).truncationMode(.tail)
+                        Image(systemName: "chevron.down").scaledFont(.caption2).foregroundStyle(Palette.fine)
                     }
                 }.help("文献信息").popover(isPresented: $detail) { metadata }
                 Spacer(minLength: 0)
@@ -91,7 +91,7 @@ struct PaperReader: View {
                     Spacer()
                     if translation.running { Button("停止") { store.paperTranslations.cancel(paper.id) } }
                     else { Button("关闭") { translationError = nil; store.paperTranslations.clearMessage(paper.id) } }
-                }.font(.callout).padding(.horizontal,16).padding(.vertical,6)
+                }.scaledFont(.callout).padding(.horizontal,16).padding(.vertical,6)
             }
             HStack(spacing: 0) {
                 if let file = displayed {
@@ -105,8 +105,8 @@ struct PaperReader: View {
                         .frame(maxWidth:.infinity)
                 } else {
                     VStack(spacing: 14) {
-                        Image(systemName: "doc.richtext").font(.largeTitle).foregroundStyle(Palette.fine)
-                        Text(paper.title).font(.title3.bold()).textSelection(.enabled)
+                        Image(systemName: "doc.richtext").scaledFont(.largeTitle).foregroundStyle(Palette.fine)
+                        Text(paper.title).scaledFont(.title3.bold()).textSelection(.enabled)
                         if downloading == paper.id { ProgressView().controlSize(.small) }
                         else if paper.arxiv != nil {
                             Button("下载并阅读", action: download).buttonStyle(SoftButton(strong:true)).disabled(downloading != nil)
@@ -119,7 +119,7 @@ struct PaperReader: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text(pane == .marks ? "我的批注" : "论文带读").font(.headline)
+                            Text(pane == .marks ? "我的批注" : "论文带读").scaledFont(.headline)
                             Spacer()
                             Button { self.pane = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).help("收起侧栏")
                         }
@@ -190,7 +190,7 @@ struct PaperReader: View {
 
     private var metadata: some View {
         VStack(alignment:.leading, spacing:8) {
-            Text(paper.title).font(.headline).fixedSize(horizontal:false, vertical:true)
+            Text(paper.title).scaledFont(.headline).fixedSize(horizontal:false, vertical:true)
             if let topic = paper.topic { Text("研究方向 · " + topic) }
             if let version = paper.arxivVersion {
                 Text("arXiv " + version + " · " + (paper.subjects ?? []).joined(separator:", ")).foregroundStyle(Palette.fine)
@@ -231,7 +231,7 @@ struct PaperReader: View {
     private var notesPanel: some View {
         VStack(alignment:.leading, spacing: 10) {
             if let draft = mark {
-                Text("第 \(draft.page) 页").font(.caption).foregroundStyle(Palette.fine)
+                Text("第 \(draft.page) 页").scaledFont(.caption).foregroundStyle(Palette.fine)
                 if !draft.quote.isEmpty { Text(draft.quote).lineLimit(4).padding(7).background(Color.yellow.opacity(0.20)) }
                 TextField("写下想法…", text: Binding(get:{ mark?.text ?? "" },set:{ mark?.text = $0 }),axis:.vertical)
                     .lineLimit(3...7).textFieldStyle(.roundedBorder)
@@ -247,7 +247,7 @@ struct PaperReader: View {
             }
             Divider()
             if reader.marks.isEmpty {
-                Text("在正文中选中文字可高亮。批注保存在本机，原 PDF 保持不变。").font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false, vertical:true)
+                Text("在正文中选中文字可高亮。批注保存在本机，原 PDF 保持不变。").scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false, vertical:true)
             }
             ScrollView {
                 LazyVStack(alignment:.leading, spacing:12) {
@@ -286,20 +286,20 @@ struct PaperReader: View {
                     ForEach(discussion.reversed()) { turn in
                         Divider()
                         Text(turn.question).fontWeight(.medium)
-                        Text(turn.name + (turn.page.map { " · 第 \($0) 页" } ?? "")).font(.caption).foregroundStyle(Palette.fine)
+                        Text(turn.name + (turn.page.map { " · 第 \($0) 页" } ?? "")).scaledFont(.caption).foregroundStyle(Palette.fine)
                         if let reply = store.remoteReply(to:turn.id) { ReportCanvas(reply,directory:nil,title:paper.title) }
                         else { Text("已交给研究成员，可在聊天查看进度。").foregroundStyle(Palette.fine) }
                     }
                     if !paper.reading.isEmpty { ReportCanvas(paper.reading, directory:nil, title:paper.title) }
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
-            if let problem { Text(problem).foregroundStyle(.red).font(.caption) }
+            if let problem { Text(problem).foregroundStyle(.red).scaledFont(.caption) }
             if study == .guide {
                 Text(file == nil ? "依据现有解读" : reader.selection.isEmpty ? "引用原文第 \(reader.page) 页" : "选文 · \(reader.selection.prefix(100))")
-                    .font(.caption).foregroundStyle(Palette.fine).lineLimit(3)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(3)
             } else {
                 Text(study == .triage ? "原文速读 · 贡献、证据与精读建议" : "从实验结果倒推复现步骤，仅生成方案")
-                    .font(.caption).foregroundStyle(Palette.fine)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             TextField(study.question,text:$prompt,axis:.vertical).lineLimit(2...5).textFieldStyle(.roundedBorder)
             HStack {

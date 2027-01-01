@@ -59,7 +59,7 @@ struct AssignmentLine: View {
                         if summary && !expanded {
                             Text(verbatim: "· " + task.instruction.prefix(120)).lineLimit(1).layoutPriority(-1)
                         }
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").scaledFont(.caption2)
                     }.frame(minHeight: 20).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(expanded ? "收起任务指令" : "查看任务指令")
@@ -76,7 +76,7 @@ struct AssignmentLine: View {
                 Text(verbatim: task.instruction).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 18)
             }
-        }.font(.callout).foregroundStyle(Palette.fine)
+        }.scaledFont(.callout).foregroundStyle(Palette.fine)
     }
 }
 
@@ -100,7 +100,7 @@ struct TaskControls: View {
         let stopping = run.map(store.stopping.contains) ?? false
         let movable = store.live && event.automatic != true && task.branch == nil && bundle == nil && !delivered
         if delivered {
-            Text("已送达，正在处理").foregroundStyle(Palette.blue).font(.callout).fixedSize()
+            Text("已送达，正在处理").foregroundStyle(Palette.blue).scaledFont(.callout).fixedSize()
                 .help("\(task.role.title) 正在运行的任务已经读到这条补充")
         } else if let bundle, let run {
             let count = bundle.assignment.followups?.count ?? 0
@@ -112,7 +112,7 @@ struct TaskControls: View {
                     .popover(isPresented: $editing) { FollowupEditor(store: store, role: task.role, bundle: bundle) }
                 Button { store.stop(run, by: task.role) } label: { Label("撤回", systemImage: "arrow.uturn.backward") }
                     .buttonStyle(.plain).controlSize(.small).help("还没发出，全部取消")
-            }.font(.callout).fixedSize()
+            }.scaledFont(.callout).fixedSize()
         } else if progress != nil || latest && movable {
             HStack(spacing: 8) {
                 if stopping {
@@ -146,7 +146,7 @@ struct TaskControls: View {
                             .help("把原话和附件交给另一位" + (progress == .running ? "，先停下现在这位" : ""))
                     }
                 }
-            }.font(.callout).fixedSize()
+            }.scaledFont(.callout).fixedSize()
         }
     }
 }
@@ -162,8 +162,8 @@ struct FollowupEditor: View {
     var body: some View {
         let items = bundle.assignment.followups ?? []
         VStack(alignment: .leading, spacing: 10) {
-            Text("待发给 \(role.title) 的补充").font(.headline)
-            Text("当前任务结束后合成一条发出，前后不一致时以后面的为准。清空一条即删除。").font(.caption).foregroundStyle(Palette.fine)
+            Text("待发给 \(role.title) 的补充").scaledFont(.headline)
+            Text("当前任务结束后合成一条发出，前后不一致时以后面的为准。清空一条即删除。").scaledFont(.caption).foregroundStyle(Palette.fine)
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 HStack(alignment: .top, spacing: 6) {
                     Text("\(index + 1).").foregroundStyle(Palette.fine)
@@ -196,9 +196,9 @@ struct RedirectEditor: View {
     var body: some View {
         let waiting = store.workspace.bundle(of: role)?.assignment.followups?.count ?? 0
         VStack(alignment: .leading, spacing: 10) {
-            Text("插话并改方向").font(.headline)
+            Text("插话并改方向").scaledFont(.headline)
             Text("先停下 \(role.title) 现在这一轮，已改的文件和会话都保留，然后带着这些话马上重新开始。" + (waiting > 0 ? "已有 \(waiting) 条补充会一起带上。" : ""))
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             TextField("要改成什么方向", text: $text, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
             HStack {
                 Spacer()

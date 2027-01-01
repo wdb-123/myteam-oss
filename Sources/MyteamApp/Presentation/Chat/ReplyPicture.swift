@@ -205,7 +205,7 @@ struct ReplyPicture: View {
                             .aspectRatio(ratio, contentMode: .fill)
                     } else if failed {
                         Label("无法预览", systemImage: "photo.badge.exclamationmark")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .scaledFont(.caption).foregroundStyle(.secondary)
                     } else { ProgressView().controlSize(.small) }
                 }
                 .clipShape(shape)
@@ -223,7 +223,7 @@ struct ReplyPicture: View {
         }
         .overlay(alignment: .bottom) {
             if !expanded, !status.isEmpty {
-                Text(status).font(.caption).padding(4).background(.regularMaterial, in: Capsule()).padding(5)
+                Text(status).scaledFont(.caption).padding(4).background(.regularMaterial, in: Capsule()).padding(5)
                     .allowsHitTesting(false)
             }
         }
@@ -260,14 +260,14 @@ struct ReplyPicture: View {
                         Label("图片操作", systemImage: "ellipsis").labelStyle(.iconOnly)
                     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("放大、复制或另存图片")
                     if !status.isEmpty { Text(status) }
-                }.font(.caption).foregroundStyle(.secondary)
+                }.scaledFont(.caption).foregroundStyle(.secondary)
             } else if failed {
                 if case .project(let url, _) = source {
                     HStack {
                         Label((alt.isEmpty ? url.lastPathComponent : alt) + " · 本机未找到可预览的图片", systemImage: "photo")
                             .lineLimit(2).help(url.path(percentEncoded:false))
                         Button("重新载入") { failed = false; reload += 1 }.buttonStyle(.link)
-                    }.font(.caption).foregroundStyle(.secondary)
+                    }.scaledFont(.caption).foregroundStyle(.secondary)
                 }
             } else { ProgressView().controlSize(.small) }
         }

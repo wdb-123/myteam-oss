@@ -13,13 +13,12 @@ struct AttentionPanel: View {
         get { store.classicRails.notificationID }
         nonmutating set { store.classicRails.notificationID = newValue }
     }
-    @State private var drafts: [UUID: String] = [:]
     @State private var expanded: String?
     @State private var memory: ProjectMemory?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let items = store.attentionEvents
+        let items = store.railEvents
         let ids = items.map(\.id)
         let index = ids.firstIndex(of: selection ?? "") ?? 0
         VStack(alignment: .leading, spacing: 6) {
@@ -36,7 +35,7 @@ struct AttentionPanel: View {
                 Spacer(minLength: 0)
             } else {
                 HStack(spacing: 4) {
-                    Text("等你决定").font(.headline)
+                    Text("等你决定").scaledFont(.headline)
                     priority(items[index].priority)
                     Spacer(minLength: 0)
                     if store.focus != nil {
@@ -46,20 +45,9 @@ struct AttentionPanel: View {
                     }
                     if ids.count > 1 {
                         arrow(-1, index, ids)
-                        Text("\(index + 1)/\(ids.count)").font(.caption.monospacedDigit()).foregroundStyle(Palette.fine)
+                        Text("\(index + 1)/\(ids.count)").scaledFont(.caption.monospacedDigit()).foregroundStyle(Palette.fine)
                             .accessibilityLabel("第 \(index + 1) 件，共 \(ids.count) 件")
                         arrow(1, index, ids)
-                    }
-                    if case .question(let question, _) = items[index],
-                       HireRequest(question: question.question) == nil,
-                       CapabilityRequest(question: question.question) == nil,
-                       DeviceRequest(question: question.question) == nil {
-                        Button { store.dismiss(question) } label: {
-                            Label("跳过", systemImage: "xmark").font(.callout)
-                        }
-                        .buttonStyle(SoftButton()).fixedSize()
-                        .disabled(store.locked || store.collecting.contains(question.id))
-                        .help("关闭这条问题，不回答，也不让员工继续执行")
                     }
                 }.lineLimit(1).frame(height: 24)
                 GeometryReader { geo in
@@ -89,11 +77,9 @@ struct AttentionPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: ids) { old, next in
             if let expanded, !next.contains(expanded) { self.expanded = nil }
-            if let selection, !next.contains(selection) || (selection == old.first && drafts.isEmpty && expanded == nil) {
+            if let selection, !next.contains(selection) || (selection == old.first && store.classicRails.answers.isEmpty && expanded == nil) {
                 self.selection = next.first
             }
-            let open = Set(store.workspace.openDecisions.map(\.id))
-            drafts = drafts.filter { open.contains($0.key) }
         }
         .popover(isPresented: $showingTip) {
             focusArea.padding(14).frame(width: 380).background(Palette.paper)
@@ -107,7 +93,7 @@ struct AttentionPanel: View {
         let label = direction < 0 ? "上一件" : "下一件"
         return Button { move(to: index + direction, in: ids) } label: {
             Image(systemName: direction < 0 ? "chevron.left" : "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .scaledFont(.system(size: 11, weight: .semibold))
                 .frame(width: 23, height: 23).background(Palette.tan, in: RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.plain).disabled(!ids.indices.contains(index + direction))
             .accessibilityLabel(label).help(label + "，也可以左右滑动")
@@ -125,7 +111,7 @@ struct AttentionPanel: View {
         case .normal: ("普通", Palette.blue)
         case .suggestion: ("建议", Palette.fine)
         }
-        return Text(title).font(.caption.weight(.medium)).foregroundStyle(color)
+        return Text(title).scaledFont(.caption.weight(.medium)).foregroundStyle(color)
             .padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.1), in: Capsule())
     }
 
@@ -145,7 +131,7 @@ struct AttentionPanel: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: text).fontWeight(.medium).lineLimit(4).multilineTextAlignment(.leading)
-                Label(action, systemImage: "arrow.up.right.square").font(.callout).foregroundStyle(Palette.blue)
+                Label(action, systemImage: "arrow.up.right.square").scaledFont(.callout).foregroundStyle(Palette.blue)
                     .layoutPriority(1)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
                 .background(Palette.tan.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
@@ -153,16 +139,7 @@ struct AttentionPanel: View {
     }
 
     private func summary(_ item: AttentionEvent) -> String {
-        switch item {
-        case .question(let decision, _):
-            let text = HireRequest(question: decision.question)?.notice ?? CapabilityRequest(question: decision.question)?.notice ?? decision.question
-            return "\(decision.employee) · \(text)"
-        case .failure(let notice): return "执行失败 · \(notice.title)\n\(notice.problem)"
-        case .project(let item): return (item.stage == .deciding ? "等待立项 · " : "阶段收尾 · ") + item.title
-        case .memory(let item): return "共享记忆 · \(item.text)"
-        case .lesson(let role, let item): return "\(role.shortName) 的经验 · \(item.text)"
-        case .proposal: return "给成员设置备用 AI 吗？"
-        }
+        item.summary
     }
 
     @ViewBuilder private func card(_ event: AttentionEvent, full: Bool) -> some View {
@@ -177,10 +154,7 @@ struct AttentionPanel: View {
                 if full { SkillCard(store: store, decision: item, skill: skill) }
                 else { preview(summary(event), action: "查看工作方法") { expanded = event.id } }
             } else {
-                DecisionCard(store: store, decision: item, reply: Binding(
-                    get: { drafts[item.id] ?? "" },
-                    set: { drafts[item.id] = $0.isEmpty ? nil : $0 }
-                ))
+                DecisionCard(store: store, decision: item)
             }
         case .failure(let notice):
             VStack(alignment: .leading, spacing: 7) {
@@ -198,7 +172,7 @@ struct AttentionPanel: View {
                 let cause = store.routines.first { $0.id == notice.routine }?.cause ?? StopCause.classify(notice.problem)
                 Text("\(cause.what)。\(cause.advice)").fixedSize(horizontal: false, vertical: true)
                 Text(notice.problem).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
-                Text("\(notice.created.formatted()) · 已尝试 \(notice.tries) 次").font(.caption).foregroundStyle(Palette.fine)
+                Text("\(notice.created.formatted()) · 已尝试 \(notice.tries) 次").scaledFont(.caption).foregroundStyle(Palette.fine)
                 Button("立即重试") { store.retryRoutine(notice) }.buttonStyle(SoftButton(strong: true))
             }.card(0.75)
         case .project(let item):
@@ -213,7 +187,7 @@ struct AttentionPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(item.employee) 建议写入全公司记忆").fontWeight(.semibold)
                 Text(verbatim: item.text).fixedSize(horizontal: false, vertical: true)
-                Text("批准后相关岗位可按需查阅，制度与红线随变化同步。").font(.caption).foregroundStyle(Palette.fine)
+                Text("批准后相关岗位可按需查阅，制度与红线随变化同步。").scaledFont(.caption).foregroundStyle(Palette.fine)
                 HStack(spacing: 8) {
                     Button("批准") { store.curate { try $0.approve(item) } }.buttonStyle(SoftButton(strong: true))
                     Button("改后批准…") { expanded = nil; memory = item }.buttonStyle(SoftButton())
@@ -224,10 +198,10 @@ struct AttentionPanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(role.shortName) 想记住一条经验").fontWeight(.semibold)
                 Text(verbatim: item.text).fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: "依据你说的：「\(item.quote)」").font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "依据你说的：「\(item.quote)」").scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 Text(item.project == nil ? "确认后，\(role.shortName) 以后每次任务都照做，换 AI 工具也不会忘。可在员工资料里修改或删除。"
                      : "确认后，\(role.shortName) 在这个项目的任务里都照做。可在员工资料里修改或删除。")
-                    .font(.caption).foregroundStyle(Palette.fine)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine)
                 HStack(spacing: 8) {
                     Button("记住") { store.curate { $0.confirm(item, of: role) } }.buttonStyle(SoftButton(strong: true))
                     Button("不采用", role: .destructive) { store.curate { $0.drop(item, of: role) } }.buttonStyle(SoftButton())
@@ -244,7 +218,7 @@ struct AttentionPanel: View {
             let advice = store.review(for: options)
             if let focus = advice?.chosen ?? options.first {
                 HStack {
-                    Text("今日建议").font(.headline)
+                    Text("今日建议").scaledFont(.headline)
                     Spacer()
                     if !store.planningOptions(options).isEmpty {
                         Button(store.planningBrief ? "秘书正在统筹…" : advice == nil ? "请秘书统筹" : "重新统筹") {
@@ -256,9 +230,9 @@ struct AttentionPanel: View {
                 }
                 VStack(alignment: .leading, spacing: 9) {
                     if let name = focus.project {
-                        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.blue)
+                        Text(name).scaledFont(.subheadline.weight(.semibold)).foregroundStyle(Palette.blue)
                     }
-                    Text(focus.title).font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text(focus.title).scaledFont(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
                     Text(focus.why).fixedSize(horizontal: false, vertical: true)
                     if let advice {
                         Text("秘书建议 · \(advice.reason)\n\(advice.next)").fixedSize(horizontal: false, vertical: true)
@@ -268,7 +242,7 @@ struct AttentionPanel: View {
                 }.card(0.75)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("今天没有其他建议").font(.system(size: 15, weight: .semibold))
+                    Text("今天没有其他建议").scaledFont(.system(size: 15, weight: .semibold))
                     Text("项目、客户或账目有变化时会更新，也可以直接在群聊里派活。").foregroundStyle(Palette.fine)
                 }.card()
             }
@@ -352,21 +326,68 @@ struct AttentionPanel: View {
     }
 }
 
-/// A question from a member, answered in place.
-private struct DecisionCard: View {
+extension AttentionEvent {
+    var summary: String {
+        switch self {
+        case .question(let decision, _): "\(decision.employee) · \(decision.notice)"
+        case .failure(let notice): "执行失败 · \(notice.title)\n\(notice.problem)"
+        case .project(let item): (item.stage == .deciding ? "等待立项 · " : "阶段收尾 · ") + item.title
+        case .memory(let item): "共享记忆 · \(item.text)"
+        case .lesson(let role, let item): "\(role.shortName) 的经验 · \(item.text)"
+        case .proposal: "给成员设置备用 AI 吗？"
+        }
+    }
+}
+
+/// The approval or question a reply brought, right under it in the chat.
+struct ChatDecision: View {
     let store: AppStore
     let decision: Decision
-    @Binding var reply: String
+    /// The reply above is open in full, so its last line already shows the question.
+    let asked: Bool
 
     var body: some View {
+        if let request = DeviceRequest(question: decision.question) { DeviceApproval(store: store, decision: decision, request: request) }
+        else if let hire = HireRequest(question: decision.question) { HireCard(store: store, decision: decision, hire: hire) }
+        else if let skill = CapabilityRequest(question: decision.question) { SkillCard(store: store, decision: decision, skill: skill) }
+        else { DecisionCard(store: store, decision: decision, asked: asked) }
+    }
+}
+
+/// A question from a member, answered in place.
+struct DecisionCard: View {
+    let store: AppStore
+    let decision: Decision
+    var asked = false
+    private var reply: String {
+        get { store.classicRails.answers[decision.id] ?? "" }
+        nonmutating set { store.classicRails.answers[decision.id] = newValue.isEmpty ? nil : newValue }
+    }
+
+    var body: some View {
+        let busy = store.collecting.contains(decision.id)
+        let goAhead = decision.asksGoAhead
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let role = store.workspace.employees.first(where: { $0.id == decision.employeeID }) { Portrait(role: role, edge: 22) }
-                Text("\(decision.employee) 问你").foregroundStyle(Palette.blue).fontWeight(.medium).lineLimit(1)
+                Text(asked ? "等你决定" : "\(decision.employee) 问你").foregroundStyle(Palette.blue).fontWeight(.medium).lineLimit(1)
                 Spacer()
+                if !goAhead {
+                    Button("跳过") { skip() }.buttonStyle(.link).disabled(store.locked || busy)
+                        .help("关闭这条问题，不回答，也不让员工继续执行")
+                }
             }
-            Text(verbatim: decision.question).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            if store.collecting.contains(decision.id) {
+            if !asked {
+                Text(verbatim: decision.question).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            if goAhead {
+                HStack(spacing: 8) {
+                    Button(Decision.goAhead) { if store.answer(decision, with: Decision.goAhead) { reply = "" } }
+                        .buttonStyle(SoftButton(strong: true)).help("回答并让成员继续")
+                    Button("先不做") { skip() }.buttonStyle(SoftButton()).help("关闭这条问题，员工不会继续执行")
+                }.disabled(store.locked || busy)
+            }
+            if busy {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在查公开资料…").foregroundStyle(Palette.fine) }
             } else { ForEach(decision.options, id: \.self) { option in
                 Button { store.answer(decision, with: option) } label: { Text(verbatim: option)
@@ -376,13 +397,15 @@ private struct DecisionCard: View {
                     .buttonStyle(.plain).help("回答并让成员继续：\(option)")
             } }
             HStack(spacing: 6) {
-                TextField("或写下你的决定", text: $reply).textFieldStyle(.roundedBorder).onSubmit(send)
-                Button("回答", action: send).disabled(store.collecting.contains(decision.id) || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                TextField(goAhead || !decision.options.isEmpty ? "或写下你的决定" : "写下你的决定", text: Binding(get: { reply }, set: { reply = $0 }))
+                    .textFieldStyle(.roundedBorder).onSubmit(send)
+                Button("回答", action: send).disabled(busy || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }.card(0.75)
+        }.card(0.75).accessibilityIdentifier("decision-\(decision.id)")
     }
 
     private func send() { if store.answer(decision, with: reply) { reply = "" } }
+    private func skip() { store.dismiss(decision); reply = "" }
 }
 
 /// What a method does, in full, before it is approved.
@@ -396,9 +419,9 @@ struct SkillText: View {
             Text(verbatim: skill.purpose).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             (Text("触发词：").bold() + Text(verbatim: skill.triggers.joined(separator: "、"))).fixedSize(horizontal: false, vertical: true)
             Text("只会\(skill.effects.map(\.label).joined(separator: "、"))，不会增加成员的权限。\(skill.needs.isEmpty ? "" : "你提供：\(skill.needs.joined(separator: "；"))")")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             ForEach(store.workspace.clashes(of: skill), id: \.self) { item in
-                Text("\(item)，说到这个词时秘书可能要问你派给谁。").font(.caption).foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true)
+                Text("\(item)，说到这个词时秘书可能要问你派给谁。").scaledFont(.caption).foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true)
             }
             Button(reading ? "收起工作方法" : "查看工作方法") { reading.toggle() }.buttonStyle(.link)
             if reading { MarkdownReply(skill.guide).equatable().padding(10).background(Palette.rule.opacity(0.08), in: RoundedRectangle(cornerRadius: 8)) }
@@ -421,8 +444,8 @@ struct SkillCard: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(skill.name).font(.system(size: 15, weight: .semibold))
-                    Text("\(improves ? "改进\(skill.duty)能力" : "\(skill.duty)新能力") · 等你同意").font(.caption).foregroundStyle(Palette.blue)
+                    Text(skill.name).scaledFont(.system(size: 15, weight: .semibold))
+                    Text("\(improves ? "改进\(skill.duty)能力" : "\(skill.duty)新能力") · 等你同意").scaledFont(.caption).foregroundStyle(Palette.blue)
                 }
                 Spacer()
                 Button("不要") { store.dismiss(decision) }.buttonStyle(.link)
@@ -430,7 +453,7 @@ struct SkillCard: View {
             if improves { Text("会替换现在的「\(skill.name)」，旧版本保留，可以随时换回。").foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true) }
             SkillText(store: store, skill: skill)
             Button(improves ? "同意替换" : "同意，马上启用") { store.approveSkill(decision) }.buttonStyle(SoftButton(strong: true)).disabled(revising)
-            if revising { Text("\(decision.employee)正在处理任务，完成后再确认。").font(.caption).foregroundStyle(Palette.fine) }
+            if revising { Text("\(decision.employee)正在处理任务，完成后再确认。").scaledFont(.caption).foregroundStyle(Palette.fine) }
             else {
                 HStack(spacing: 6) {
                     TextField("或告诉\(writer?.shortName ?? "TA")怎么改", text: $reply).textFieldStyle(.roundedBorder).onSubmit(send)
@@ -460,15 +483,15 @@ struct HireCard: View {
             HStack(spacing: 9) {
                 Portrait(index: hire.avatar, edge: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(hire.name).font(.system(size: 15, weight: .semibold))
-                    Text("新员工 · 等你确认上岗").font(.caption).foregroundStyle(Palette.blue)
+                    Text(hire.name).scaledFont(.system(size: 15, weight: .semibold))
+                    Text("新员工 · 等你确认上岗").scaledFont(.caption).foregroundStyle(Palette.blue)
                 }
                 Spacer()
                 Button("不录用") { store.dismiss(decision) }.buttonStyle(.link)
             }
             (Text("岗位职责：").bold() + Text(verbatim: hire.job)).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             Text("\(hire.engine.rawValue)\(hire.backup.map { "，备用 \($0.rawValue)（同样权限）" } ?? "") · \(hire.access.label) · \(URL(fileURLWithPath: decision.project).lastPathComponent)\(hire.lead.map { " · 上级 \($0)" } ?? "")")
-                .font(.caption).foregroundStyle(hire.access == .workspaceWrite ? alertOrange : Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(hire.access == .workspaceWrite ? alertOrange : Palette.fine).fixedSize(horizontal: false, vertical: true)
             Button(reading ? "收起配置文件" : "查看配置文件") { reading.toggle() }.buttonStyle(.link)
             if reading { MarkdownReply(hire.handbook).equatable().padding(10).background(Palette.rule.opacity(0.08), in: RoundedRectangle(cornerRadius: 8)) }
             if taken { Text("已有同名员工，请先修改姓名。").foregroundStyle(alertOrange) }
@@ -480,7 +503,7 @@ struct HireCard: View {
                     store.employees.editing = form
                 }.buttonStyle(SoftButton()).disabled(revising).help("打开员工窗口，改好再保存")
             }
-            if revising { Text("\(decision.employee)正在处理任务，完成后再确认。").font(.caption).foregroundStyle(Palette.fine) }
+            if revising { Text("\(decision.employee)正在处理任务，完成后再确认。").scaledFont(.caption).foregroundStyle(Palette.fine) }
             else {
                 HStack(spacing: 6) {
                     TextField("或告诉\(writer?.shortName ?? "HR")怎么改", text: $reply).textFieldStyle(.roundedBorder).onSubmit(send)

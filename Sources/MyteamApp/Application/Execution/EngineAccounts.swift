@@ -3,8 +3,6 @@ import Foundation
 import MyteamCore
 
 extension AppStore {
-    var membersWithoutBackup: [Role] { active.filter { workspace.roles[$0]?.engine != .claude && workspace.roles[$0]?.backups.isEmpty != false } }
-
     func setNote(_ note: CursorNote?, key:String) {
         guard key == cursorNoteKey, status[.cursor] == "已登录" else { return }
         cursorNote = note

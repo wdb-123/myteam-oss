@@ -5,8 +5,10 @@ import MyteamCore
 /// several times per update just to find the smallest window size.
 struct WorkbenchWindow: View {
     let store: DemoStore
+    @AppStorage(TextScale.key) private var textScale = 1.0
     var body: some View {
         GeometryReader { area in Workbench(store: store).frame(width: area.size.width, height: area.size.height) }
+            .textScaleRoot(textScale)
     }
 }
 
@@ -26,18 +28,23 @@ struct Workbench: View {
     @State var desktop = DesktopPresentation()
     @State var shown: [String: Int] = [:]
     @State var showAccount = false
+    @State var showTokens = false
     static let messagePage = 12
     static let memberPage = 6
+    /// Replies stop at a readable width, so a wide window centers the conversation.
+    static let columnWidth: CGFloat = 896
     var body: some View {
         VStack(spacing: 0) {
             if !desktop.active {
-                Scope { toolbar }
-                if let error = store.savingError { Text(error).foregroundStyle(.red).textSelection(.enabled) }
-                Divider().overlay(Palette.rule.opacity(0.24))
+                if !store.live {
+                    Scope { demoBar }
+                    Divider().overlay(Palette.rule.opacity(0.24))
+                }
+                if let error = store.savingError { Text(error).foregroundStyle(.red).textSelection(.enabled).padding(.horizontal, 18) }
             }
 
             if store.live {
-                ClassicDesk(store: store, compose: compose) {
+                ClassicDesk(store: store, actions: railActions, compose: compose) {
                     if store.classic { groupArea } else { liveDesk }
                 } pages: {
                     WorkspacePages(store: store, desktop: desktop, compose: compose) { recipientArea }
@@ -51,13 +58,13 @@ struct Workbench: View {
                 // Accessibility clients such as Feishu ask "what is under the pointer" on every move.
                 // SwiftUI answers by walking the whole window, chat history included, on the main
                 // thread, so every click in a sheet stalled. Hide the covered workbench while one is up.
-                .accessibilityHidden(store.expandedRole != nil || store.plan != nil || store.routineForm != nil || store.showHistory || store.showCapabilities)
+                .accessibilityHidden(store.expandedRole != nil || store.plan != nil || store.routineForm != nil || store.showHistory || store.showCapabilities || showTokens)
                 .environment(\.openURL, OpenURLAction { url in
-                    guard let code = PaperLink.identifier(url) else { return .systemAction }
+                    guard store.has(ResearchPlugin.id), let code = PaperLink.identifier(url) else { return .systemAction }
                     store.openPaperLink(code)
                     return .handled
                 })
-                .environment(\.paperActions, PaperActions(
+                .environment(\.paperActions, !store.has(ResearchPlugin.id) ? nil : PaperActions(
                     hasPDF: { code in store.papers.contains { $0.arxiv == code && $0.pdf != nil } },
                     download: { code in try await store.downloadPaperLink(code) }))
                 .background {
@@ -92,7 +99,7 @@ struct Workbench: View {
               }
             }
         }
-        .font(.system(size: 13))
+        .scaledFont(.system(size: 13))
         .foregroundStyle(Palette.ink)
         .background(Palette.canvas)
         .ignoresSafeArea(.container, edges: desktop.active ? .all : [])
@@ -124,65 +131,30 @@ struct Workbench: View {
         .sheet(item: $store.editing) { form in EmployeeEditor(store: store, form: form) }
         .sheet(isPresented: $store.editingSecretary) { SecretaryEditor(store: store) }
         .sheet(isPresented: $showAccount) { AccountPanel() }
+        .sheet(isPresented: $showTokens) { TokenSheet(store: store) }
         .alert("Myteam", isPresented: Binding(get: { store.warning != nil }, set: { if !$0 { store.warning = nil } })) {
             Button("好") { store.warning = nil }
         } message: { Text(store.warning ?? "") }
     }
 
-    var toolbar: some View {
+    /// Only the demo has a top bar. The live workbench keeps everything in the left rail.
+    var demoBar: some View {
         HStack(spacing: 8) {
-            Text("Myteam").font(.system(size: 16, weight: .semibold))
-            // The tabs are offered the free width before the spacer, so they fold into a menu only when they truly do not fit.
-            if store.live { WorkspaceNavigation(store: store) { voice.stop(); inputFocused = false }.layoutPriority(1) }
+            Text("Myteam").scaledFont(.system(size: 16, weight: .semibold))
             Spacer(minLength: 4)
-            if store.live {
-                let focused = store.classicRails.focused
-                MessageBell(store: store, recording: voice.active)
-                AIStatusButton(store: store)
-                Scope {
-                    if RemoteControl.shared.enabled, case .authorization = RemoteControl.shared.status {
-                        Button { showAccount = true } label: {
-                            Label("恢复手机连接", systemImage: "iphone.badge.exclamationmark")
-                        }.help("手机遥控正在等待钥匙串授权，点击恢复原有配对")
-                    }
-                }
-                Menu {
-                    Section("团队") {
-                        Button { store.showCapabilities = true } label: { Label("岗位能力", systemImage: "wrench.and.screwdriver") }
-                        Button { store.editingSecretary = true } label: { Label("秘书设置…", systemImage: "person.crop.circle") }.disabled(store.plan != nil)
-                    }
-                    Section("工作台") {
-                        Button { store.classicRails.focused.toggle() } label: {
-                            Label(focused ? "退出专注" : "专注 · 隐藏两侧栏", systemImage: focused ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        }.accessibilityIdentifier("focus-chat")
-                        Button { voice.stop(); store.classic.toggle() } label: {
-                            Label(store.classic ? "切换为简洁风格" : "切换为经典风格", systemImage: "rectangle.3.group")
-                        }
-                        Menu {
-                            Button { store.browse() } label: { Label("Codex 历史对话", systemImage: "bubble.left.and.bubble.right") }
-                            Button { store.backup() } label: { Label("备份团队数据…", systemImage: "externaldrive.badge.plus") }
-                        } label: { Label("历史与备份", systemImage: "archivebox") }
-                        Button { store.switchMode(false) } label: { Label("看看演示", systemImage: "play.circle") }
-                            .disabled(store.running || voice.active)
-                    }
-                    Section("帮助") {
-                        Button { MyteamGuide.open() } label: { Label("使用说明", systemImage: "book") }
-                        Link(destination: MyteamGuide.feedback) { Label("反馈问题", systemImage: "bubble.left") }
-                    }
-                    Section("账号") {
-                        Button { showAccount = true } label: { Label("Myteam 账号…", systemImage: "person.crop.circle.badge.checkmark") }
-                    }
-                } label: { Label("设置", systemImage: "gearshape") }.fixedSize().help("团队、专注、工作台风格、历史与备份、账号")
-            } else {
-                Label("演示模式 · 不会调用 AI", systemImage: "circle.dotted").foregroundStyle(Palette.fine)
-                Button("回到我的团队") { store.switchMode(true) }.disabled(store.running || voice.active)
-                    .help(store.running ? "演示任务结束后可返回" : "演示和真实项目的记录独立保存")
-                Button("填入示例") { store.draft = store.example; store.demoChatExpanded = true; inputFocused = true }
-                    .disabled(!store.draft.isEmpty)
-                    .buttonStyle(.bordered)
-            }
+            Label("演示模式 · 不会调用 AI", systemImage: "circle.dotted").foregroundStyle(Palette.fine)
+            Button("回到我的团队") { store.switchMode(true) }.disabled(store.running || voice.active)
+                .help(store.running ? "演示任务结束后可返回" : "演示和真实项目的记录独立保存")
+            Button("填入示例") { store.draft = store.example; store.demoChatExpanded = true; inputFocused = true }
+                .disabled(!store.draft.isEmpty)
+                .buttonStyle(.bordered)
         }
-        .padding(.horizontal, 18).frame(height: store.live ? 52 : 44)
+        .padding(.horizontal, 18).frame(height: 44)
+    }
+
+    private var railActions: RailActions {
+        RailActions(leaveComposer: { voice.stop(); inputFocused = false }, stopVoice: { voice.stop() }, recording: { voice.active },
+                    showAccount: { showAccount = true }, showTokens: { showTokens = true })
     }
 
     var rendering: Bool { CommandLine.arguments.contains(where:{ $0.hasPrefix("--render-") }) }
@@ -197,17 +169,17 @@ struct Workbench: View {
                         Portrait(role: role, edge: edge, running: store.animating(role))
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 5) {
-                                Text(role.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                Text(role.title).scaledFont(.system(size: 14, weight: .semibold)).lineLimit(1)
                                 Spacer(minLength: 3)
                                 Circle().fill(running ? Palette.blue : Palette.fine.opacity(0.45)).frame(width: 6, height: 6)
-                                Text(running ? "运行中" : "空闲").font(.system(size: 11)).foregroundStyle(running ? Palette.blue : Palette.fine).fixedSize()
-                                Image(systemName: "bubble.left").font(.system(size: 11)).foregroundStyle(Palette.fine).padding(.leading, 3)
+                                Text(running ? "运行中" : "空闲").scaledFont(.system(size: 11)).foregroundStyle(running ? Palette.blue : Palette.fine).fixedSize()
+                                Image(systemName: "bubble.left").scaledFont(.system(size: 11)).foregroundStyle(Palette.fine).padding(.leading, 3)
                             }
                             Text(store.live ? state.directory.map { "\(state.engine.rawValue) · \(URL(fileURLWithPath: $0).lastPathComponent)" } ?? role.responsibility : role.responsibility)
-                                .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                                .scaledFont(.system(size: 13, weight: .medium)).lineLimit(1)
                             Text(store.live && state.directory == nil ? "＋ 选择项目目录" : state.preview)
-                                .font(.system(size: 13)).foregroundStyle(Palette.fine).lineLimit(1)
-                            if !state.pending.isEmpty { Text("排队 \(state.pending.count) 项").font(.caption) }
+                                .scaledFont(.system(size: 13)).foregroundStyle(Palette.fine).lineLimit(1)
+                            if !state.pending.isEmpty { Text("排队 \(state.pending.count) 项").scaledFont(.caption) }
                         }
                     }
                     .padding(.horizontal, 10)
@@ -224,13 +196,14 @@ struct Workbench: View {
         }
     }
 
+    /// One sheet of paper: the messages, and the message box inside it at the same reading width.
     var liveDesk: some View {
-        VStack(spacing: 12) {
-            chatPage
+        VStack(spacing: 0) {
+            groupHeader
+            GeometryReader { area in Scope { conversation(height: area.size.height) }.frame(width: area.size.width, height: area.size.height) }
             Scope { recipientArea }.disabled(!store.showingChat)
-                .background(Palette.paper, in: RoundedRectangle(cornerRadius: 10))
-                .overlay { RoundedRectangle(cornerRadius: 10).stroke(Palette.rule.opacity(0.75)).allowsHitTesting(false) }
-        }
+        }.clipShape(RoundedRectangle(cornerRadius: 10)).background(Palette.paper, in: RoundedRectangle(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).stroke(Palette.rule.opacity(0.3)).allowsHitTesting(false) }
     }
 
     /// Puts prepared text in the composer, unless the user is in the middle of something.
@@ -243,14 +216,6 @@ struct Workbench: View {
         store.filterGroup(nil)
         store.draft = text
         inputFocused = true
-    }
-
-    var chatPage: some View {
-        VStack(spacing: 0) {
-            groupHeader
-            GeometryReader { area in Scope { conversation(height: area.size.height) }.frame(width: area.size.width, height: area.size.height) }
-        }.clipShape(RoundedRectangle(cornerRadius: 10)).background(Palette.paper, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).stroke(Palette.rule.opacity(0.45)).allowsHitTesting(false) }
     }
 
     var center: some View {
@@ -266,7 +231,7 @@ struct Workbench: View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Image(systemName: "book.closed").foregroundStyle(Palette.fine)
-                Text("成果预览").font(.system(size: 14, weight: .semibold))
+                Text("成果预览").scaledFont(.system(size: 14, weight: .semibold))
                 Spacer()
                 if let file = store.selectedFile {
                     Button { store.export(file) } label: { Label("导出", systemImage: "square.and.arrow.up") }
@@ -281,7 +246,7 @@ struct Workbench: View {
             Divider().overlay(Palette.rule.opacity(0.28))
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("文件").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 6)
+                    Text("文件").scaledFont(.system(size: 13, weight: .semibold)).padding(.horizontal, 6)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 3) {
                             ForEach(store.files) { file in
@@ -299,17 +264,17 @@ struct Workbench: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if let file = store.selectedFile {
-                            Label(file.title, systemImage: "list.clipboard").font(.system(size: 18, weight: .semibold))
-                            Text(file.filename).font(.system(size: 11, design: .monospaced)).foregroundStyle(Palette.fine)
+                            Label(file.title, systemImage: "list.clipboard").scaledFont(.system(size: 18, weight: .semibold))
+                            Text(file.filename).scaledFont(.system(size: 11, design: .monospaced)).foregroundStyle(Palette.fine)
                             Divider()
                             if file.filename.hasSuffix(".md") { MarkdownReply(file.body, directory:store.workspace.roles[file.role]?.directory) }
-                            else { Text(verbatim:file.body).textSelection(.enabled).font(.system(size:12,design:.monospaced)) }
+                            else { Text(verbatim:file.body).textSelection(.enabled).scaledFont(.system(size:12,design:.monospaced)) }
                         } else if let current = store.currentFileRole {
-                            Label("\(current.title) · 暂无回报", systemImage: "tray").font(.headline)
+                            Label("\(current.title) · 暂无回报", systemImage: "tray").scaledFont(.headline)
                             Text("完成任务后，在这里查看全文或导出 Markdown。").foregroundStyle(Palette.fine)
                             Button("打开员工窗口") { store.expandedRole = current }
                         } else {
-                            Label("团队成果", systemImage: "tray").font(.headline)
+                            Label("团队成果", systemImage: "tray").scaledFont(.headline)
                             Text("此处保留历史报告，新回复请在团队群聊中查看。").foregroundStyle(Palette.fine)
                         }
                     }

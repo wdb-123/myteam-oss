@@ -69,6 +69,7 @@ enum ResearchFiling {
 
 extension AppStore {
     func showResearch() {
+        guard canOpen(.research) else { return }
         navigate(to: .research)
         fillResearchLibrary()
     }

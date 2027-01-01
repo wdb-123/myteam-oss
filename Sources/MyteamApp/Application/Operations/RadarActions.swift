@@ -6,7 +6,7 @@ import MyteamRadar
 
 /// Customer radar: sales reads public posts and scores them; the user decides and replies in person.
 extension AppStore {
-    func showRadar() { navigation.openRadar() }
+    func showRadar() { if canOpen(.customers) { navigation.openRadar() } }
     var radar: Radar { business.radar ?? Radar() }
     /// The daily search of versions before batch search, until the settings are saved again.
     var radarRoutine: Routine? { radar.routine.flatMap { id in routines.first { $0.id == id } } }

@@ -16,6 +16,7 @@ import os
         store.filterGroup(nil)
         let rails = store.classicRails
         rails.measuring = true
+        rails.rightCollapsed = false
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: WorkbenchWindow(store: store).environment(\.scenePhase, .active).environment(\.colorScheme, .light))
         window.alphaValue = 0.02; window.ignoresMouseEvents = true; window.orderFrontRegardless()

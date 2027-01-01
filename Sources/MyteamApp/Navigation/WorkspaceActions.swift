@@ -13,11 +13,12 @@ extension AppStore {
     var showingChat: Bool { navigation.showingChat }
     var onDesk: Bool { navigation.onDesk }
 
-    func navigate(to page: Page) { navigation.select(page) }
+    func navigate(to page: Page) { if canOpen(page) { navigation.select(page) } }
     func returnToChat() { navigate(to: .desk) }
-    func openDesktop(for member: Role? = nil) { navigation.openDesktop(for: member) }
+    func openDesktop(for member: Role? = nil) { if canOpen(.desktops) { navigation.openDesktop(for: member) } }
 
     func openStudio(project: UUID? = nil, member: Role? = nil) {
+        guard canOpen(.studio) else { return }
         if !navigation.openStudio(project: project, member: member, busy: studioBusy) {
             warning = "宣发任务正在执行，已返回当前作品。请在完成后再切换。"
         }

@@ -38,7 +38,7 @@ struct AccountsEditor: View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text("\(key) · 团队经营（元）").font(.title2.bold())
+            Text("\(key) · 团队经营（元）").scaledFont(.title2.bold())
             Text("按同一月度口径录入。个人验收额、获客额和节省工时不再累计到收入。").foregroundStyle(Palette.fine)
             Form {
                 TextField("月度利润目标",text:$target,prompt:Text("目标经营结余"))
@@ -71,7 +71,7 @@ struct AccountsEditor: View {
                     }.padding(2)
                 }.frame(height:min(150,CGFloat(lines.count) * 30 + 4))
             }
-            Text("空白代表未知。经营结余为管理口径，不等于现金流或税后净利润。").font(.callout)
+            Text("空白代表未知。经营结余为管理口径，不等于现金流或税后净利润。").scaledFont(.callout)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()

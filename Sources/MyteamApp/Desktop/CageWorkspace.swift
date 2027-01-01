@@ -18,11 +18,11 @@ struct CageWorkspace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: "shippingbox").font(.title2).foregroundStyle(Palette.blue)
+                Image(systemName: "shippingbox").scaledFont(.title2).foregroundStyle(Palette.blue)
                     .frame(width: 38, height: 38).background(Palette.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Claude Code 虚拟环境").font(.headline)
-                    Text("Cage · 在本机 Debian 虚拟机中运行").font(.callout).foregroundStyle(Palette.fine)
+                    Text("Claude Code 虚拟环境").scaledFont(.headline)
+                    Text("Cage · 在本机 Debian 虚拟机中运行").scaledFont(.callout).foregroundStyle(Palette.fine)
                 }
                 Spacer()
                 Button(expanded ? "收起" : "连接设置") {
@@ -40,7 +40,7 @@ struct CageWorkspace: View {
                         mark("虚拟机", state.guest)
                         mark("网络", state.online)
                         mark("Claude Code", state.step == .connected)
-                    }.font(.callout)
+                    }.scaledFont(.callout)
                 }
                 if activity != nil {
                     HStack {
@@ -65,9 +65,9 @@ struct CageWorkspace: View {
                     }
                 }
                 Text("Cage 本机账户用于解锁环境，可选「记住我」或在支持的设备上使用 Touch ID。Claude 授权在 Cage 内完成。")
-                    .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 Text("在聊天模型或员工「执行工具」里选 Claude Code，即通过 Cage 运行。聊天使用专用空目录，同一环境内的项目共用系统和账号。")
-                    .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
         }
         .foregroundStyle(Palette.ink).card()

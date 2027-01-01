@@ -11,6 +11,7 @@ struct ChatReply: View, Equatable {
     var branchRun: UUID? = nil
     var retryID: UUID? = nil
     var retry: (() -> Void)? = nil
+    @Environment(\.textScale) private var textScale
     @State private var hovering = false
     @State private var copied = false
     var openReport: (() -> Void)? = nil
@@ -46,13 +47,13 @@ struct ChatReply: View, Equatable {
     var body: some View {
         let preview = Self.preview(source)
         VStack(alignment: .leading, spacing: 8) {
-            if expanded, preview != nil, let prose = ReplyDocument.parse(source).longProse {
+            if expanded, preview != nil, let prose = ReplyDocument.parse(source).longProse(textScale) {
                 LongReplyText(text: prose)
             } else if expanded, preview != nil {
                 let document = ReplyDocument.parse(source)
                 let markdown = MarkdownReply(source, directory: directory)
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(document.chatParts) { part in
+                    ForEach(document.chatParts(textScale)) { part in
                         if let page = part.page {
                             ChatPageView(page: page)
                         } else {
@@ -64,10 +65,10 @@ struct ChatReply: View, Equatable {
                 MarkdownReply(expanded ? source : preview ?? source, directory: directory).equatable()
                 if !expanded, preview != nil {
                     Button { toggled = true } label: { Label("展开全文", systemImage: "chevron.down") }
-                        .buttonStyle(.link).font(.callout)
+                        .buttonStyle(.link).scaledFont(.callout)
                 }
             }
-            if let meta { Text(verbatim: meta).font(.caption).foregroundStyle(Palette.fine.opacity(0.8)) }
+            if let meta { Text(verbatim: meta).scaledFont(.caption).foregroundStyle(Palette.fine.opacity(0.8)) }
             if !source.isEmpty || retryID != nil || reportRun != nil || branchRun != nil {
                 ScrollView(.horizontal) {
                     HStack(spacing: 4) {
@@ -128,7 +129,7 @@ struct ChatReply: View, Equatable {
 
 private struct ReplyIconStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 13))
+        configuration.label.scaledFont(.system(size: 13))
             .frame(width: 26, height: 22).contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.5 : 1)
     }

@@ -18,7 +18,7 @@ struct SSHManagerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label(editing ? "授权项目使用 SSH" : "SSH 主机", systemImage: "terminal").font(.title3.bold())
+                Label(editing ? "授权项目使用 SSH" : "SSH 主机", systemImage: "terminal").scaledFont(.title3.bold())
                 Spacer()
                 if !editing {
                     Button("添加主机…") {
@@ -43,10 +43,10 @@ struct SSHManagerSheet: View {
                 }))
                 Text(shareMac ? "新任务自动接入，切换工具无需重新授权。即使本机项目只读，员工也能按远端账号的权限读写和执行命令，包括工程外的文件。下方配置仅用于固定工程，移除配置不会阻止直接连接。" :
                      "Codex、Claude · Cage 和 Cursor 可通过 Myteam 连接下方配置的项目主机。")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Toggle("自动接入独立 Cage Claude", isOn: Binding(get: { standalone.enabled }, set: { standalone.setEnabled($0) }))
                 Text(standalone.enabled ? standalone.status : "为 Cage 当前和后续账号接入共享项目记忆。开启全员 Mac SSH 后，独立窗口也可执行远程命令。")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             if editing {
@@ -76,14 +76,14 @@ struct SSHManagerSheet: View {
                         Text(draft.terminalEnabled ? "直接修改真实文件，命令按 SSH 账号权限执行，也可访问工程目录之外的内容。" :
                              draft.directMode ? "直接修改远端 Git 工作树，保留旧副本供对照。" :
                              "在独立副本中修改 Python 和 C++ 源码，原工程保持不变。")
-                            .font(.caption).fixedSize(horizontal: false, vertical: true)
+                            .scaledFont(.caption).fixedSize(horizontal: false, vertical: true)
                     } else {
                         TextField("单文件授权", text: Binding(get: { draft.developmentFile ?? "" },
                             set: { draft.developmentFile = $0.isEmpty ? nil : $0 }), prompt: Text("选填 Python 相对路径，留空仅检查"))
                     }
                     TextField("检查 TCP 端口", text: $port, prompt: Text("可选，1–65535"))
                 }
-                Text(shareMac ? "项目配置只固定工程和检查项，不限制共用 Mac SSH 的访问。" : "请先在 Mac 终端核对主机指纹并配置密钥登录。移除后可停止后续访问。").font(.callout)
+                Text(shareMac ? "项目配置只固定工程和检查项，不限制共用 Mac SSH 的访问。" : "请先在 Mac 终端核对主机指纹并配置密钥登录。移除后可停止后续访问。").scaledFont(.callout)
                 HStack {
                     Spacer()
                     Button("保存并授权") { authorize() }.buttonStyle(.borderedProminent)
@@ -101,7 +101,7 @@ struct SSHManagerSheet: View {
                     }
                 }.frame(height: 265)
             }
-            if !notice.isEmpty { Text(notice).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+            if !notice.isEmpty { Text(notice).scaledFont(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(22).frame(width: 610)
         .onAppear { do { hosts = try ProjectSSH.load() } catch { notice = error.localizedDescription } }
@@ -124,7 +124,7 @@ struct SSHManagerSheet: View {
     private func entry(_ host: ProjectSSH) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(host.name).font(.headline)
+                Text(host.name).scaledFont(.headline)
                 Text(host.expectedHost).foregroundStyle(.secondary)
                 Spacer()
                 if host.terminalEnabled { Button("任务与日志") { monitoring = host } }
@@ -158,7 +158,7 @@ struct SSHManagerSheet: View {
             if let last = try? String(contentsOf: host.receipt, encoding: .utf8) {
                 Text("最近操作 · \(last)").foregroundStyle(.secondary)
             }
-        }.font(.callout)
+        }.scaledFont(.callout)
     }
 
     private func authorize() {
@@ -216,7 +216,7 @@ private struct SSHJobsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label(host.name + " · 远程任务", systemImage: "terminal").font(.headline)
+                Label(host.name + " · 远程任务", systemImage: "terminal").scaledFont(.headline)
                 Spacer()
                 Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -224,27 +224,27 @@ private struct SSHJobsSheet: View {
                 List(jobs, selection: $selected) { job in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(job.label.isEmpty ? job.job : job.label).lineLimit(1).truncationMode(.middle)
-                        Text(status(job) + " · " + job.owner).font(.caption)
+                        Text(status(job) + " · " + job.owner).scaledFont(.caption)
                         Text(Date(timeIntervalSince1970: Double(job.started)), format: .dateTime.month().day().hour().minute().second())
-                            .font(.caption).foregroundStyle(.secondary)
+                            .scaledFont(.caption).foregroundStyle(.secondary)
                     }.tag(job.job)
                 }.frame(width: 210)
                 VStack(alignment: .leading) {
                     if let detail, detail.id == selected {
                         HStack {
-                            Text(status(detail) + " · " + detail.owner).font(.headline)
+                            Text(status(detail) + " · " + detail.owner).scaledFont(.headline)
                             Spacer()
                             Toggle("跟随输出", isOn: $follow)
                             if detail.active && detail.status != "stopping" {
                                 Button("停止任务", role: .destructive) { stopping = detail }
                             }
                         }
-                        Text(detail.id).font(.caption.monospaced()).textSelection(.enabled)
+                        Text(detail.id).scaledFont(.caption.monospaced()).textSelection(.enabled)
                     }
                     ScrollViewReader { proxy in
                         ScrollView {
                             Text(verbatim: log.isEmpty ? (selected == nil ? (loaded ? "请选择任务" : "正在连接…") : "等待输出…") : log)
-                                .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                                .scaledFont(.system(.callout, design: .monospaced)).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Color.clear.frame(height: 1).id("tail")
                         }
@@ -256,7 +256,7 @@ private struct SSHJobsSheet: View {
             if !listError.isEmpty || !notice.isEmpty || !stopError.isEmpty {
                 Text([stopError, notice, listError].first { !$0.isEmpty } ?? "").foregroundStyle(.orange)
             }
-            Text(loaded && jobs.isEmpty ? "暂无任务" : "显示运行中和最近的 60 项。关闭窗口后，远端任务继续运行。").font(.caption)
+            Text(loaded && jobs.isEmpty ? "暂无任务" : "显示运行中和最近的 60 项。关闭窗口后，远端任务继续运行。").scaledFont(.caption)
         }
         .padding(20).frame(width: 830, height: 510)
         .task { await refreshList() }

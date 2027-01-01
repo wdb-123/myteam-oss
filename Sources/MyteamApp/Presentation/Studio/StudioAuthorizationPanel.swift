@@ -9,7 +9,7 @@ struct StudioAuthorizationPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:13) {
             HStack {
-                Text("代发授权 · \(studio.provider.rawValue)").font(.title2.bold())
+                Text("代发授权 · \(studio.provider.rawValue)").scaledFont(.title2.bold())
                 Spacer()
                 Button("完成") { studio.showAuth = false }.keyboardShortcut(.cancelAction)
             }

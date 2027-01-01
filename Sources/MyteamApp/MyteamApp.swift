@@ -150,9 +150,12 @@ struct MyteamApp: App {
                     Task { await store.keepConversations(atMostEvery: 5) }
                 }
         }
+        // No title bar text: the left rail carries the name, and 设置 shows the version.
+        .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .windowResizability(.contentMinSize)
         .commands {
+            TextScaleCommands()
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .help) {
                 Button("Myteam 使用说明") { MyteamGuide.open() }

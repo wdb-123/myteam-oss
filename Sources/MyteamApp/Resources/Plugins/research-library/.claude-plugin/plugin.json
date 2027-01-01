@@ -1,0 +1,14 @@
+{
+  "name": "research-library",
+  "displayName": "文献",
+  "version": "1.0.0",
+  "description": "论文库、PDF 阅读、翻译和解读，对话里的 arXiv 链接一键入库。",
+  "author": {
+    "name": "Myteam"
+  },
+  "license": "MIT",
+  "keywords": [
+    "research",
+    "papers"
+  ]
+}

@@ -91,7 +91,7 @@ struct DesktopCard: View {
                 .help(paired ? "查看桌面" : "配对后显示实时画面")
             HStack(spacing: 6) {
                 Image(systemName: icon).foregroundStyle(Palette.blue)
-                Text(profile.name).font(.headline).lineLimit(1)
+                Text(profile.name).scaledFont(.headline).lineLimit(1)
                 Spacer()
                 Menu {
                     if paired {
@@ -109,7 +109,7 @@ struct DesktopCard: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("\(profile.name) 更多操作")
             }
-            Text("\(profile.user)@\(profile.host)").font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+            Text("\(profile.user)@\(profile.host)").scaledFont(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(Palette.fine)
             HStack {
                 Label(owner ?? "未分配员工", systemImage: owner == nil ? "person.crop.circle.badge.questionmark" : "person.crop.circle")
@@ -148,14 +148,14 @@ struct DesktopCard: View {
             } else {
                 VStack(spacing: 6) {
                     if paired && status == nil { ProgressView().controlSize(.small) }
-                    else { Image(systemName: paired ? "eye.slash" : "link.badge.plus").font(.title3) }
-                    Text(caption).font(.caption).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    else { Image(systemName: paired ? "eye.slash" : "link.badge.plus").scaledFont(.title3) }
+                    Text(caption).scaledFont(.caption).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }.foregroundStyle(Palette.fine).padding(10)
             }
             VStack {
                 HStack {
                     Spacer()
-                    Text(badge).font(.caption2.weight(.semibold)).lineLimit(1).fixedSize()
+                    Text(badge).scaledFont(.caption2.weight(.semibold)).lineLimit(1).fixedSize()
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.thinMaterial, in: Capsule())
                 }
@@ -218,9 +218,9 @@ struct DesktopPairingSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(profile.host.isEmpty || step == .details ? "添加电脑" : "配对「\(profile.name)」").font(.title2.bold())
+                Text(profile.host.isEmpty || step == .details ? "添加电脑" : "配对「\(profile.name)」").scaledFont(.title2.bold())
                 Spacer()
-                Text(step == .details ? "第 1 步，共 2 步" : "第 2 步，共 2 步").font(.caption).foregroundStyle(Palette.fine)
+                Text(step == .details ? "第 1 步，共 2 步" : "第 2 步，共 2 步").scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if step == .run {
                 Picker("配对方式", selection: $method) {
@@ -239,7 +239,7 @@ struct DesktopPairingSheet: View {
                 HStack { ProgressView().controlSize(.small); Text(working) }
             }
             if !message.isEmpty {
-                Text(message).foregroundStyle(alertOrange).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Text(message).foregroundStyle(alertOrange).scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 if step == .run && working == nil {
@@ -286,18 +286,18 @@ struct DesktopPairingSheet: View {
                 }
             }.textFieldStyle(.roundedBorder)
             Text("下一步只需连接一次：输入对方账户密码由 Myteam 自动安装，或请对方运行一条命令。以后都免密连接。")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
         }
     }
 
     private var automatic: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(profile.user)@\(profile.host) · SSH \(String(profile.sshPort))").font(.callout.monospaced())
+            Text("\(profile.user)@\(profile.host) · SSH \(String(profile.sshPort))").scaledFont(.callout.monospaced())
             SecureField("对方账户的登录密码", text: $password).textFieldStyle(.roundedBorder)
                 .onSubmit(automate).disabled(working != nil)
             Text("这台 Mac 已能用自己的 SSH 密钥登录对方时，打开这一步就会自动配对，不用输入。否则输入一次密码：只用于这一次登录，不会保存。Myteam 自动识别系统并安装受限的专用密钥，之后免密连接。首次连接会请你核对一次对方的 SSH 主机指纹。")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
-            Text(requirement).font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+            Text(requirement).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -311,7 +311,7 @@ struct DesktopPairingSheet: View {
             stepRow(2, "粘贴并运行下面的命令。它只把这台 Mac 的公钥加入对方账户，不含任何密码。")
             ScrollView {
                 Text(command.isEmpty ? "正在生成这台电脑的专用密钥…" : command)
-                    .font(.caption.monospaced()).textSelection(.enabled)
+                    .scaledFont(.caption.monospaced()).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8)
             }.frame(height: 120).background(Color.black.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
             HStack {
@@ -320,13 +320,13 @@ struct DesktopPairingSheet: View {
                     NSPasteboard.general.setString(command, forType: .string)
                     copied = true
                 }.disabled(command.isEmpty)
-                Text(note).font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(note).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
             stepRow(3, "运行完会显示 12 位配对码。请对方念给你或发给你，填在这里：")
             TextField("例如 AB12-CD34-EF56", text: $code).textFieldStyle(.roundedBorder)
-                .font(.body.monospaced()).onSubmit(finish).disabled(working != nil)
+                .scaledFont(.body.monospaced()).onSubmit(finish).disabled(working != nil)
             Text("配对码来自对方电脑的 SSH 主机密钥，用来确认 Myteam 连的正是那台电脑。之后连接都不需要再确认，可在卡片菜单里随时撤销。")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -348,7 +348,7 @@ struct DesktopPairingSheet: View {
 
     private func stepRow(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(n)").font(.caption.bold()).frame(width: 18, height: 18)
+            Text("\(n)").scaledFont(.caption.bold()).frame(width: 18, height: 18)
                 .background(Palette.blue.opacity(0.14), in: Circle())
             Text(text).fixedSize(horizontal: false, vertical: true)
         }

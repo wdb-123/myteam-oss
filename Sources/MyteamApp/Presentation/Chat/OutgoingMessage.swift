@@ -45,7 +45,7 @@ struct OutgoingMessage: View {
                 let preview = previewLimit.map { String(text.prefix($0)) } ?? (expanded ? text : folded ?? text)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: previewLimit != nil && preview != text ? preview + "…（仅预览开头，复制可获取全文）" : preview)
-                        .font(.system(size: 14)).lineSpacing(4)
+                        .scaledFont(.system(size: 14)).lineSpacing(4)
                         .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                         .padding(.horizontal, 15).padding(.vertical, 11)
                         .background(Palette.tan.opacity(0.45), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -70,7 +70,7 @@ struct OutgoingMessage: View {
                                 .opacity(hovering || copied ? 1 : 0)
                         }
                         if folded != nil { ExpandMessageButton(expanded: $expanded) }
-                    }.font(.caption).foregroundStyle(Palette.fine).padding(.leading, 4)
+                    }.scaledFont(.caption).foregroundStyle(Palette.fine).padding(.leading, 4)
                 }
             }
             .contentShape(Rectangle())

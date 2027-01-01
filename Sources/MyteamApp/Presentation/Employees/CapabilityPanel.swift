@@ -19,7 +19,7 @@ struct CapabilityPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("岗位能力").font(.title3.weight(.semibold))
+                Text("岗位能力").scaledFont(.title3.weight(.semibold))
                 Spacer()
                 if store.live {
                     Menu("能力管理") {
@@ -63,7 +63,7 @@ struct CapabilityPanel: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let skill = store.importing {
                         VStack(alignment: .leading, spacing: 9) {
-                            Text("导入「\(skill.name)」给\(skill.duty)岗位？").font(.system(size: 15, weight: .semibold))
+                            Text("导入「\(skill.name)」给\(skill.duty)岗位？").scaledFont(.system(size: 15, weight: .semibold))
                             SkillText(store: store, skill: skill)
                             HStack(spacing: 8) {
                                 Button("同意，马上启用") { if store.adoptSkill(skill) { store.importing = nil } }.buttonStyle(SoftButton(strong: true))
@@ -76,7 +76,7 @@ struct CapabilityPanel: View {
                             let sources = CollectRequest.Source.allCases
                             let available = sources.filter { !$0.needsKey || store.keyedSources.contains($0) }.count
                             HStack {
-                                Label("信息来源", systemImage: showSources ? "chevron.down" : "chevron.right").font(.headline)
+                                Label("信息来源", systemImage: showSources ? "chevron.down" : "chevron.right").scaledFont(.headline)
                                 Text("需求与付费调研 · \(available)/\(sources.count) 可用").foregroundStyle(Palette.fine)
                                 Spacer()
                                 Text(showSources ? "收起" : "配置密钥").foregroundStyle(Palette.blue)
@@ -87,7 +87,7 @@ struct CapabilityPanel: View {
                     ForEach(duties, id: \.self) { duty in section(duty) }
                 }.padding(1)
             }
-        }.padding(18).font(.system(size: 13)).background(Palette.canvas).foregroundStyle(Palette.ink)
+        }.padding(18).scaledFont(.system(size: 13)).background(Palette.canvas).foregroundStyle(Palette.ink)
     }
 
     private func section(_ duty: String) -> some View {
@@ -96,7 +96,7 @@ struct CapabilityPanel: View {
         let ready = store.workspace.capabilities.filter { $0.available(to: duty) && $0.stage == .ready }.count
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(duty).font(.system(size: 15, weight: .semibold))
+                Text(duty).scaledFont(.system(size: 15, weight: .semibold))
                 let names = member == nil ? "还没有成员" : members.map(\.shortName).joined(separator: "、")
                 Text(names).foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle).help(names)
                 Spacer()
@@ -138,7 +138,7 @@ struct CapabilityPanel: View {
     private func stoppedRow(_ item: CapabilityVersion) -> some View {
         HStack(spacing: 8) {
             Text(CapabilityRequest(question: item.text)?.name ?? "").fontWeight(.semibold)
-            Text("已停用").font(.caption).foregroundStyle(Palette.fine)
+            Text("已停用").scaledFont(.caption).foregroundStyle(Palette.fine)
             Spacer()
             Button("启用") { store.useSkill(item.number, of: item.module) }.buttonStyle(SoftButton())
         }.foregroundStyle(Palette.fine)
@@ -188,8 +188,8 @@ struct CapabilityPanel: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     Text(item.name).fontWeight(.semibold)
-                    Text(item.stage == .ready ? "可用" : "待建设").font(.caption).foregroundStyle(item.stage == .ready ? moneyGreen : Palette.fine)
-                    if let version = item.version { Text("团队自建 · 第 \(version) 版").font(.caption).foregroundStyle(Palette.blue) }
+                    Text(item.stage == .ready ? "可用" : "待建设").scaledFont(.caption).foregroundStyle(item.stage == .ready ? moneyGreen : Palette.fine)
+                    if let version = item.version { Text("团队自建 · 第 \(version) 版").scaledFont(.caption).foregroundStyle(Palette.blue) }
                 }
                 Text(item.purpose).fixedSize(horizontal: false, vertical: true)
                 if !item.needs.isEmpty {
@@ -199,7 +199,7 @@ struct CapabilityPanel: View {
             }
             Spacer(minLength: 0)
             versions(item)
-            if item.id == "content-publish" {
+            if item.id == "content-publish", store.has(BusinessPlugin.id) {
                 Button("打开宣发中心") {
                     store.showCapabilities = false
                     DispatchQueue.main.async { store.openStudio(member: member) }

@@ -7,7 +7,7 @@ struct StudioDistributionPanel: View {
 
     var body: some View {
         HStack {
-            Label("公众号、小红书、视频号",systemImage:"square.stack").font(.headline)
+            Label("公众号、小红书、视频号",systemImage:"square.stack").scaledFont(.headline)
             Spacer()
         }
         if studio.draft.project != nil {
@@ -29,7 +29,7 @@ struct StudioDistributionPanel: View {
         }.card()
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text("一键发布").font(.headline)
+                Text("一键发布").scaledFont(.headline)
                 Spacer()
                 if !studio.accounts.storedDomestic.isEmpty {
                     Button("载入国内授权") {
@@ -55,7 +55,7 @@ struct StudioDistributionPanel: View {
         }.card()
         if studio.titled && studio.canDistribute { HStack {
             VStack(alignment:.leading,spacing:4) {
-                Text("人工发布").font(.headline)
+                Text("人工发布").scaledFont(.headline)
                 Text("选择平台后复制文案并打开创作中心，由你手动发布。").foregroundStyle(Palette.fine)
             }
             Spacer()

@@ -31,7 +31,7 @@ struct SkillYieldPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("技能用量与收益").font(.title3.bold())
+                Text("技能用量与收益").scaledFont(.title3.bold())
                 Spacer()
                 Picker("岗位", selection: $duty) {
                     Text("全部岗位").tag("")
@@ -54,14 +54,14 @@ struct SkillYieldPanel: View {
             } else {
                 skillDetails
             }
-        }.font(.system(size: 13)).padding(18).frame(width: 660, height: 525)
+        }.scaledFont(.system(size: 13)).padding(18).frame(width: 660, height: 525)
         .background(Palette.canvas).foregroundStyle(Palette.ink)
         .sheet(item: $selected) { SkillYieldEditor(store: store, item: $0) }
     }
 
     @ViewBuilder private var skillDetails: some View {
         if let projectID {
-            Text(store.projects.first { $0.id == projectID }?.title ?? "项目任务").font(.headline)
+            Text(store.projects.first { $0.id == projectID }?.title ?? "项目任务").scaledFont(.headline)
         } else {
             Picker("记录", selection: $review) {
             Text("HR 对照评测").tag(true)
@@ -94,16 +94,16 @@ struct SkillYieldPanel: View {
                             Text(key).lineLimit(2)
                             Spacer()
                             Text("\(stats.measuredTokens) token · \(stats.confirmed)/\(stats.count) 次 · " + (stats.perThousand.map { $0.formatted(.number.precision(.fractionLength(2))) + " 元/千 token" } ?? "待核实"))
-                        }.font(.caption)
+                        }.scaledFont(.caption)
                     }
                 }
                 ForEach(entries) { entry in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.date.formatted(date: .numeric, time: .shortened) + " · " + entry.model).font(.caption).foregroundStyle(Palette.fine)
+                        Text(entry.date.formatted(date: .numeric, time: .shortened) + " · " + entry.model).scaledFont(.caption).foregroundStyle(Palette.fine)
                         if let test = entry.comparison {
                             Text("\(test.duty) · \(test.name)　\(test.baseline)/8 → \(test.trial)/8").bold()
                             Text(test.recommendation)
-                            Text(test.report.replacingOccurrences(of: "## Token 用量\n", with: "")).font(.caption).textSelection(.enabled)
+                            Text(test.report.replacingOccurrences(of: "## Token 用量\n", with: "")).scaledFont(.caption).textSelection(.enabled)
                         } else {
                             HStack {
                                 Text(entry.duty + " · " + entry.label).bold()
@@ -112,11 +112,11 @@ struct SkillYieldPanel: View {
                                     Button(entry.yuan.map { $0.formatted() + " 元 · 修改" } ?? "登记收益") { selected = entry }
                                 }
                             }
-                            if let text = projectLabel(entry) { Text(text).font(.caption) }
+                            if let text = projectLabel(entry) { Text(text).scaledFont(.caption) }
                             if let record = store.workspace.runs.last(where: { $0.id == entry.id }) {
                                 Text(record.instruction).lineLimit(2)
                             }
-                            Text(entry.usage.map { $0.detail + " token" } ?? (entry.review ? "未进行完整对照" : "用量未知")).font(.caption)
+                            Text(entry.usage.map { $0.detail + " token" } ?? (entry.review ? "未进行完整对照" : "用量未知")).scaledFont(.caption)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).card(0.75)
                 }

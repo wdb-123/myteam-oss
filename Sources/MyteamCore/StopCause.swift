@@ -50,7 +50,7 @@ public enum StopCause: String, Codable, Sendable, CaseIterable {
         case .unresponsive: "在「AI 状态」看看工具是否正常，再点下方「重试」。"
         case .network: "检查网络或代理后点「重试」。"
         case .signedOut: "在终端或「AI 状态」重新登录这个工具，再点「重试」。"
-        case .quota: "等额度恢复，或在员工「编辑」里设置备用引擎。"
+        case .quota: "等额度恢复，或在「AI 状态」登录另一个工具，以后会自动接手。"
         case .setup: "按原文提示补好设置后点「重试」。"
         case .noReply: "点「重试」再做一次。"
         case .failed: "看一下原文，再点下方「重试」。"
@@ -64,6 +64,29 @@ public enum StopCause: String, Codable, Sendable, CaseIterable {
         return note.isEmpty ? .owner : .replaced
     }
 
+    /// False when the cause sits in the project, the attachments or Myteam itself: another tool would hit the same wall.
+    public static func anotherToolHelps(_ message: String) -> Bool {
+        !["正在写入这个项目", "项目写入锁", "附件", "读写授权目录无效", "项目目录", "会话引用", "参考会话", "同步记录", "会话来源冲突",
+          "读取接口未安装", "日志超出限制", "员工记录已变更", "无法转交给", "未转交"].contains { message.contains($0) }
+    }
+
+    /// How the chat names the reason when another tool takes over.
+    public var handoverReason: String {
+        switch self {
+        case .quota: "额度已用完"
+        case .unresponsive: "没有回应"
+        case .network: "连不上网络"
+        case .signedOut: "登录失效"
+        case .setup: "环境没有准备好"
+        case .noReply: "没有返回正文"
+        default: "执行出错"
+        }
+    }
+
+    /// The tool itself seems down, so the next tasks are spared the same wait. A CLI that exits with an error
+    /// rarely says whether it was the network or the sign-in, so that counts too.
+    public var affectsTool: Bool { [.unresponsive, .network, .signedOut, .setup, .failed].contains(self) }
+
     /// Reads a failure message. Silence is checked before sign-in, because the stall message
     /// also tells the owner to check the sign-in.
     public static func classify(_ message: String) -> StopCause {
@@ -72,7 +95,8 @@ public enum StopCause: String, Codable, Sendable, CaseIterable {
         if any(["中途停下", "上次退出时", "未收到结果"]) { return .interrupted }
         if any(["额度", "quota", "usage limit", "rate limit"]) { return .quota }
         if any(["没有回应", "未返回首条事件", "没有新进度", "超时", "超过本次执行时限", "at capacity", "timed out", "reconnecting"]) { return .unresponsive }
-        if text.contains("cage"), any(["配置网络", "出口检查"]) { return .setup }
+        if text.contains("cage"), any(["配置网络", "出口检查", "环境未就绪"]) { return .setup }
+        if text.contains("cage"), any(["正在准备环境"]) { return .network }
         if any(["登录态不可用", "未登录", "重新登录", "登录失效", "not logged in", "unauthorized", "401"]) { return .signedOut }
         if any(["连不上网络", "网络不可用", "网络错误", "无法连接", "network", "econn", "enotfound"]) { return .network }
         if any(["不在团队", "缓存区", "绑定项目", "没有派出", "选择项目", "授权", "重新选择", "重新关联"]) { return .setup }

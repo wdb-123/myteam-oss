@@ -69,6 +69,7 @@ extension DemoStore {
         var skipping = after != nil
         let filter = String(query.prefix(100)).trimmingCharacters(in: .whitespacesAndNewlines)
         if literature {
+            guard has(ResearchPlugin.id) else { throw ClientError("这台 Mac 没有安装「文献」插件，请在插件市场安装。") }
             for paper in ResearchLibrary.filter(papers, tag: nil, query: filter) where paper.pdf != nil || paper.arxiv != nil {
                 let id = "paper-" + paper.id.uuidString
                 let subtitle = paper.arxiv.map { "arXiv " + $0 } ?? paper.employee

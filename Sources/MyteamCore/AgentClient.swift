@@ -400,7 +400,8 @@ public struct AgentClient: Sendable {
             .init("web", web ? Self.webGuidance : "", stable: chat, retired: "本轮不提供联网检索。"),
             .init("rules", """
             \(canSSH ? "本次授权包含 myteam_ssh 列出的远程工程与对应操作。以当前工具返回的权限为准。" : (desktop == nil ? "不操作外部系统。" : "只按用户指示操作已授权的 Mac 应用。"))不读取凭证。不足以验证时说明原因。先给简短结论，再给依据。
-            如需交付图片、GIF 或视频且有写入权限，将成品保存到授权项目目录中。回复中用 ![简短说明](<项目内相对路径>) 引用实际文件，便于在对话内预览。不要捏造文件或链接。
+            结果直接写在对话回复里。只有用户在本轮明确要文件（例如「生成 Word」「导出表格」「写成文档」），或任务步骤写明要交付文件时，才新建文档。不要主动生成报告、总结、方案、清单、计划等文件，也不要把回复另存一份。修改项目代码、配置和测试不受此限。
+            用户要图片、GIF 或视频且有写入权限时，将成品保存到授权项目目录中。回复中用 ![简短说明](<项目内相对路径>) 引用实际文件，便于在对话内预览。不要捏造文件或链接。
             撰写财报、市场或成本分析时，优先用 Markdown 标题和一段核心结论。有可比数据时用标准 Markdown 表格，首列填期间或类别，其余列每列一个指标，表头标明单位。时间用 2025、2025 Q1 或 2025-01 等明确格式，按时间升序。缺失写“未披露”，不补造数据。列出来源，分开实际值和预测值。用户指定其他格式时遵循用户要求。
             """),
             .init("material", assignment.context.map { "【项目资料】\n\($0)\n【项目资料结束】" } ?? "", retired: "此前提供的【项目资料】已撤下，不再适用。"),
@@ -633,7 +634,7 @@ public struct AgentClient: Sendable {
                 if thread != nil, (log + engine.adapter.failure(raw)).localizedCaseInsensitiveContains("no conversation found") {
                     throw ClientError("Cage 找不到原会话。本机会话不会自动导入，请新建会话后重试。")
                 }
-                throw ClientError("Cage 内的 Claude Code 未完成任务。请检查「电脑」中的登录、网络和项目权限，未切换到本机。")
+                throw ClientError("Cage 内的 Claude Code 未完成任务。请检查「设备管理」中的登录、网络和项目权限，未切换到本机。")
             }
             let output = String(decoding: raw, as: UTF8.self)
             let hint = (log + output).contains("Workspace Trust Required")

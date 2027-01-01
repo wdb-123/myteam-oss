@@ -32,7 +32,7 @@ extension LaunchMyteam {
             let owner = try! desk.saveEmployee(member)
             desk.locate = { $0 == .claude ? claude : nil }
             desk.signedIn = { $0 == .claude }
-            desk.status = [.codex: "未登录", .claude: "已登录"]
+            desk.status = [.codex: "未登录", .claude: "未登录"]
             let pinned = ModelChoice(engine: .codex, id: "missing")
             let stopped = try! desk.commit { state in
                 let run = state.projects.submit("继续离线交接测试", to: owner, choice: pinned)[0]
@@ -42,6 +42,7 @@ extension LaunchMyteam {
             desk.draft = "保持草稿"
             desk.retryReply(stopped, role: owner)
             guard let retry = desk.plan, let rerouted = retry.selecting(.claude) else { fatalError("offline retry is stuck") }
+            desk.status[.claude] = "已登录"
             desk.leftOut = [owner.id: [79]]
             desk.plan = rerouted
             precondition(desk.leftOut[owner.id] == [79] && desk.availableEngine(for: rerouted.assignments[0]) == .claude)
@@ -82,6 +83,39 @@ extension LaunchMyteam {
             _ = try! desk.remoteDispatch(request, to: owner.id)
             for _ in 0..<200 where desk.running { try? await Task.sleep(for: .milliseconds(50)) }
             precondition(prompt("claude").contains("market-217") && !prompt("claude").contains("unrelated-402"))
+            // A tool that fails for any reason of its own hands the task on, also when the owner picked it for this message.
+            let down = script("codex-down", #"echo '{"type":"turn.failed","error":{"message":"stream error: network unreachable"}}'; exit 1"#)
+            desk.locate = { $0 == .codex ? down : $0 == .claude ? claude : nil }
+            desk.status = [.codex: "已登录", .claude: "已登录"]
+            func deliver(_ text: String, _ choice: ModelChoice?) async {
+                let before = desk.workspace.runs.count
+                desk.filterGroup(owner)
+                desk.chooseModel(choice)
+                desk.draft = text
+                desk.send()
+                for _ in 0..<400 where desk.running || desk.workspace.runs.count == before { try? await Task.sleep(for: .milliseconds(50)) }
+            }
+            await deliver("把首页文案改短", ModelChoice(engine: .codex))
+            precondition(count("codex-down") == 1 && desk.workspace.runs.last?.engine == .claude && desk.workspace.runs.last?.outcome == .completed, "picked tool failed: \(String(describing: desk.workspace.runs.last))")
+            precondition(prompt("claude").contains("由你接着做完") && prompt("claude").contains("已经完成的不要重做"), "the next tool checks before repeating")
+            precondition(desk.workspace.roles[owner]?.engine == .codex && desk.runCoordinator.isUnwell(.codex))
+            await deliver("再改短一点", nil)
+            precondition(count("codex-down") == 1 && desk.workspace.runs.last?.outcome == .completed, "a tool that just failed is not tried first again")
+            // A plugin's skill goes along with the task that names it, and with no other.
+            do {
+                try await desk.pluginHost.review(PluginPackageChecks.sample)
+                try desk.pluginHost.install()
+            } catch { fatalError("sample plugin: \(error.localizedDescription)") }
+            await deliver("/quick-notes:tidy 牛奶 skill-318", nil)
+            precondition(desk.workspace.runs.last?.outcome == .completed && prompt("claude").contains("## 插件技能")
+                         && prompt("claude").contains("要整理的内容：牛奶 skill-318"), "a called skill reaches the tool")
+            await deliver("标题再短一点", nil)
+            precondition(!prompt("claude").contains("插件技能"), "a skill is not kept for later tasks")
+            let lost = script("claude-down", "exit 1")
+            desk.locate = { $0 == .codex ? down : $0 == .claude ? lost : nil }
+            await deliver("换个标题", ModelChoice(engine: .codex))
+            precondition(desk.workspace.runs.last?.outcome == .stopped && count("claude-down") == 1, "each tool gets one try")
+            desk.chooseModel(nil)
             await desk.shutdown()
             try! FileManager.default.removeItem(at: dir.appendingPathComponent("claude.count"))
             print("PASS: offline retry, manual one-off switch, stale sheet, phone backup without primary CLI")
@@ -97,22 +131,23 @@ extension LaunchMyteam {
         form.access = .workspaceWrite
         func settle() async { for _ in 0..<200 where store.running { try? await Task.sleep(for:.milliseconds(50)) } }
         let dev = try! store.saveEmployee(form)
-        precondition(store.aiSummary.text == "2 个 AI 可用" && store.membersWithoutBackup == [dev])
+        precondition(store.aiSummary.text == "2 个 AI 可用")
         store.filterGroup(dev)
         store.draft = "做登录页"
         store.send()
         await settle()
-        precondition(store.workspace.roles[dev]?.retry != nil && count("claude") == 0, "no consent, no change of tool")
+        precondition(store.workspace.runs.last?.engine == .claude && store.workspace.runs.last?.outcome == .completed && count("claude") == 1,
+                     "a tool out of quota hands over without any setup")
+        precondition(prompt("claude").contains(DeviceRequest.guidance))
         form = store.form(for:dev)
         form.backups = [BackupEngine(engine:.cursor,write:true),BackupEngine(engine:.claude,write:true)]
         try! store.saveEmployee(form)
-        store.draft = "做登录页"
+        store.draft = "登录页加上找回密码"
         store.send()
         await settle()
         precondition(store.workspace.runs.last?.engine == .claude && store.workspace.runs.last?.outcome == .completed, "stand-in did not finish")
         precondition(prompt("claude").contains("对话交接") && prompt("claude").contains("从中断处继续"), "conversation missing")
         precondition(store.workspace.roles[dev]?.engine == .codex && store.workspace.roles[dev]?.access == .workspaceWrite)
-        precondition(prompt("claude").contains(DeviceRequest.guidance))
         precondition(store.health(.codex) == .empty && store.aiSummary.text == "Codex 额度用完", store.aiSummary.text)
         store.status[.codex] = "未登录"
         precondition(store.aiSummary.text == "Codex 需要登录")
@@ -207,6 +242,19 @@ extension LaunchMyteam {
         precondition(prompt("claude").contains("当前可用的来源：Hacker News、GitHub，") && !prompt("claude").contains("{来源}"), "source names")
         let question = reopened.workspace.openDecisions.first { $0.employeeID == owner.id }!
         precondition(CollectRequest(question:question.question) != nil && log.asked == 0, "searched before approval")
+        // The question is answered in the chat, so the rail does not repeat it and the bell jumps there.
+        let bell = reopened.attentionEvents.first { if case .question(let item, _) = $0 { item.id == question.id } else { false } }!
+        precondition(!reopened.railEvents.contains { $0.id == bell.id }, "question shown twice")
+        reopened.openChat(nil)
+        reopened.classicRails.rightCollapsed = true
+        reopened.navigate(to: .projects)
+        reopened.revealNotification(bell.id)
+        precondition(reopened.onDesk && reopened.groupFilter == owner && reopened.classicRails.rightCollapsed
+                     && reopened.classicRails.askTarget == question.id && reopened.unreadTarget == reopened.workspace.asking(question)?.id, "jump to question")
+        reopened.openToday()
+        precondition(!reopened.classicRails.rightCollapsed, "today opens the rail")
+        reopened.classicRails.rightCollapsed = true
+        (reopened.classicRails.askTarget, reopened.unreadTarget) = (nil, nil)
         precondition(reopened.answer(question,with:CollectRequest.approve))
         for _ in 0..<100 where reopened.collecting.contains(question.id) { try? await Task.sleep(for:.milliseconds(20)) }
         precondition(log.asked == 1 && reopened.warning != nil && reopened.workspace.openDecisions.contains { $0.id == question.id }, "empty result must stay open")

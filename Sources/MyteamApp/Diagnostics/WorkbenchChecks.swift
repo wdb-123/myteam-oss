@@ -145,6 +145,7 @@ extension LaunchMyteam {
         await verifyResponsiveRestore()
         await verifyPersistence(in: dir)
         await verifyStudioSession(in: dir)
+        await PluginPackageChecks.verify(in: dir)
         await verifySecretary(in: dir)
         let fixture = AppStore(storage: dir.appendingPathComponent("device-fixture.sqlite3"))
         await verifyCodexQuota(fixture)
@@ -170,6 +171,30 @@ extension LaunchMyteam {
                 fixture.returnToChat()
                 precondition(fixture.onDesk && fixture.classicRails.centerWidth(1410) == width)
             }
+            // Every optional page belongs to one plugin. Uninstalling leaves the records and every entry leads to the market.
+            let (people, papers) = (fixture.customers, fixture.papers)
+            for plugin in PluginCatalog.all {
+                let id = plugin.manifest.id
+                // Opening the library starts filing papers; a busy plugin refuses to go.
+                for _ in 0..<200 where plugin.busy(fixture) != nil { try? await Task.sleep(for: .milliseconds(20)) }
+                fixture.navigate(to: plugin.pages[0].page)
+                precondition(fixture.uninstallPlugin(id) && !fixture.has(id) && fixture.onDesk, "uninstall \(id)")
+                for item in plugin.pages {
+                    fixture.returnToChat()
+                    item.open(fixture)
+                    precondition(fixture.activePage == .plugins && fixture.settings.marketFocus == id, "missing \(item.title)")
+                }
+                precondition(!fixture.plugins.contains { $0.manifest.id == id } && !fixture.uninstallPlugin(id))
+                fixture.installPlugin(id)
+                plugin.pages[0].open(fixture)
+                precondition(fixture.has(id) && fixture.activePage == plugin.pages[0].page, "reinstall \(id)")
+                fixture.returnToChat()
+            }
+            precondition(fixture.customers == people && fixture.papers == papers, "uninstall keeps records")
+            precondition(Set(PluginCatalog.all.flatMap(\.pages).map(\.page)).count == PluginCatalog.all.flatMap(\.pages).count)
+            fixture.studioBusy = true
+            precondition(!fixture.uninstallPlugin(BusinessPlugin.id) && fixture.has(BusinessPlugin.id) && fixture.warning != nil, "busy plugin stays")
+            (fixture.studioBusy, fixture.warning) = (false, nil)
             let project = UUID()
             fixture.openStudio(project: project)
             let studioID = fixture.studio.id
@@ -205,7 +230,7 @@ extension LaunchMyteam {
         precondition(store.groupFilter == employee && store.draft == "保留对话" && !store.running)
         store.filterGroup(nil)
         print("PASS: desktop navigation preserves the selected employee and draft")
-        // `/desktop` opens and closes the remote mode without touching any real computer or model.
+        // `/desktop` opens and closes the remote viewer without touching any real computer.
         let savedFixture = DesktopPanel.fixture
         var linux = DesktopProfile()
         linux.name = "4090 测试"
@@ -213,16 +238,16 @@ extension LaunchMyteam {
         linux.user = "gpu"
         linux.os = .linux
         DesktopPanel.fixture = [linux]
-        RemoteDesktopMode.stand = { ScriptedOperatorModel([]) }
+        RemoteDesktopMode.offline = true
         store.draft = "/desktop 4090"
         store.send()
-        precondition(store.remoteDesktop?.profile?.id == linux.id && store.remoteDesktop?.agent != nil && store.draft.isEmpty)
+        precondition(store.remoteDesktop?.profile?.id == linux.id && store.draft.isEmpty)
         store.draft = "/desktop"
         store.send()
         precondition(store.remoteDesktop == nil && store.draft.isEmpty)
-        RemoteDesktopMode.stand = nil
+        RemoteDesktopMode.offline = false
         DesktopPanel.fixture = savedFixture
-        print("PASS: /desktop opens a paired computer with the stand-in model and closes again")
+        print("PASS: /desktop opens a saved computer in the viewer and closes again")
         await verifyDesktopPresentation()
         store.toggleCache(employee)
         precondition(store.active.isEmpty && store.cached == [employee])

@@ -5,29 +5,35 @@ import Observation
 /// Local layout state, separate from the team's persisted business data.
 @MainActor @Observable final class ClassicRailState {
     var leftCollapsed = false
-    var rightCollapsed = false
+    /// Takes no room until 今日 or 待处理 in the left rail opens it.
+    var rightCollapsed = true
     var focused = false
     var notificationsOpen = true
     var notificationID: String?
+    /// A question to scroll to in the chat.
+    var askTarget: UUID?
+    /// Half-written answers, kept while another chat or page is open.
+    var answers: [UUID: String] = [:]
     func leftWidth(_ width: CGFloat) -> CGFloat { min(264, max(218, width * 0.17)) }
     func rightWidth(_ width: CGFloat) -> CGFloat { min(326, max(282, width * 0.21)) }
     @ObservationIgnored var measuring = false
     @ObservationIgnored var measuredCenterWidth: CGFloat = 0
 
-    nonisolated static let foldedWidth: CGFloat = 28
+    /// The folded left rail keeps a strip of icons, so every page stays one click away.
+    nonisolated static let foldedWidth: CGFloat = 44
     nonisolated static let spacing: CGFloat = 10
     private static let readingWidth: CGFloat = 920
     func columns(_ width: CGFloat) -> (left: CGFloat, middle: CGFloat, right: CGFloat, gap: CGFloat) {
-        // One centered conversation layout. Only the restore handles differ.
+        // One centered conversation layout, with the same room on both sides of it.
         if focused || (leftCollapsed && rightCollapsed) {
-            let handle = focused ? 0 : Self.foldedWidth
-            let inset = max(16, handle + Self.spacing)
-            let middle = min(Self.readingWidth, max(1, width - 2 * inset))
-            return (handle, middle, handle, (width - middle) / 2 - handle)
+            let strip = Self.foldedWidth
+            let middle = min(Self.readingWidth, max(1, width - 2 * (strip + Self.spacing)))
+            return (strip, middle, strip, (width - middle) / 2 - strip)
         }
         let left = leftCollapsed ? Self.foldedWidth : leftWidth(width)
-        let right = rightCollapsed ? Self.foldedWidth : rightWidth(width)
-        return (left, max(1, width - left - right - 2 * Self.spacing), right, Self.spacing)
+        let right = rightCollapsed ? 0 : rightWidth(width)
+        // A folded right rail leaves no gap behind: its empty slot falls just outside the window's content.
+        return (left, max(1, width - left - right - (rightCollapsed ? 1 : 2) * Self.spacing), right, Self.spacing)
     }
 
     func centerWidth(_ width: CGFloat) -> CGFloat { columns(width).middle }
@@ -46,6 +52,7 @@ import Observation
 struct ClassicDesk<Chat: View, Pages: View>: View {
     @Environment(DesktopPresentation.self) private var desktop
     @Bindable var store: AppStore
+    let actions: RailActions
     let compose: (String) -> Void
     @ViewBuilder let chat: () -> Chat
     @ViewBuilder let pages: () -> Pages
@@ -58,26 +65,45 @@ struct ClassicDesk<Chat: View, Pages: View>: View {
             let left = rails.leftWidth(geo.size.width)
             let right = rails.rightWidth(geo.size.width)
             let standard = rails.columns(geo.size.width)
-            let reading = store.activePage == .research
+            let reading = store.plugins.flatMap(\.pages).contains { $0.wide && store.isOpen($0) }
             let hideRails = rails.focused || desktop.active || reading
-            let columns = reading || (hideRails && store.activePage == .desktops)
-                ? (left: CGFloat.zero, middle: geo.size.width, right: CGFloat.zero, gap: CGFloat.zero)
+            let wide = reading || (rails.focused && store.activePage == .desktops)
+            let strip = ClassicRailState.foldedWidth, space = ClassicRailState.spacing
+            let columns = desktop.active ? (left: CGFloat.zero, middle: geo.size.width, right: CGFloat.zero, gap: CGFloat.zero)
+                : wide ? (left: strip, middle: max(1, geo.size.width - strip - space), right: CGFloat.zero, gap: space)
                 : standard
             RailColumns(widths: [columns.left, columns.middle, columns.right],
                         height: geo.size.height, gap: columns.gap) {
-                StableRailSlot(left: true, collapsed: rails.leftCollapsed || hideRails, width: left, height: geo.size.height, toggle: { rails.toggle(left: true) }) {
-                    if store.classic { StaffRail(store: store) }
-                    else { Sidebar(store: store) }
-                }.hiddenInFocus(hideRails)
+                StableRailSlot(left: true, collapsed: rails.leftCollapsed || hideRails, width: left, height: geo.size.height, toggle: reading ? nil : {
+                    if rails.focused { rails.focused = false; if !rails.leftCollapsed { return } }
+                    rails.toggle(left: true)
+                }) {
+                    VStack(spacing: 8) {
+                        Text("Myteam").scaledFont(.system(size: 15, weight: .semibold))
+                            .padding(.leading, 8).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        Scope { WorkspaceNavigation(store: store, actions: actions, compact: false) }
+                        Group {
+                            if store.classic { StaffRail(store: store) }
+                            else { Sidebar(store: store) }
+                        }.frame(maxHeight: .infinity).padding(.top, 6)
+                        Scope { RailFooter(store: store, actions: actions, compact: false) }
+                    }
+                } folded: {
+                    VStack(spacing: 2) {
+                        Scope { WorkspaceNavigation(store: store, actions: actions, compact: true) }
+                        Spacer(minLength: 8)
+                        Scope { RailFooter(store: store, actions: actions, compact: true) }
+                    }
+                }.railHidden(desktop.active)
                 center(height: geo.size.height, chatWidth: standard.middle)
                     .frame(width: columns.middle, height: geo.size.height)
                     .clipped()
                 StableRailSlot(left: false, collapsed: rails.rightCollapsed || hideRails, width: right, height: geo.size.height, toggle: { rails.toggle(left: false) }) {
                     ScheduleCenter(store: store, compose: compose)
-                }.hiddenInFocus(hideRails)
+                } folded: { EmptyView() }.railHidden(rails.rightCollapsed || hideRails)
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
-        }.padding(desktop.active ? 0 : 10)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }.padding(.top, desktop.active ? 0 : 4).padding([.horizontal, .bottom], desktop.active ? 0 : 10)
     }
 
     private func center(height: CGFloat, chatWidth: CGFloat) -> some View {
@@ -96,8 +122,13 @@ struct ClassicDesk<Chat: View, Pages: View>: View {
         .overlay {
             ZStack { pages() }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(CutFrame(corner: desktop.active ? 0 : 7))
-                .RPGFrame(visible: !desktop.active)
+                .clipShape(store.classic || desktop.active ? AnyShape(CutFrame(corner: desktop.active ? 0 : 7)) : AnyShape(RoundedRectangle(cornerRadius: 10)))
+                .RPGFrame(visible: store.classic && !desktop.active)
+                // The plain look frames a page the way it frames the chat.
+                .background(store.classic || desktop.active ? .clear : Palette.paper, in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    if !store.classic && !desktop.active { RoundedRectangle(cornerRadius: 10).stroke(Palette.rule.opacity(0.3)).allowsHitTesting(false) }
+                }
                 .pageVisible(!store.onDesk)
         }
         .background {
@@ -112,9 +143,9 @@ struct ClassicDesk<Chat: View, Pages: View>: View {
 }
 
 private extension View {
-    func hiddenInFocus(_ focused: Bool) -> some View {
-        frame(width: focused ? 0 : nil).clipped().opacity(focused ? 0 : 1)
-            .disabled(focused).allowsHitTesting(!focused).accessibilityHidden(focused)
+    func railHidden(_ hidden: Bool) -> some View {
+        frame(width: hidden ? 0 : nil).clipped().opacity(hidden ? 0 : 1)
+            .disabled(hidden).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 }
 
@@ -141,18 +172,19 @@ private struct RailColumns: Layout {
 /// Keep the rail at its last natural width even when folded. This preserves
 /// scroll position and calendar selection and avoids recreating the entire
 /// subtree when opening. The invisible subtree cannot receive input or play animations.
-private struct StableRailSlot<Content: View>: View {
+private struct StableRailSlot<Content: View, Folded: View>: View {
     let left: Bool
     let collapsed: Bool
     let width: CGFloat
     let height: CGFloat
-    let toggle: () -> Void
+    /// Nil while an open page decides the width.
+    let toggle: (() -> Void)?
     @ViewBuilder let content: () -> Content
+    @ViewBuilder let folded: () -> Folded
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         let label = (collapsed ? "展开" : "收起") + (left ? "员工栏" : "日程栏")
-        let symbol = (left == collapsed) ? "chevron.right" : "chevron.left"
         ZStack(alignment: left ? .topTrailing : .topLeading) {
             Scope { content() }
                 .frame(width: width, height: height, alignment: .top)
@@ -161,17 +193,16 @@ private struct StableRailSlot<Content: View>: View {
                 .allowsHitTesting(!collapsed)
                 .accessibilityHidden(collapsed)
             if collapsed {
-                RoundedRectangle(cornerRadius: 7).fill(Palette.tan.opacity(0.55))
-                    .overlay { RoundedRectangle(cornerRadius: 7).stroke(Palette.rule.opacity(0.45)) }
-                    .frame(width: ClassicRailState.foldedWidth, height: height)
+                folded().padding(.top, toggle == nil ? 0 : 36)
+                    .frame(width: ClassicRailState.foldedWidth, height: height, alignment: .top)
             }
-            Button(action: toggle) {
-                Image(systemName: symbol).font(.caption.weight(.semibold))
-                    .frame(width: 24, height: 24).contentShape(Rectangle())
-            }.buttonStyle(.plain).background(Palette.paper, in: RoundedRectangle(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).stroke(Palette.rule.opacity(0.45)).allowsHitTesting(false) }
-                .padding(2).help(label).accessibilityLabel(label)
-                .accessibilityIdentifier(left ? "toggle-left-rail" : "toggle-right-rail")
+            if let toggle {
+                Button(action: toggle) {
+                    Image(systemName: left ? "sidebar.left" : "sidebar.right").scaledFont(.system(size: 14)).foregroundStyle(Palette.fine)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }.buttonStyle(.plain).padding(.horizontal, collapsed ? 8 : 2).help(label).accessibilityLabel(label)
+                    .accessibilityIdentifier(left ? "toggle-left-rail" : "toggle-right-rail")
+            }
         }
         .frame(width: collapsed ? ClassicRailState.foldedWidth : width, height: height, alignment: left ? .topTrailing : .topLeading)
         .clipped()
@@ -198,8 +229,7 @@ private struct StaffRail: View {
                 Text(String(count)).foregroundStyle(Palette.fine)
                 Spacer()
                 action()
-            }.padding(.trailing, cached ? 0 : 26)
-                .padding(.horizontal, 12).frame(height: 38).background(Palette.tan.opacity(0.55))
+            }.padding(.horizontal, 12).frame(height: 38).background(Palette.tan.opacity(0.55))
             Divider().overlay(Palette.rule.opacity(0.28))
             VStack(spacing: 0) { content() }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }.clipShape(CutFrame()).RPGFrame()
@@ -266,7 +296,7 @@ struct EmployeeRow: View {
                         .overlay(alignment: .topTrailing) { UnreadDot(store: store, role: role) }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(role.title).fontWeight(.semibold).lineLimit(1)
-                        Text(verbatim: detail).font(.caption).lineLimit(1)
+                        Text(verbatim: detail).scaledFont(.caption).lineLimit(1)
                             .foregroundStyle(running ? Palette.blue : Palette.fine)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())

@@ -38,8 +38,23 @@ import MyteamCore
         let marker: String?
     }
     let blocks: [Block]
-    private(set) lazy var chatParts = ChatPage.parts(blocks)
-    private(set) lazy var longProse = LongReplyText.format(blocks)
+    // Laid out for one text size at a time; ⌘+ / ⌘− lay them out again.
+    private var parts: (scale: CGFloat, value: [ChatPage.Part])?
+    private var prose: (scale: CGFloat, value: LongReplyText.Prose?)?
+    var chatParts: [ChatPage.Part] { chatParts(1) }
+    var longProse: LongReplyText.Prose? { longProse(1) }
+    func chatParts(_ scale: CGFloat) -> [ChatPage.Part] {
+        if let parts, parts.scale == scale { return parts.value }
+        let value = ChatPage.parts(blocks, scale: scale)
+        parts = (scale, value)
+        return value
+    }
+    func longProse(_ scale: CGFloat) -> LongReplyText.Prose? {
+        if let prose, prose.scale == scale { return prose.value }
+        let value = LongReplyText.format(blocks, scale: scale)
+        prose = (scale, value)
+        return value
+    }
     private(set) lazy var reportCharts = Self.charts(in: blocks)
     private static let cache: NSCache<NSString, ReplyDocument> = {
         let result = NSCache<NSString, ReplyDocument>()

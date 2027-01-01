@@ -19,7 +19,7 @@ struct WeChatAccountPanel: View {
         VStack(alignment:.leading,spacing:14) {
             HStack {
                 PlatformIcon(outlet:.officialAccount)
-                Text("微信公众号 · 官方接口").font(.headline)
+                Text("微信公众号 · 官方接口").scaledFont(.headline)
                 Spacer()
                 Link("打开公众号后台 ↗",destination:URL(string:Outlet.officialAccount.portal)!)
             }
@@ -43,7 +43,7 @@ struct WeChatAccountPanel: View {
             HStack {
                 Image(systemName:"lock.shield")
                 Text("仅发往微信官方接口。验证成功后存入这台 Mac 的钥匙串。")
-                    .font(.callout).foregroundStyle(Palette.fine)
+                    .scaledFont(.callout).foregroundStyle(Palette.fine)
                 Spacer()
                 if running != nil {
                     ProgressView().controlSize(.small)
@@ -60,7 +60,7 @@ struct WeChatAccountPanel: View {
             }
         }.card()
         if !accounts.isEmpty {
-            Text("已连接的公众号").font(.headline)
+            Text("已连接的公众号").scaledFont(.headline)
             ForEach(accounts,id:\.self) { name in
                 HStack {
                     Text(name).fontWeight(.semibold)
@@ -75,7 +75,7 @@ struct WeChatAccountPanel: View {
             }
         }
         Text("仅支持保存草稿，不会群发。请先在微信开发设置中确认接口权限和出口 IP 白名单。")
-            .font(.callout).foregroundStyle(Palette.fine)
+            .scaledFont(.callout).foregroundStyle(Palette.fine)
             .onAppear { accounts = WeChatOfficial.aliases }
             .onChange(of:visible) { _, value in if !value { reset() } }
             .onDisappear { reset() }

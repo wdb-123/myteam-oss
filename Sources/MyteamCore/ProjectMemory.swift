@@ -51,6 +51,11 @@ public struct ProjectMemory: Identifiable, Equatable, Sendable {
         return employeeID.isEmpty && run == nil ? .user : .member
     }
     /// Written by the user or approved, not archived and not removed.
+    /// Equal apart from spaces and punctuation: the same note written again.
+    static func same(_ a: String, _ b: String) -> Bool {
+        func bare(_ text: String) -> [Character] { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        return a == b || bare(a) == bare(b)
+    }
     public var inUse: Bool { !hidden && !retired && !pending }
 }
 
@@ -254,7 +259,8 @@ enum MemoryNotes {
             guard let colon = entry.firstIndex(where: { $0 == "：" || $0 == ":" }) else { continue }
             let label = entry[..<colon].split(maxSplits: 1, whereSeparator: { $0 == "@" || $0 == "＠" }).map { $0.trimmingCharacters(in: .whitespaces) }
             var body = String(entry[entry.index(after: colon)...]), replaces: [Int] = []
-            if let mark = body.range(of: #"[（(]替代[#\d、,，\s]+[）)]\s*$"#, options: .regularExpression) {
+            // "（替代 #85 的第一项）" closes only part of a note, so it does not count.
+            if let mark = body.range(of: #"[（(]替代[#\d、,，和及\s]+[）)]\s*[。.；;]?\s*$"#, options: .regularExpression) {
                 replaces = body[mark].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
                 body.removeSubrange(mark)
             }

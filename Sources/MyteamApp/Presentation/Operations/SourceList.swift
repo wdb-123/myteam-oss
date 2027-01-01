@@ -26,7 +26,7 @@ struct SourceList: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             Text(source.rawValue).fontWeight(.semibold)
-                            Text(saved ? "已加密钥" : source.needsKey ? "需要密钥" : "可用").font(.caption).foregroundStyle(saved || !source.needsKey ? moneyGreen : Palette.fine)
+                            Text(saved ? "已加密钥" : source.needsKey ? "需要密钥" : "可用").scaledFont(.caption).foregroundStyle(saved || !source.needsKey ? moneyGreen : Palette.fine)
                         }
                         Text(text).foregroundStyle(Palette.fine)
                     }
@@ -40,13 +40,13 @@ struct SourceList: View {
         .sheet(item: $editing, onDismiss: { key = ""; confirmingRemoval = false }) { source in
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("\(source.rawValue) 密钥").font(.title3.bold())
+                    Text("\(source.rawValue) 密钥").scaledFont(.title3.bold())
                     Spacer()
                     if let page = note(source).1, let url = URL(string: page) { Link("获取密钥 ↗", destination: url) }
                 }
                 SecureField("粘贴密钥", text: $key).textFieldStyle(.roundedBorder)
                 Text("只存进这台 Mac 的钥匙串，查找时只发给 \(source.rawValue)，AI 看不到。请用官方接口密钥，不要填账号密码。平台可能按次收费，请在平台后台设好上限。")
-                    .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                    .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 if let error { Text(error).foregroundStyle(.red) }
                 HStack {
                     if store.keyedSources.contains(source) {

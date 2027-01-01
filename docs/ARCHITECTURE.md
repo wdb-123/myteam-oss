@@ -35,6 +35,7 @@ MyteamApp ────┬──→ MyteamNavigation ────┐
               ├──→ MyteamRadar ─────────┤
               ├──→ MyteamDesktop ───────┤
               ├──→ MyteamResearch ──────┤
+              ├──→ MyteamPlugins ───────┤
               ├──→ MyteamFixtures ──────┤  (Diagnostics)
               └─────────────────────────┤
 MyteamMemory ───────────────────────────┴──→ MyteamCore ──┬──→ MyteamSQLite
@@ -66,6 +67,7 @@ MyteamMemory ──────────────────────�
 | 平台账号 | [MyteamStudio/Accounts](../Sources/MyteamStudio/Accounts)、[StudioAccountActions](../Sources/MyteamApp/Application/Studio/StudioAccountActions.swift) | 会话在主线程维护可见状态。钥匙串按服务商使用独立后台串行队列，界面只读授权状态快照。恢复时先取凭证，在线核实后再次比对，丢弃失效请求和已被替换的授权。 |
 | 客户雷达 | [MyteamRadar](../Sources/MyteamRadar)、[RadarActions](../Sources/MyteamApp/Application/Operations/RadarActions.swift) | 自动搜索的节奏（何时规划、何时搜、每天几轮）、搜索词拆分、新结果筛选和分批，以及交给销售的任务文字。线索登记仍在 Core，见下文。 |
 | 文献库 | [MyteamResearch](../Sources/MyteamResearch)、[ResearchActions](../Sources/MyteamApp/Application/Research/ResearchActions.swift)、[文献页](../Sources/MyteamApp/Presentation/Research/ResearchPanel.swift) | 从成员回复和写入的文件里认出论文（arXiv、DOI、PDF、解读 Markdown），按 arXiv 号、DOI、标题去重合并，标签筛选和搜索，以及「问文献库」交给研究成员的任务文字。成员任务结束时由 `AppStore.complete` 收录，首次打开页面在后台读一遍已有聊天。条目类型 `Paper` 随存档留在 Core，存在 `papers` 表。 |
+| 插件包 | [MyteamPlugins](../Sources/MyteamPlugins)、[Plugins](../Sources/MyteamApp/Plugins) | 按 Claude Code 和 Codex 的规则读取插件（清单、MCP 服务、技能），安装与卸载插件文件夹，在 macOS 沙盒里运行 MCP 进程；应用层负责市场、权限确认和沙盒网页。规则见 [PLUGINS.md](PLUGINS.md)。 |
 | 远程桌面 | [MyteamDesktop](../Sources/MyteamDesktop)、[Desktop](../Sources/MyteamApp/Desktop) | `DesktopStream` 实现 VNC 握手、Tight 解码和 Windows GPU 视频流，`DesktopPairing` 生成配对命令并解析缩略图，`DesktopKeychain` 和 `DesktopVault` 保存连接密码。SSH 进程、Linux 高速组件（读取应用资源）、会话、Cage 虚拟环境面板与页面留在应用层。 |
 | 业务规则 | [ProjectWorkflow](../Sources/MyteamCore/Projects/ProjectWorkflow.swift)、`Initiative/`、`Workspace/` | 校验项目和目录占用、生成待执行任务。业务规则可用内存数据测试。 |
 | 数据持久化 | [Persistence](../Sources/MyteamCore/Persistence) | 建表、迁移、记录映射、并发版本检查、备份与恢复。会话、消息索引、凭证和路径重写按用途拆分。 |
@@ -108,7 +110,7 @@ MyteamMemory ──────────────────────�
 - **发送**  聊天层检查草稿、附件和引用，应用层复核目录权限与当前收件人。派发产生新事件时清空对应草稿，排队也算成功。提交失败时保留输入。日程和关联任务使用同一次存档更新。
 - **执行**  [ExecutionHost](../Sources/MyteamExecution/ExecutionHost.swift) 提供当前工作区、上下文和有限的写回操作。执行器按任务 ID 过滤进度，结束时释放并发名额。`RunResult.apply` 更新工作区、项目和例行任务。应用层将存档加入保存队列后再启动下一项。
 - **项目审批**  只在首次批准时登记产品。项目进度、员工队列和产品变动在同一份候选存档中更新。退出后恢复只核对中断状态，避免自动重复派发。
-- **定时任务**  每分钟按当前时间检查，使用已保存的任务 ID 复核执行状态。返回 nil 表示不需要保存，返回空数组表示可能已排队或产生失败通知。应用层先提交变动，再交给执行器。编辑任务会保留表单打开后产生的执行记录和报告路径。
+- **定时任务**  每分钟按当前时间检查，使用已保存的任务 ID 复核执行状态。返回 nil 表示不需要保存，返回空数组表示可能已排队或产生失败通知。应用层先提交变动，再交给执行器。编辑任务会保留表单打开后产生的执行记录。结果只在对话里，不写文件；任务的记忆归到 `Routine.shelf(任务名)`，不进员工所在项目。
 
 [FeatureChecks.swift](../Tests/MyteamCoreTests/FeatureChecks.swift) 和 [WorkflowModuleChecks.swift](../Tests/MyteamCoreTests/WorkflowModuleChecks.swift) 直接使用内存数据验证这些边界，工作台回归覆盖应用层组合后的行为。
 
@@ -120,11 +122,11 @@ MyteamMemory ──────────────────────�
 
 ## 本机 Claude Code 虚拟环境
 
-在「电脑 → Claude Code 虚拟环境 → 连接设置」展开 [CageWorkspace](../Sources/MyteamApp/Desktop/CageWorkspace.swift)。窄窗口从「更多」进入。只打开电脑列表不会启动虚拟机。首次在 [Cage 完整版](https://claude-cage.com/docs/installation/) 内创建本机账户、选择存储和网络并安装 Debian 13，之后在 Myteam 重新检查或启动已有环境。Claude 授权在 Cage 浏览器内完成。使用同一环境的项目共用系统和账号，员工聊天的模型设置保持不变。
+在「设备管理 → Claude Code 虚拟环境 → 连接设置」展开 [CageWorkspace](../Sources/MyteamApp/Desktop/CageWorkspace.swift)。窄窗口从「更多」进入。只打开电脑列表不会启动虚拟机。首次在 [Cage 完整版](https://claude-cage.com/docs/installation/) 内创建本机账户、选择存储和网络并安装 Debian 13，之后在 Myteam 重新检查或启动已有环境。Claude 授权在 Cage 浏览器内完成。使用同一环境的项目共用系统和账号，员工聊天的模型设置保持不变。
 
 [CageRuntime](../Sources/MyteamCore/CageRuntime.swift) 对接已验证的 Cage 0.2.7 协议 1，查找 /Applications、~/Applications 或 ~/Library/Application Support/Myteam/Tools 下的 Cage.app，并验证应用和 CLI 的签名。升级时核对 [上游命令语义](https://claude-cage.com/docs/workbench/)，尤其是工作目录共享规则。检查连接只执行固定的环境诊断、启动和认证命令。严禁将用户项目目录作为检查命令的工作目录。未经用户选择，不自动导入项目、网络订阅或宿主机 Claude 凭证。
 
-聊天和员工设置里的 Claude Code 统一走签名验证后的 `cage claude`。保留原来的引擎标识。连接失败或额度不足时停止。仅聊天模式把对话上下文、已选附件通过标准输入发送到 Cage，使用专用空目录 `~/Library/Application Support/Myteam Cage Chat`，关闭文件、命令和本机记忆工具。共享环境里的账号和已有挂载仍然共用。读写模式要求用户先在 Cage 共享独立 Git 副本，再选择同一目录授权员工读写。编辑会直接写回所选目录，程序不自动复制或推送。旧本机会话不导入虚拟机。
+聊天和员工设置里的 Claude Code 统一走签名验证后的 `cage claude`。保留原来的引擎标识。连接失败或额度不足时，Claude Code 不会改为直接在本机运行；任务由 `Workspace.lineup` 的下一个已登录工具接手（先是员工设置的接手顺序，再是其余工具，分支对话除外）。`StopCause.anotherToolHelps` 排除附件、项目目录、写入锁这类换工具也没用的原因。仅聊天模式把对话上下文、已选附件通过标准输入发送到 Cage，使用专用空目录 `~/Library/Application Support/Myteam Cage Chat`，关闭文件、命令和本机记忆工具。共享环境里的账号和已有挂载仍然共用。读写模式要求用户先在 Cage 共享独立 Git 副本，再选择同一目录授权员工读写。编辑会直接写回所选目录，程序不自动复制或推送。旧本机会话不导入虚拟机。
 
 自动回归使用合成数据。模型菜单默认跟随 Cage 设置。首次聊天后，手动刷新可通过已共享的空目录读取模型列表，不发送聊天消息。真机运行 `dist/Myteam.app/Contents/MacOS/Myteam --verify-cage` 只输出版本和状态标记，退出 0 表示检查完成。仅 `step connected` 表示虚拟机中 Claude 的登录检查通过，不证明额度或模型调用可用。验收时分别检查关闭服务、锁定、暂停网络、首次安装、取消等待和授权后重新进入。不要将原始诊断、账户响应或登录链接写入日志。
 
@@ -239,7 +241,7 @@ AI 只提出动作，由 Myteam 执行，这样三个引擎走同一道审批：
 
 ## 两种风格
 
-`ClassicDesk.swift` 为两种风格提供共用的三栏容器，按偏好选择侧栏和聊天布局。新增页面时，在 `MyteamNavigation.Page` 定义目标，在 `WorkspaceNavigation.swift` 增加入口，在 `Presentation/WorkspacePages.swift` 指定视图和保留策略。同步更新 `PageBenchmark.swift` 的切入与返回场景，验证输入框身份、收件人和草稿。布局偏好只保存在本机。
+`ClassicDesk.swift` 为两种风格提供共用的三栏容器，按偏好选择侧栏和聊天布局。新增页面时，在 `MyteamNavigation.Page` 定义目标，在 `WorkspaceNavigation.swift` 增加入口（导航在左侧栏，没有顶栏；侧栏收起时留一条图标栏），在 `Presentation/WorkspacePages.swift` 指定视图和保留策略。同步更新 `PageBenchmark.swift` 的切入与返回场景，验证输入框身份、收件人和草稿。布局偏好只保存在本机。
 
 ## 已知限制
 

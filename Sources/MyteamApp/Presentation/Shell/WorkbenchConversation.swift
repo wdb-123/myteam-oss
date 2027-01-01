@@ -9,7 +9,7 @@ extension Workbench {
         let heading = HStack(spacing: 8) {
             Portrait(role: store.live && !store.personalOnly ? selected ?? store.workspace.secretary : store.workspace.secretary, edge: 30)
             Text(store.live && !store.personalOnly ? title ?? "群聊" : store.workspace.secretary.title)
-                .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                .scaledFont(.system(size: 14, weight: .semibold)).lineLimit(1)
             if store.personalOnly || !store.live {
                 Text(store.personalOnly ? "私人对话" : "· 团队群聊")
                     .foregroundStyle(Palette.fine).lineLimit(1)
@@ -29,7 +29,7 @@ extension Workbench {
                     store.secretaryHistory.toggle()
                 }.buttonStyle(.link)
             }
-            if store.live, let member = selected, !store.personalOnly {
+            if store.live, let member = selected, !store.personalOnly, store.has(ComputersPlugin.id) {
                 Button {
                     inputFocused = false
                     store.openDesktop(for: member)
@@ -68,7 +68,7 @@ extension Workbench {
                 }.buttonStyle(.plain).help(store.demoChatExpanded ? "收起群聊" : "展开群聊")
                     .accessibilityLabel(store.demoChatExpanded ? "收起群聊" : "展开群聊").accessibilityIdentifier("toggle-chat")
             }
-        }.padding(.horizontal,12).frame(height:36).background(Palette.tan.opacity(0.54))
+        }.padding(.horizontal,12).frame(height: store.live ? 44 : 36).background(store.live ? .clear : Palette.tan.opacity(0.54))
     }
 
     var groupArea: some View {
@@ -77,20 +77,19 @@ extension Workbench {
 
             if store.live || store.demoChatExpanded {
                 GeometryReader { area in Scope { conversation(height: area.size.height) }.frame(width: area.size.width, height: area.size.height) }
-                Divider().overlay(Palette.rule.opacity(0.24))
+                if !store.live { Divider().overlay(Palette.rule.opacity(0.24)) }
                 Scope { recipientArea }.disabled(store.live && !store.showingChat)
             }
         }
         .clipShape(CutFrame()).RPGFrame()
     }
 
-    /// Profiles to approve, right under the reply that brought them.
+    /// Questions and approvals, right under the reply that brought them.
     func waitingCards(_ events: [GroupEvent]) -> [UUID: [Decision]] {
+        guard store.live else { return [:] }
         var result: [UUID: [Decision]] = [:]
         for decision in store.workspace.openDecisions {
-            guard let notice = HireRequest(question: decision.question)?.notice ?? CapabilityRequest(question: decision.question)?.notice else { continue }
-            let event = events.last { if case let .report(role, text, _) = $0.kind { role.id == decision.employeeID && text.contains(notice) } else { false } }
-            if let event { result[event.id, default: []].append(decision) }
+            if let event = Workspace.asking(decision, in: events) { result[event.id, default: []].append(decision) }
         }
         return result
     }
@@ -157,7 +156,7 @@ extension Workbench {
                                         .id("secretary-hint")
                                 }
                             } else if visible.isEmpty, let last = store.pendingHistory?.exchanges.last {
-                                Text("分支起点").font(.headline)
+                                Text("分支起点").scaledFont(.headline)
                                 Text(verbatim: last.user).fontWeight(.medium).textSelection(.enabled)
                                 ChatReply(source: last.reply, directory: nil).equatable()
                             } else if visible.isEmpty && store.groupFilter != nil {
@@ -178,10 +177,9 @@ extension Workbench {
                                 eventRow(row, latest: row.id == assigned,
                                          expandReply: row.id == newestReply || row.id == target)
                                 ForEach(cards[row.id] ?? []) { item in
-                                    Group {
-                                        if let hire = HireRequest(question: item.question) { HireCard(store: store, decision: item, hire: hire) }
-                                        else if let skill = CapabilityRequest(question: item.question) { SkillCard(store: store, decision: item, skill: skill) }
-                                    }.frame(maxWidth: 560).padding(.leading, 36).disabled(store.live && !store.showingChat)
+                                    Scope { ChatDecision(store: store, decision: item, asked: row.id == newestReply) }
+                                        .frame(maxWidth: 560).padding(.leading, 36).padding(.bottom, 12).disabled(store.live && !store.showingChat)
+                                        .id(item.id)
                                 }
                             }
                             .overlay { UnreadMarker(store: store, id: row.id, height: height) }
@@ -210,7 +208,8 @@ extension Workbench {
                                     Text("\(store.workspace.secretary.title)正在查找所有对话…").foregroundStyle(Palette.fine)
                                 }.id("searching")
                             }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                        }.frame(maxWidth: store.live ? Self.columnWidth : .infinity, alignment: .leading).padding(12)
+                        .frame(maxWidth: .infinity)
                         .onGeometryChange(for: Int?.self) { proxy in
                             ChatHistory.nextLimit(shown: visible.count, total: events.count,
                                                           height: proxy.size.height, viewport: height)
@@ -225,14 +224,22 @@ extension Workbench {
                             reader.scrollTo(last, anchor: .bottom)
                         }
                     }
-                    .onChange(of: target, initial: true) { _, id in
-                        guard let id else { return }
-                        reader.scrollTo(id, anchor: .top)
+                    .onChange(of: [target, store.classicRails.askTarget], initial: true) { old, new in
+                        if let ask = new[1] {
+                            store.classicRails.askTarget = nil
+                            reader.scrollTo(ask, anchor: .center)
+                        } else if let id = new[0], old == new || old[0] != id {
+                            reader.scrollTo(id, anchor: .top)
+                        } else { return }
                         // Only older pages need a persistent anchor. Keep following new
                         // replies when the jump was inside the current page.
                         if events.count == all.count && turns.count == entries.count {
                             store.unreadTarget = nil
                         }
+                    }
+                    .onChange(of: store.workspace.openDecisions.map(\.id)) { old, new in
+                        // Answered or skipped an older question: follow the conversation again.
+                        if store.unreadTarget != nil, !Set(old).isSubset(of: new) { store.unreadTarget = nil }
                     }
                     .onChange(of: store.secretaryQueue) {
                         if target == nil, let id = privatePage.last?.id { reader.scrollTo(id, anchor: .bottom) }

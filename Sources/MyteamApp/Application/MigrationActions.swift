@@ -27,7 +27,7 @@ extension AppStore {
             do {
                 let (result, vault) = try await transfer.pack(to: url, workspace: workspace, business: business, directTurns: directTurns)
                 warning = ["已打包 \(result.projects) 个项目、\(result.files) 个文件和 \(result.conversations) 轮直接对话" + result.extras + "。",
-                    vault ? "设备密码也带上了，是加密的。请先在「公司信息 → 设备运维 → 更多」里存好恢复码，没有它在新电脑上打不开。" : "",
+                    vault ? "设备密码也带上了，是加密的。请先在「设备管理 → 设备运维 → 更多」里存好恢复码，没有它在新电脑上打不开。" : "",
                     result.exposed.isEmpty ? "" : "注意：\(result.exposed.joined(separator: "、")) 的设备卡片里写了密码，包里是明文。",
                     result.missingMedia.isEmpty ? "" : "\(result.missingMedia.count) 个宣发素材的原文件已经不在，没有带上：\(result.missingMedia.prefix(5).joined(separator: "、"))。",
                     (result.notIncluded.isEmpty ? "" : "以下内容被项目的 Git 设置忽略，没有带上，需要的话请自己复制：\(result.notIncluded.prefix(8).joined(separator: "、"))\(result.notIncluded.count > 8 ? " 等 \(result.notIncluded.count) 项" : "")。")].filter { !$0.isEmpty }.joined(separator: "\n\n")
@@ -41,7 +41,7 @@ extension AppStore {
             guard !locked, !running, moving == nil else { return }
             do {
                 let result = try await transfer.restore(package, into: folder)
-                warning = "已恢复 \(result.projects) 个项目和 \(result.conversations) 轮直接对话\(result.extras)。请退出并重新打开 Myteam，然后：\n\n1. 登录要用的 AI 工具\n2. 有设备密码的，到「公司信息 → 设备运维」输入恢复码\n3. 用到自动发布的，重新连接平台账号"
+                warning = "已恢复 \(result.projects) 个项目和 \(result.conversations) 轮直接对话\(result.extras)。请退出并重新打开 Myteam，然后：\n\n1. 登录要用的 AI 工具\n2. 有设备密码的，到「设备管理 → 设备运维」输入恢复码\n3. 用到自动发布的，重新连接平台账号"
             } catch { warning = "恢复没有完成，现在的团队没有变化：\(error.localizedDescription)" }
         }
     }

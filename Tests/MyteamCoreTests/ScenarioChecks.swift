@@ -1637,8 +1637,12 @@ import SQLite3
     let moverShelf = temp.appendingPathComponent("文稿")
     var moverRoutine = Routine()
     (moverRoutine.title,moverRoutine.task,moverRoutine.member,moverRoutine.folder) = ("晨报 2","查新闻",mover.id,moverShelf.path)
-    moverRoutine.file = try moverRoutine.write("第一份",now:Date())
-    _ = try moverRoutine.write("第二份",now:Date())
+    // Reports saved by versions before results stayed in the chat.
+    try FileManager.default.createDirectory(at:moverShelf,withIntermediateDirectories:true)
+    for (name,text) in [("晨报 2","第一份"),("晨报 2 2","第二份")] {
+        try text.write(to:moverShelf.appendingPathComponent("\(Routine.day(Date())) \(name).md"),atomically:true,encoding:.utf8)
+    }
+    moverRoutine.file = moverShelf.appendingPathComponent("\(Routine.day(Date())) 晨报 2.md").path
     try "私人".write(to:moverShelf.appendingPathComponent("日记.md"),atomically:true,encoding:.utf8)
     leaving.business = Business()
     leaving.business?.campaigns = [moverCampaign]
@@ -1671,7 +1675,7 @@ import SQLite3
     expect(settled.roles[movedRole]?.directory == newRoot && settled.roles[movedRole]?.access == .workspaceWrite && settled.roles[movedRole]?.thread == nil, "the member works in the new folder")
     let arrivedBusiness = try arrivedDB.load().business!, arrivedRoutine = arrivedBusiness.routines![0]
     let newShelf = newPlace.resolvingSymlinksInPath().appendingPathComponent("文稿").path
-    expect(arrivedRoutine.folder == newShelf && (try! String(contentsOfFile:arrivedRoutine.file!,encoding:.utf8)) == "第一份" && (try? arrivedRoutine.write("第三份",now:Date())) != nil && !FileManager.default.fileExists(atPath:newShelf + "/日记.md"), "daily tasks continue in a folder that exists here, without private files")
+    expect(arrivedRoutine.folder == newShelf && (try! String(contentsOfFile:arrivedRoutine.file!,encoding:.utf8)) == "第一份" && !FileManager.default.fileExists(atPath:newShelf + "/日记.md"), "daily tasks continue in a folder that exists here, without private files")
     expect(try! Data(contentsOf:newLibrary.url(arrivedBusiness.campaigns![0].assets![0])) == Data("film".utf8) && FileManager.default.fileExists(atPath:oldLibrary.url(moverMedia[0]).path), "films arrive and stay where they were")
     let arrivedCards = DeviceCard.load(URL(fileURLWithPath:newRoot)), arrivedSecret = try arrivedDB.credentials()[0]
     expect(arrivedCards.map(\.name) == ["机器甲"] && FileManager.default.fileExists(atPath:newRoot + "/设备运维/.gitignore") && DeviceCard.matches(arrivedSecret,in:arrivedCards).count == 1, "passwords find their machine again")

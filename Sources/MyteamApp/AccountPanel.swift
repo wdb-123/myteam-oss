@@ -26,7 +26,7 @@ struct AccountPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("连接 iPhone").font(.title2.weight(.semibold))
+                Text("连接 iPhone").scaledFont(.title2.weight(.semibold))
                 Text("手机扫码或输入配对码，在这台 Mac 确认一次。无需邮箱。").foregroundStyle(Palette.fine)
             }
             if checking {
@@ -53,7 +53,7 @@ struct AccountPanel: View {
                 Button { Task { await startPairing() } } label: {
                     Label("开启遥控并配对 iPhone", systemImage: "qrcode")
                 }.buttonStyle(.borderedProminent).disabled(working)
-                Text("允许后，手机可查看对话和资料、派发任务。桌面查看需要单独开启。").font(.callout).foregroundStyle(Palette.fine)
+                Text("允许后，手机可查看对话和资料、派发任务。桌面查看需要单独开启。").scaledFont(.callout).foregroundStyle(Palette.fine)
                 if emailEnabled {
                     DisclosureGroup("已有邮箱账号登录") { signIn.padding(.top, 8) }.disabled(working)
                 }
@@ -63,14 +63,14 @@ struct AccountPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("发送使用统计").fontWeight(.semibold)
                     Text("登录后，每次启动发送应用版本、macOS 版本、芯片类型和随机安装编号，用来统计活跃用户和版本分布。不发送聊天、任务、项目文件或 AI 工具账号。")
-                        .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                        .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let message {
-                Text(message).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(message).scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Text(api.server.host() ?? "").font(.caption).foregroundStyle(Palette.fine).help(api.server.absoluteString)
+                Text(api.server.host() ?? "").scaledFont(.caption).foregroundStyle(Palette.fine).help(api.server.absoluteString)
                 Spacer()
                 Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -86,7 +86,7 @@ struct AccountPanel: View {
             if confirmingDelete {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("注销后账号和登录状态立即删除，官网也会退出登录。匿名统计会保留但不再关联你的邮箱。无法撤销。")
-                        .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                        .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                     TextField("输入 \(user.email) 确认", text: $deleteEmail).textFieldStyle(.roundedBorder)
                     HStack {
                         Button("取消") { confirmingDelete = false; deleteEmail = "" }
@@ -96,17 +96,17 @@ struct AccountPanel: View {
                     }
                 }
             } else {
-                Button("注销账号…") { confirmingDelete = true }.buttonStyle(.link).font(.callout)
+                Button("注销账号…") { confirmingDelete = true }.buttonStyle(.link).scaledFont(.callout)
             }
         }
     }
 
     private func account(_ user: AccountUser) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "person.crop.circle.fill").font(.system(size: 34)).foregroundStyle(.tint)
+            Image(systemName: "person.crop.circle.fill").scaledFont(.system(size: 34)).foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(user.name.isEmpty ? user.email : user.name).fontWeight(.semibold)
-                if !user.name.isEmpty { Text(user.email).font(.callout).foregroundStyle(Palette.fine) }
+                if !user.name.isEmpty { Text(user.email).scaledFont(.callout).foregroundStyle(Palette.fine) }
             }
             Spacer()
             Button("退出登录") { Task { await signOut() } }.disabled(working)
@@ -284,12 +284,12 @@ private struct RemoteSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("允许手机遥控").fontWeight(.semibold)
                     Text("连接后可查看对话和资料、派发任务。内容加密转发，Mac 需保持联网。关闭遥控会解除配对。")
-                        .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                        .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 }
             }
             .onChange(of: on) { _, value in remote.setEnabled(value) }
             if on {
-                Text(statusText).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(statusText).scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 if remote.status == .online, let id = remote.selfID, let key = remote.macKey, let api = remote.pairingAPI {
                     Button { showCode = true } label: { Label("配对 iPhone", systemImage: "qrcode") }
                         .popover(isPresented: $showCode) { PairingCode(mac: id, key: key, api: api) }
@@ -318,9 +318,9 @@ private struct RemoteSection: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(phone.name.isEmpty ? "手机" : phone.name)
                 if phone.link == .pending, let code = remote.code(for: phone) {
-                    Text("申请连接 · 确认码 \(code.prefix(3)) \(code.suffix(3))，和手机上一致再允许").font(.caption).foregroundStyle(Palette.fine)
+                    Text("申请连接 · 确认码 \(code.prefix(3)) \(code.suffix(3))，和手机上一致再允许").scaledFont(.caption).foregroundStyle(Palette.fine)
                 } else {
-                    Text(phone.online ? "已配对 · 在线" : "已配对 · 离线").font(.caption).foregroundStyle(Palette.fine)
+                    Text(phone.online ? "已配对 · 在线" : "已配对 · 离线").scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
             }
             Spacer()
@@ -353,7 +353,7 @@ private struct PairingCode: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("连接这台 Mac").font(.headline)
+            Text("连接这台 Mac").scaledFont(.headline)
             if let code, let image {
                 TimelineView(.periodic(from: issued, by: 1)) { tick in
                     let seconds = 120 - Int(tick.date.timeIntervalSince(issued))
@@ -361,7 +361,7 @@ private struct PairingCode: View {
                         Image(decorative: image, scale: 1)
                             .interpolation(.none).resizable().frame(width: 220, height: 220)
                             .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 12))
-                        Text("\(code.prefix(4)) \(code.suffix(4))").font(.system(size: 28, weight: .semibold, design: .monospaced))
+                        Text("\(code.prefix(4)) \(code.suffix(4))").scaledFont(.system(size: 28, weight: .semibold, design: .monospaced))
                         Text("\(seconds) 秒内有效 · 仅可使用一次").monospacedDigit().foregroundStyle(.secondary)
                     } else { Text("配对码已失效") }
                 }

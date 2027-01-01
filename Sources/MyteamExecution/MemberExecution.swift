@@ -17,19 +17,42 @@ import MyteamCore
         self.coordinator = coordinator
     }
 
+    /// What the next tool must know: the one before it may have stopped halfway.
+    private static func resume(after engine: Engine, files: [String]?) -> String {
+        let changed = (files ?? []).prefix(40).joined(separator: "、")
+        return """
+        \(engine.displayName) 刚才做这个任务时中断了，由你接着做完。它可能已经做了一部分\(changed.isEmpty ? "" : "，期间改动过的文件：" + changed)。
+        先核对本地文件和远程环境的当前状态，已经完成的不要重做。发送、付款、发布、删除、部署这类操作，先确认有没有执行过，无法确认就停下说明，不要再做一次。
+        """
+    }
+
+    private static func failure(_ error: Error, after failures: [(engine: Engine, message: String)]) -> Error {
+        guard !Task.isCancelled, !(error is CancellationError) else { return error }
+        guard failures.count > 1, let first = failures.first else {
+            guard let quota = error as? QuotaExhausted else { return error }
+            return ClientError("\(quota.engine.displayName) 额度已用完，也没有其他已登录的 AI 工具能接手。可在「AI 状态」登录另一个工具，以后会自动换过去。")
+        }
+        let rest = failures.dropFirst().map { "\($0.engine.displayName)：\($0.message)" }.joined(separator: "\n")
+        return ClientError("\(first.engine.displayName)：\(first.message)\n已自动换工具再试，也没有完成。\n\(rest)")
+    }
+
     func execute(_ run: Run, as role: Role, started: Date) async throws -> AgentAnswer {
         var task = run.assignment
         // The lid still puts a laptop to sleep; idling no longer does while someone works.
         let awake = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .suddenTerminationDisabled], reason: "成员正在执行任务")
         defer { ProcessInfo.processInfo.endActivity(awake) }
-        let lineup = workspace.lineup(for: task)
+        let choices = workspace.lineup(for: task)
         let own = task.modelChoice?.engine ?? workspace.roles[role]?.engine ?? .codex
+        // Cursor only enters folders the owner allowed it into.
+        let lineup = choices.filter {
+            $0 != .cursor || $0 == own || !host.usesLocalFile || workspace.roles[role]?.directory.map { host.isTrusted($0) } == true
+        }
         let preferred = task.web == true ? lineup.first { coordinator.locate($0) != nil } ?? own : own
         let attachments = try (task.attachments ?? []).map { try host.attachedFile($0) }
         var requestedSwitch = false
         var tried: Set<Engine> = []
-        // Skip an unavailable primary before starting a CLI. Do not replay a
-        // partially executed write after a generic runtime error.
+        var failures: [(engine: Engine, message: String)] = []
+        // Skip an unavailable primary before starting a CLI.
         let first = host.availableEngine(for: task)
         let missing = coordinator.locate(preferred) == nil
         let unavailable = host.status[preferred].map { $0 != "已登录" } ?? false
@@ -38,12 +61,12 @@ import MyteamCore
         } else if missing || unavailable {
             tried.insert(preferred)
         }
-        guard var (engine, tool) = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
+        guard var (engine, tool) = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred, chosen: task.modelChoice != nil) else {
             throw ClientError(task.web == true ? "没有找到能联网查资料的 Codex 或 Claude Code。" : "未找到项目目录或 \(preferred.rawValue) CLI。")
         }
         if engine != preferred {
             let reason = missing ? "未安装" : unavailable ? (host.status[preferred] ?? "未就绪") :
-                coordinator.isExhausted(preferred) ? "额度已用完" : "当前不可用"
+                coordinator.isExhausted(preferred) ? "额度已用完" : coordinator.isUnwell(preferred) ? "刚才没能执行" : "当前不可用"
             try host.recordHandoff(run, from: preferred, to: engine, because: reason, started: nil, files: nil)
         }
         while true {
@@ -132,7 +155,7 @@ import MyteamCore
             // Read-only work and reviews may look history up too. A greeting, a branch or an
             // explicitly scoped task must never inherit extra conversation excerpts.
             // A stand-in has none of what the user did with the preferred tool directly, so it may always look that up.
-            let takingOver = requestedSwitch || (engine != own && !alone && task.modelChoice == nil)
+            let takingOver = requestedSwitch || (engine != own && !alone)
             let discover = task.looksUp && (takingOver || memberChat || demand != .continuation) && (task.skipped ?? []).isEmpty && (task.references ?? []).isEmpty &&
                 business.level(.talks, for: role.duty) != .none
             if discover || (engine == .claude && !(task.references ?? []).isEmpty) {
@@ -151,10 +174,12 @@ import MyteamCore
                 do { origin = try await CodexHistory.origin(link.source, after: link.checkpoint) }
                 catch { throw ClientError("没能读到 \(role.shortName) 关联的 Codex 原对话，\(engine.rawValue) 接手会缺少之前的内容，所以没有继续。请检查 Codex 会话，或在员工窗口重新关联。") }
             }
+            var delegating = false
             do {
                 let leads = role.duty == "研发" && !alone && !reviewing
                 let methods = workspace.capabilities(for: task, projectWork: skillStep, canWrite: access == .workspaceWrite)
                 if let skillStep { task = task.adding(skillStep.riskCheck) }
+                let called = finished == nil ? try host.pluginSkills(for: task) : []
                 let excerpt = ownerTask && finished == nil ? workspace.namedConversation(for: task, business: business) : nil
                 let input = excerpt.map { task.adding($0) } ?? task
                 var multipleCalls = false
@@ -162,7 +187,7 @@ import MyteamCore
                     .run(input, directory: context.directory, thread: alone ? nil : context.thread, source: alone ? nil : context.source, access: access,
                          files: attachments, sync: sync, memory: memory,
                          handoff: alone ? nil : workspace.handoff(for: role, on: engine, continuing: task, origin: origin),
-                         capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) }, handbook: workspace.roles[role]?.handbook,
+                         capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) } + called, handbook: workspace.roles[role]?.handbook,
                          lessons: workspace.lessonBrief(for: role, directory: context.directory, task: task.instruction),
                          company: company, records: Governance.instruction(for: role, business: business),
                          lead: leads, team: team, timeout: alone ? .seconds(1_200) : leads && access == .workspaceWrite ? .seconds(1_800) : .seconds(600),
@@ -193,6 +218,7 @@ import MyteamCore
                 }
                 if !team.isEmpty, let plan = Delegation(reply: reply.text, team: team) {
                     multipleCalls = true
+                    delegating = true
                     reply = try await manage(plan, for: run, team: team, reply: reply, engine: engine, tool: tool, context: context, access: seat.access, memberChat: memberChat)
                 } else if leads, let squad = Squad(reply: reply.text) {
                     multipleCalls = true
@@ -205,6 +231,7 @@ import MyteamCore
                              directory: context.directory, thread: reply.thread, access: .readOnly,
                              model: workspace.modelID(for: task, on: engine), progress: coordinator.watch(run, host: host))
                 }
+                coordinator.markWell(engine)
                 // A final reply alone would undercount a delegated or retried task.
                 let usage = multipleCalls || tried.count > 1 || finished != nil ? nil : reply.usage
                 let item = methods.isEmpty && skillStep == nil ? nil : SkillRun(run: run, methods: methods, engine: engine, modelID: workspace.modelID(for: task, on: engine), usage: usage,
@@ -212,35 +239,25 @@ import MyteamCore
                 return AgentAnswer(engine: engine, reply: reply, sync: sync, origin: origin, memory: memory,
                               files: await changedFiles(), skillRun: item,
                               measured: !multipleCalls && tried.count == 1 && finished == nil && !alone && !reviewing)
-            } catch let quota as QuotaExhausted {
-                coordinator.markExhausted(quota)
-                let files = await changedFiles()
-                if requestedSwitch {
-                    lastFiles = files
-                    throw ClientError("\(engine.displayName) 额度不足，未能完成接手。可选择其他工具继续。")
-                }
-                if let choice = task.modelChoice {
-                    lastFiles = files
-                    throw ClientError("\(choice.label) 额度不足。可在输入框换一个模型后重试。")
-                }
-                guard let next = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
-                    lastFiles = files
-                    throw ClientError(lineup.count > 1
-                        ? "\(tried.map(\.rawValue).sorted().joined(separator: "、")) 额度已用完，没有其他可用的备用引擎。请检查备用引擎是否已登录，或等额度恢复后填回任务。"
-                        : "\(engine.rawValue) 额度已用完。在员工「编辑」里设置备用引擎并授权，以后会自动接手。")
-                }
-                try Task.checkCancellation()
-                try host.recordHandoff(run, from: engine, to: next.0, because: "额度已用完", started: started, files: files)
-                (engine, tool) = next
-            } catch let stall as Stalled where alone {
-                // Read-only work can start over with another tool without leaving anything half done.
-                guard let next = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else { throw stall }
-                try Task.checkCancellation()
-                try host.recordHandoff(run, from: engine, to: next.0, because: "没有回应", started: started, files: nil)
-                (engine, tool) = next
             } catch {
-                lastFiles = await changedFiles()
-                throw error
+                let files = await changedFiles()
+                lastFiles = files
+                let quota = error as? QuotaExhausted
+                if let quota { coordinator.markExhausted(quota) }
+                let message = error.localizedDescription
+                let cause: StopCause = quota != nil ? .quota : error is Stalled ? .unresponsive : StopCause.classify(message)
+                failures.append((engine, message))
+                // Colleagues may already be at work for this task; only their finished report makes a second start safe.
+                guard !Task.isCancelled, !(error is CancellationError), !delegating || handoffReport != nil,
+                      StopCause.anotherToolHelps(message),
+                      let next = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
+                    throw Self.failure(error, after: failures)
+                }
+                try Task.checkCancellation()
+                if cause.affectsTool { coordinator.markUnwell(engine) }
+                try host.recordHandoff(run, from: engine, to: next.0, because: cause.handoverReason, started: started, files: files)
+                if !alone { task = task.adding(Self.resume(after: engine, files: files)) }
+                (engine, tool) = next
             }
         }
     }

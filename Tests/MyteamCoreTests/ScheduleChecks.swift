@@ -68,11 +68,11 @@ import MyteamCore
     book.routines = [routine]
     office.settle(scheduled, reply: "日报", problem: nil, in: &book, now: today)
     routine = book.routines![0]
-    expect(routine.reportFile(on: today) != nil && routine.reportFile(on: tomorrow) == nil &&
+    expect(routine.savedDay != nil && routine.reportFile(on: today) == nil &&
            office.routineTasks(routine, on: tomorrow, in: book).isEmpty,
            "a day without a report never shows the previous success")
     var old = Routine()
-    old.file = routine.file
+    old.file = folder.path + "/\(Routine.day(today)) 财报.md"
     expect(old.reportFile(on: today) != nil && old.reportFile(on: yesterday) == nil,
            "file-only reports require a matching date prefix")
 
@@ -123,8 +123,8 @@ import MyteamCore
     routine.day = Routine.day(tomorrow)
     book.routines = [routine]
     expect(agenda(today).routines == [routine] && agenda(tomorrow).routines.isEmpty &&
-           routine.reportFile(on: today) != nil && routine.reportFile(on: tomorrow) == nil,
-           "pausing or rescheduling preserves past reports and does not move the saved file")
+           routine.savedDay.map { calendar.isDate($0, inSameDayAs: today) } == true && routine.reportFile(on: tomorrow) == nil,
+           "pausing or rescheduling preserves past results on their own day")
     let reports = office.reportEntries(in: book)
     expect(agenda(today).latestAttempts[routine.id]?.id == overnight.id &&
            agenda(tomorrow).latestAttempts[routine.id] == nil,
@@ -214,6 +214,15 @@ import MyteamCore
     let decisionAgenda = DailyAgenda(day: Date(), business: book, workspace: office)
     expect(decisionAgenda.tasks.compactMap { decisionAgenda.pendingDecisions[$0.id] } == [later.id, urgent.id, blocked.id, ordinary.id],
            "four identical assignments by one member link to four distinct questions")
+    let asked = [ordinary, blocked, urgent, later].map { office.asking($0)?.id }
+    expect(Set(asked.compactMap { $0 }).count == 4 && Workspace.asking(later, in: office.events.filter { $0.id != asked[3] }) == nil,
+           "each question sits under its own reply, and a question without its reply is not placed in the chat")
+    func plain(_ text: String, _ options: [String] = []) -> Bool {
+        Decision.asksGoAhead(text, options: options)
+    }
+    expect(plain("要把“低成本标定仪器”落成一份方向文档吗？") && plain("是否需要现在发布？") && !plain("要发周报吗？", ["发", "不发"])
+           && !plain("目标客户是谁？") && !plain("要用方案 A 还是方案 B？") && !plain("你有预算吗？"),
+           "one-click yes is offered only for a plain go-ahead question")
     var project = try Initiative(goal: "核查日报交付计划")
     let run = UUID()
     project.started(.research, by: member, run: run)

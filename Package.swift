@@ -7,7 +7,7 @@ let features = [
     "MyteamNavigation", "MyteamChat", "MyteamEmployees", "MyteamExecution",
     "MyteamProjects", "MyteamOperations", "MyteamRoutines", "MyteamFixtures",
     "MyteamConversations", "MyteamMigration", "MyteamSkills", "MyteamDevices",
-    "MyteamSettings", "MyteamStudio", "MyteamRadar", "MyteamDesktop", "MyteamResearch",
+    "MyteamSettings", "MyteamStudio", "MyteamRadar", "MyteamDesktop", "MyteamResearch", "MyteamPlugins",
 ]
 let workbench: [Target.Dependency] = [.target(name: "MyteamCore")] + features.map { .target(name: $0) }
 
@@ -22,7 +22,7 @@ let featureTargets: [Target] = features.map { Target.target(name: $0, dependenci
 let executables: [Target] = [
     .executableTarget(name: "MyteamApp", dependencies: workbench + ["FreefallMac"], resources: [
         .copy("Resources/Freefall-LICENSE.txt"),
-        .copy("Resources/LinuxDesktop"), .copy("Resources/Capabilities"), .copy("Resources/Motion"),
+        .copy("Resources/LinuxDesktop"), .copy("Resources/Capabilities"), .copy("Resources/Plugins"), .copy("Resources/Motion"),
         .copy("Resources/role-art.png"), .copy("Resources/gengar.png"), .copy("Resources/chikorita.png"),
         .copy("Resources/pikachu.png"), .copy("Resources/charizard.png"),
         .copy("Resources/blastoise.png"), .copy("Resources/psyduck.png"), .copy("Resources/meowth.png")

@@ -9,12 +9,12 @@ import MyteamCore
         let page: ChatPage?
     }
 
-    static func parts(_ blocks: [ReplyDocument.Block]) -> [Part] {
+    static func parts(_ blocks: [ReplyDocument.Block], scale: CGFloat = 1) -> [Part] {
         var parts = [Part]()
         var start = 0
         func flush(_ end: Int) {
             guard end > start else { return }
-            parts.append(Part(id: start, page: ChatPage(blocks, range: start..<end)))
+            parts.append(Part(id: start, page: ChatPage(blocks, range: start..<end, scale: scale)))
         }
         // AppKit labels open links with the default browser. Route paper links
         // through the same SwiftUI OpenURLAction even inside expanded reports.
@@ -60,20 +60,21 @@ import MyteamCore
     let rows: [Row]
     private var layouts = [CGFloat: Layout]()
 
-    init(_ blocks: [ReplyDocument.Block], range: Range<Int>) {
+    init(_ blocks: [ReplyDocument.Block], range: Range<Int>, scale: CGFloat = 1) {
+        let body = 14 * scale
         var rows = [Row]()
         for i in range {
             let block = blocks[i]
-            let inset = CGFloat(max(0, block.depth - 1)) * 25.2 + (block.quote ? 18 : 0)
-            let gap = i == 0 ? 0 : MarkdownReply.spacing(blocks[i-1], block, size: 14)
+            let inset = CGFloat(max(0, block.depth - 1)) * 25.2 * scale + (block.quote ? 18 : 0)
+            let gap = i == 0 ? 0 : MarkdownReply.spacing(blocks[i-1], block, size: body)
             switch block.content {
             case .text(let value, let level):
-                let text = Self.styled(value, level: level, marker: block.marker)
+                let text = Self.styled(value, level: level, marker: block.marker, scale: scale)
                 rows.append(Row(cells: [text], inset: inset, quote: block.quote, gap: gap, table: nil, divider: false))
             case .table(let columns, let data):
                 for (index, row) in data.enumerated() {
                     let cells = zip(columns, row).map { col, cell in
-                        Self.styled(cell, header: index == 0, alignment: col.alignment)
+                        Self.styled(cell, header: index == 0, alignment: col.alignment, scale: scale)
                     }
                     rows.append(Row(cells: cells, inset: inset, quote: block.quote, gap: index == 0 ? gap : 0,
                                     table: i, divider: index + 1 < data.count, header: index == 0))
@@ -87,9 +88,9 @@ import MyteamCore
                 let style = NSMutableParagraphStyle()
                 style.alignment = .center
                 let text = NSMutableAttributedString(string: String(token), attributes: [
-                    .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style,
+                    .font: NSFont.systemFont(ofSize: body), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style,
                 ])
-                MathFormula.resolve(text, size: 14)
+                MathFormula.resolve(text, size: body)
                 rows.append(Row(cells: [text], inset: inset, quote: block.quote, gap: gap, table: nil, divider: false))
             case .media: preconditionFailure("Media stays in SwiftUI")
             }
@@ -98,18 +99,19 @@ import MyteamCore
     }
 
     private static func styled(_ text: AttributedString, level: Int = 0, marker: String? = nil,
-                               header: Bool = false, alignment: PresentationIntent.TableColumn.Alignment? = nil) -> NSAttributedString {
+                               header: Bool = false, alignment: PresentationIntent.TableColumn.Alignment? = nil,
+                               scale: CGFloat = 1) -> NSAttributedString {
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = alignment == nil ? 5 : 4
+        style.lineSpacing = (alignment == nil ? 5 : 4) * scale
         if alignment == .right { style.alignment = .right }
         if alignment == .center { style.alignment = .center }
         let output = NSMutableAttributedString()
-        let size = 14 * MarkdownReply.headingScale(level)
+        let size = 14 * scale * MarkdownReply.headingScale(level)
         if let marker {
-            style.headIndent = 26
-            style.tabStops = [NSTextTab(textAlignment: .left, location: 26)]
+            style.headIndent = 26 * scale
+            style.tabStops = [NSTextTab(textAlignment: .left, location: 26 * scale)]
             output.append(NSAttributedString(string: marker + "\t", attributes: [
-                .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style
+                .font: NSFont.systemFont(ofSize: 14 * scale), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style
             ]))
         }
         for run in text.runs {
@@ -119,7 +121,7 @@ import MyteamCore
             attrs[.font] = alignment == nil ? NSFont.systemFont(ofSize: size, weight: weight)
                                             : NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
             if intent.contains(.code) {
-                attrs[.font] = NSFont.monospacedSystemFont(ofSize: 13, weight: weight)
+                attrs[.font] = NSFont.monospacedSystemFont(ofSize: 13 * scale, weight: weight)
                 attrs[.backgroundColor] = NSColor(Palette.ink.opacity(0.07))
             }
             if intent.contains(.emphasized) { attrs[.obliqueness] = 0.2 }

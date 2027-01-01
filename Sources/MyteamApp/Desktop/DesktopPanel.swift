@@ -80,7 +80,7 @@ struct DesktopPanel: View {
             if !presentation.active {
                 header
                 if let warning = loginNotice ?? session.credentialNotice {
-                    Text(warning).foregroundStyle(alertOrange).font(.caption)
+                    Text(warning).foregroundStyle(alertOrange).scaledFont(.caption)
                 }
                 Divider()
             }
@@ -210,7 +210,7 @@ struct DesktopPanel: View {
                     Label("全部电脑", systemImage: "display.2")
                 }.buttonStyle(.plain).foregroundStyle(Palette.blue).help("全部电脑")
             } else {
-                Label("工作桌面", systemImage: "desktopcomputer").font(.headline).foregroundStyle(Palette.ink)
+                Label("工作桌面", systemImage: "desktopcomputer").scaledFont(.headline).foregroundStyle(Palette.ink)
             }
         }
     }
@@ -242,7 +242,7 @@ struct DesktopPanel: View {
         VStack(spacing: 0) {
             if showingControls {
                 HStack(spacing: 14) {
-                    Text(session.control ? "Esc 结束接管" : "Esc 退出全屏").font(.caption).foregroundStyle(Palette.fine)
+                    Text(session.control ? "Esc 结束接管" : "Esc 退出全屏").scaledFont(.caption).foregroundStyle(Palette.fine)
                     controls
                 }
                 .padding(.horizontal, 16).frame(height: 46)
@@ -268,8 +268,8 @@ struct DesktopPanel: View {
                 }
                 if profiles.isEmpty {
                     VStack(spacing: 15) {
-                        Image(systemName: "display.2").font(.system(size: 44)).foregroundStyle(Palette.blue)
-                        Text("连接工作电脑").font(.title2.bold())
+                        Image(systemName: "display.2").scaledFont(.system(size: 44)).foregroundStyle(Palette.blue)
+                        Text("连接工作电脑").scaledFont(.title2.bold())
                         Text("Windows、macOS、Linux 都可以。对方运行一条命令确认一次，以后免密连接，卡片上显示实时画面。")
                         Button("添加第一台电脑", action: add).buttonStyle(SoftButton(strong: true))
                     }.frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.vertical, 38)
@@ -302,7 +302,7 @@ struct DesktopPanel: View {
             Label("首次连接", systemImage: "lock.shield").fontWeight(.semibold)
             Text("登录后自动识别 Windows、Linux 或 macOS。首次信任前请核对 SSH 指纹。")
             Text("Linux 可请求安装高速共享组件。使用 VNC 时需在远端开启标准密码认证，桌面端口仅允许远端本机访问。默认仅查看。")
-        }.font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true).card()
+        }.scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true).card()
     }
 
     @ViewBuilder private func viewer(_ profile: DesktopProfile) -> some View {
@@ -321,7 +321,7 @@ struct DesktopPanel: View {
                         Spacer()
                         if case .video = image { Text(session.videoLabel) }
                         Text(session.control ? "Esc 结束接管" : "SSH 加密连接")
-                    }.font(.caption).padding(9)
+                    }.scaledFont(.caption).padding(9)
                 }
             }
         } else if session.connecting {
@@ -413,7 +413,7 @@ private struct DesktopPassword: View {
                     Button("为这台 Mac 开启 SSH 免密…") { pairing = true }
                 }
                 if let linux = host.linux {
-                    Text(linux.explanation).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Text(linux.explanation).scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
                     if linux == .missing || linux == .apt {
                         Button("请求安装 Linux 高速组件…") { installing = true }.buttonStyle(SoftButton(strong: true))
                     }
@@ -435,10 +435,10 @@ private struct DesktopPassword: View {
                 Text("SSH 登录").fontWeight(.semibold)
                 SecureField("输入 SSH 密码，使用已有密钥请留空", text: $ssh)
                     .textFieldStyle(.roundedBorder).onSubmit { action = .verify }
-                Text("只验证这台电脑。SSH 密码与桌面密码可以不同。").font(.caption).foregroundStyle(Palette.fine)
+                Text("只验证这台电脑。SSH 密码与桌面密码可以不同。").scaledFont(.caption).foregroundStyle(Palette.fine)
                 Button("验证并继续") { action = .verify }.buttonStyle(SoftButton(strong: true))
             }
-            if !message.isEmpty { Text(message).font(.callout).foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true) }
+            if !message.isEmpty { Text(message).scaledFont(.callout).foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true) }
         }
         .task(id: action) { if let action { await perform(action) } }
         .alert("向 Linux 桌面发出安装请求？", isPresented: $installing) {
@@ -493,10 +493,10 @@ private struct DesktopPassword: View {
         if let selected {
             Text(selected == .video ? (info?.system == .linux ? "Linux · H.264，优先使用 NVIDIA 硬件编码" : "Windows · 硬件编码，连接远端本机端口 5901") :
                  "\(selected.rawValue) · 通过 SSH 连接远端本机端口 \(profile.vncPort)")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
         } else if mode == .automatic {
             Text("优先使用可用的高速组件，其他情况选择 VNC。")
-                .font(.caption).foregroundStyle(Palette.fine)
+                .scaledFont(.caption).foregroundStyle(Palette.fine)
         }
         if info?.system != .linux && (selected == .video || (selected == nil && mode == .video)) {
             Toggle("使用 Mac 本地指针 · 节省带宽", isOn: $localPointer)
@@ -516,11 +516,11 @@ private struct DesktopPassword: View {
         }
         if let sameComputer, sameComputer != profile {
             Text("与「\(sameComputer.name)」的 SSH 主机指纹、账号和端口一致。可直接使用已保存的桌面密码。")
-                .font(.caption).foregroundStyle(Palette.fine)
+                .scaledFont(.caption).foregroundStyle(Palette.fine)
         }
         if ssh.isEmpty && DesktopSSH.hasOwnerKey(profile) {
             Text("已配对。macOS 屏幕共享和 Windows VNC 还会核对自己的桌面密码：只需输入这一次，Myteam 记在本机，以后不再询问。")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }
         HStack {
             Group {
@@ -533,7 +533,7 @@ private struct DesktopPassword: View {
         }
         if !password.isEmpty && (password.utf8.count > 8 || !password.utf8.allSatisfy({ (32...126).contains($0) })) {
             Text("这里填远端设置的 VNC 桌面密码，最多 8 位。SSH 已登录，无需重复填写系统密码。")
-                .foregroundStyle(alertOrange).font(.callout)
+                .foregroundStyle(alertOrange).scaledFont(.callout)
         }
         if !ssh.isEmpty && ssh.utf8.count <= 8 {
             Button("与 SSH 密码相同") { revealed = false; password = ssh }
@@ -696,7 +696,7 @@ private struct DesktopEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("工作电脑").font(.title2.bold())
+            Text("工作电脑").scaledFont(.title2.bold())
             Form {
                 TextField("名称", text: $profile.name, prompt: Text("例如 设计工作站"))
                 if !store.devices.cards.isEmpty {
@@ -721,7 +721,7 @@ private struct DesktopEditor: View {
                     ForEach(store.workspace.employees) { role in Text(role.title).tag(Optional(role.id)) }
                 }
             }.textFieldStyle(.roundedBorder)
-            Text("员工入口将指向这台电脑。绑定不会改变 Agent 运行位置。").font(.callout).foregroundStyle(Palette.fine)
+            Text("员工入口将指向这台电脑。绑定不会改变 Agent 运行位置。").scaledFont(.callout).foregroundStyle(Palette.fine)
             if !message.isEmpty { Text(message).foregroundStyle(alertOrange) }
             HStack {
                 Spacer()

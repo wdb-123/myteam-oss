@@ -31,6 +31,6 @@ struct StepLabel: View {
         case .tool: ("wrench.and.screwdriver", "调用 ")
         }
         return Label { Text(verbatim: verb + step.text).lineLimit(lines).textSelection(.enabled) } icon: { Image(systemName: icon) }
-            .font(.callout).foregroundStyle(Palette.fine)
+            .scaledFont(.callout).foregroundStyle(Palette.fine)
     }
 }

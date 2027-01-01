@@ -1,0 +1,15 @@
+{
+  "name": "computers",
+  "displayName": "设备管理",
+  "version": "1.0.0",
+  "description": "用 VNC 连接和操作远程电脑，查看员工的工作桌面，管理设备卡片和账号。",
+  "author": {
+    "name": "Myteam"
+  },
+  "license": "MIT",
+  "keywords": [
+    "devices",
+    "vnc",
+    "ssh"
+  ]
+}

@@ -58,21 +58,21 @@ struct PaperRequestCard: View {
                         Image(systemName: "doc.text.magnifyingglass")
                         Text(request.kind).fontWeight(.semibold)
                         if let page = request.page { Text("· 第 \(page) 页") }
-                    }.font(.callout).foregroundStyle(Palette.fine)
-                    Text(verbatim: request.title).font(.system(size: 14, weight: .medium))
+                    }.scaledFont(.callout).foregroundStyle(Palette.fine)
+                    Text(verbatim: request.title).scaledFont(.system(size: 14, weight: .medium))
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     if let question = request.question {
-                        Text(verbatim: question).font(.callout).foregroundStyle(Palette.fine)
+                        Text(verbatim: question).scaledFont(.callout).foregroundStyle(Palette.fine)
                             .lineLimit(full ? nil : 2).fixedSize(horizontal: false, vertical: true)
                     }
                     if full {
-                        Text(verbatim: text).font(.caption).foregroundStyle(Palette.fine)
+                        Text(verbatim: text).scaledFont(.caption).foregroundStyle(Palette.fine)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 14) {
                         if let open { Button("在文献中打开") { open(request.title) } }
                         Button(full ? "收起指令" : "查看完整指令") { full.toggle() }
-                    }.buttonStyle(.link).font(.caption).foregroundStyle(Palette.blue)
+                    }.buttonStyle(.link).scaledFont(.caption).foregroundStyle(Palette.blue)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 11)
                 .frame(maxWidth: 440, alignment: .leading)
@@ -82,7 +82,7 @@ struct PaperRequestCard: View {
                 .accessibilityLabel(Text("论文请求，\(request.kind)，\(request.title)"))
                 if let sentAt {
                     Text(sentAt.formatted(date: Calendar.current.isDateInToday(sentAt) ? .omitted : .abbreviated, time: .shortened))
-                        .font(.caption).foregroundStyle(Palette.fine).opacity(hovering ? 1 : 0).padding(.trailing, 4)
+                        .scaledFont(.caption).foregroundStyle(Palette.fine).opacity(hovering ? 1 : 0).padding(.trailing, 4)
                 }
             }
             .contentShape(Rectangle())
@@ -97,7 +97,7 @@ struct DayDivider: View {
     var body: some View {
         HStack(spacing: 10) {
             Rectangle().fill(Palette.tan).frame(height: 1)
-            Text(title).font(.caption).foregroundStyle(Palette.fine).fixedSize()
+            Text(title).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize()
             Rectangle().fill(Palette.tan).frame(height: 1)
         }.padding(.vertical, 6).accessibilityAddTraits(.isHeader)
     }

@@ -3,6 +3,7 @@ import AVFoundation
 import Speech
 import Observation
 import MyteamCore
+import MyteamChat
 
 private final class AudioFeed: @unchecked Sendable {
     let request = SFSpeechAudioBufferRecognitionRequest()
@@ -17,7 +18,9 @@ private final class AudioFeed: @unchecked Sendable {
     private var task: SFSpeechRecognitionTask?
     private var recognizer: SFSpeechRecognizer?
     private var timer: Task<Void,Never>?
-    private(set) var partial = ""
+    /// Finished sentences plus the one being spoken; a pause no longer drops what came before.
+    private var transcript = DictationTranscript()
+    var partial: String { transcript.text }
     var active: Bool { session != nil }
     var listening: Bool { engine != nil }
     private weak var store: AppStore?
@@ -55,10 +58,12 @@ private final class AudioFeed: @unchecked Sendable {
                 task = speech.recognitionTask(with:input.request) { @Sendable [weak self] result, error in
                     let text = result?.bestTranscription.formattedString
                     let finished = result?.isFinal == true
+                    // Metadata marks the end of an utterance; the next result starts a new transcription.
+                    let endsUtterance = finished || result?.speechRecognitionMetadata != nil
                     let failed = error != nil
                     Task { @MainActor in
                         guard let self, self.session == id else { return }
-                        if let text { self.partial = text }
+                        if let text { self.transcript.update(text, endsUtterance: endsUtterance) }
                         if failed || finished {
                             self.stop(failed && self.partial.isEmpty ? "没有识别到语音，请检查普通话听写语言包，或使用系统听写。" : nil)
                         }
@@ -103,9 +108,9 @@ private final class AudioFeed: @unchecked Sendable {
         task = nil
         recognizer = nil
         if let store, !partial.isEmpty {
-            store.draft += (store.draft.isEmpty || store.draft.last?.isWhitespace == true ? "" : " ") + partial
+            store.draft = DictationTranscript.join(store.draft, partial)
         }
-        partial = ""
+        transcript = DictationTranscript()
         if let message { store?.warning = message }
     }
 }

@@ -12,10 +12,10 @@ struct PlanConfirmation: View {
                 if state.linkedSource != nil {
                     if store.showHistory, let open = store.selectedHistory, open != state.linkedSource, open != state.thread {
                         Label("当前预览是另一条对话，派单仍使用上面的关联。", systemImage: "info.circle")
-                            .font(.caption).foregroundStyle(Palette.ink)
+                            .scaledFont(.caption).foregroundStyle(Palette.ink)
                     }
                     Text(state.needsFork ? "首次派单继承原对话，之后发送前补读新增问答。历史可能包含敏感信息。" : "发送前补读原对话已完成的文字问答，保留员工分支。反向同步需原项目启用钩子。")
-                        .font(.caption)
+                        .scaledFont(.caption)
                 }
             } else if let id = state.linkedSource {
                 if let path = state.directory { Text("项目工作目录：\(path)").textSelection(.enabled) }
@@ -33,7 +33,7 @@ struct PlanConfirmation: View {
     var body: some View {
         if let item = plan.personal, plan.assignments.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
-                Label("确认个人日程", systemImage: "calendar").font(.title2.bold())
+                Label("确认个人日程", systemImage: "calendar").scaledFont(.title2.bold())
                 personalPreview(item)
                 HStack {
                     Button("返回修改") { store.plan = nil }.keyboardShortcut(.cancelAction)
@@ -56,9 +56,9 @@ struct PlanConfirmation: View {
                     Label("这个时间已有安排，请核对。", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
-            if let request = item.preparationRequest { Text(request).font(.callout) }
+            if let request = item.preparationRequest { Text(request).scaledFont(.callout) }
             Label(item.preparation.map { "日程写入本机，由 \($0.model.label) 准备材料，不转发给其他员工。" } ?? "仅保存到本机日程，不发送邀请或提醒。", systemImage: "lock")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12).RPGFrame(Palette.page)
     }
 
@@ -96,7 +96,7 @@ struct PlanConfirmation: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Portrait(role:plan.recipient ?? store.groupFilter ?? store.workspace.secretary,edge:36)
-                Text((plan.recipient ?? store.groupFilter).map { plan.retryID == nil ? "确认直发给 \($0.title)" : "确认重发给 \($0.title)" } ?? (store.workspace.secretary.title + " · 确认分派")).font(.title2.bold())
+                Text((plan.recipient ?? store.groupFilter).map { plan.retryID == nil ? "确认直发给 \($0.title)" : "确认重发给 \($0.title)" } ?? (store.workspace.secretary.title + " · 确认分派")).scaledFont(.title2.bold())
             }
             if let item = plan.personal { personalPreview(item) }
             Text("以下任务会使用本机 CLI 和账号额度。请核对每位员工的权限和工作目录。")
@@ -117,29 +117,29 @@ struct PlanConfirmation: View {
                             PlanContext(store: store, role: item.role, task: item, engine: state.engine)
                             if let handoff = store.workspace.handoff(for: item.role, on: state.engine) {
                                 Label("交接 \(handoff.count) 轮新进展，详情按需查阅" + (handoff.omitted > 0 ? "，另有 \(handoff.omitted) 轮较早的未带入" : ""),
-                                      systemImage: "arrow.triangle.2.circlepath").font(.callout)
+                                      systemImage: "arrow.triangle.2.circlepath").scaledFont(.callout)
                             }
-                            if item.modelChoice == nil && !state.backups.isEmpty {
-                                Text("额度用完时：" + store.workspace.lineup(for:item).map(\.rawValue).joined(separator:" → ")).font(.callout)
+                            if store.workspace.lineup(for:item).count > 1 {
+                                Text("失败时依次换：" + store.workspace.lineup(for:item).map(\.rawValue).joined(separator:" → ")).scaledFont(.callout)
                             }
                             Text(item.instruction).textSelection(.enabled)
                             if let files = item.attachments {
                                 Text("以下附件将随消息发送给 \(item.role.title) 并明文保存在本机，请确认不含敏感资料。")
-                                    .font(.callout).foregroundStyle(Palette.fine)
+                                    .scaledFont(.callout).foregroundStyle(Palette.fine)
                                 ForEach(files) { file in
                                     if file.video {
                                         ReplyMovie(source: .attachment(file, store), title: file.label, compact: true)
-                                        Text(file.label).font(.caption)
+                                        Text(file.label).scaledFont(.caption)
                                     } else if file.image {
                                         AttachmentThumbnail(store: store, item: file)
-                                        if file.motion == .gif { Text(file.label).font(.caption) }
+                                        if file.motion == .gif { Text(file.label).scaledFont(.caption) }
                                     }
                                     else { Label(file.label, systemImage: "doc.text") }
                                 }
                             }
                             if state.engine == .cursor && item.attachments == nil {
                                 Button("用 Cursor 打开项目并复制这条任务") { store.openCursor(item) }
-                                Text("仅复制，需在编辑器中粘贴发送；本次清单不会自动分派。").font(.caption)
+                                Text("仅复制，需在编辑器中粘贴发送；本次清单不会自动分派。").scaledFont(.caption)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(12).RPGFrame(Palette.page)
                     }
@@ -182,16 +182,16 @@ private struct PlanContext: View {
         let withheld = store.workspace.withheld(from: role)
         VStack(alignment: .leading, spacing: 6) {
             Button { open.toggle() } label: {
-                Label("可查 \(all.filter { !out.contains($0.seq) }.count) 条岗位记忆\(sheet.isEmpty ? "" : "及相关公司资料")  \(open ? "收起" : "查看")", systemImage: "brain").font(.callout).contentShape(Rectangle())
+                Label("可查 \(all.filter { !out.contains($0.seq) }.count) 条岗位记忆\(sheet.isEmpty ? "" : "及相关公司资料")  \(open ? "收起" : "查看")", systemImage: "brain").scaledFont(.callout).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if open {
                 ForEach(Array(all)) { memory in
                     Toggle(isOn: Binding(get: { !out.contains(memory.seq) }, set: { on in
                         store.leftOut[role.id] = on ? out.filter { $0 != memory.seq } : out + [memory.seq]
-                    })) { Text("\(memory.kind.rawValue)：\(memory.text)").fixedSize(horizontal: false, vertical: true) }.font(.callout)
+                    })) { Text("\(memory.kind.rawValue)：\(memory.text)").fixedSize(horizontal: false, vertical: true) }.scaledFont(.callout)
                 }
-                Text(verbatim: sheet).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Text("发送给 \(engine.rawValue)。\(withheld > 0 ? "其他岗位的 \(withheld) 条记录没有附带。" : "")").font(.caption).foregroundStyle(Palette.fine)
+                Text(verbatim: sheet).scaledFont(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text("发送给 \(engine.rawValue)。\(withheld > 0 ? "其他岗位的 \(withheld) 条记录没有附带。" : "")").scaledFont(.caption).foregroundStyle(Palette.fine)
             }
         }
     }

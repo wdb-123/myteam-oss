@@ -18,7 +18,8 @@ struct MarkdownReply: View, Equatable {
     /// the middle kept correcting its offset, building and dropping rows forever (the 文献 page froze).
     /// Real readings stay under about 80 blocks; only very long reports pay for laziness.
     static let lazyBlocks = 100
-    private var bodySize: CGFloat { report ? 16 : 14 }
+    @Environment(\.textScale) private var textScale
+    private var bodySize: CGFloat { (report ? 16 : 14) * textScale }
 
     static func spacing(_ previous: ReplyDocument.Block, _ current: ReplyDocument.Block, size bodySize: CGFloat) -> CGFloat {
         if case .rule = current.content { return bodySize * 1.5 }
@@ -121,6 +122,7 @@ struct MarkdownReply: View, Equatable {
 }
 
 struct ReplyTable: View {
+    @Environment(\.textScale) private var textScale
     let columns: [ReplyDocument.Column]
     let rows: [[AttributedString]]
     var report = false
@@ -164,7 +166,7 @@ struct ReplyTable: View {
     }
 
     var body: some View {
-        let size: CGFloat = report ? 15 : 14
+        let size: CGFloat = (report ? 15 : 14) * textScale
         let sizes = Self.sizes(rows,available:width,fontSize:size)
         ScrollView(.horizontal) {
             VStack(spacing:0) {

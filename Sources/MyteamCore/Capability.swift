@@ -51,6 +51,12 @@ public struct Capability: Identifiable, Codable, Equatable, Sendable {
         self.version = version
     }
 
+    /// The text of an installed plugin's skill, for the one task that calls it.
+    public init(skill: String, text: String) {
+        (id, name, duty, purpose) = (skill, "插件技能 /" + skill, "", "用户在本次任务里指定")
+        (stage, effects, triggers, connector, needs, example, guide) = (.ready, [], [], nil, [], nil, text)
+    }
+
     /// A broken module stops loading with its name in the message. Nothing is skipped silently.
     public static func load(from folder: URL) throws -> [Capability] {
         let entries = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])

@@ -20,7 +20,7 @@ struct BranchPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("在新分支中继续", systemImage: "arrow.triangle.branch").font(.title2.bold())
+            Label("在新分支中继续", systemImage: "arrow.triangle.branch").scaledFont(.title2.bold())
             Text(verbatim: request.title).lineLimit(2)
             HStack {
                 Picker("接手员工", selection: $role) {
@@ -44,7 +44,7 @@ struct BranchPanel: View {
                         .foregroundStyle(.orange)
                 } else if transcript.depth > 1 {
                     Text("已追溯至原始对话 · 共 \(transcript.depth) 层 · 继承 \(transcript.inheritedCount) 轮")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .scaledFont(.callout).foregroundStyle(.secondary)
                 }
                 HStack {
                     Stepper("当前对话截至第 \(cutoff) / \(count) 轮", value: $cutoff, in: 1...count)
@@ -57,7 +57,7 @@ struct BranchPanel: View {
             } else { ProgressView("正在读取对话和分支来源…").frame(maxHeight: .infinity) }
             HStack {
                 Text("发送后才交给所选工具。原会话保留，项目文件共用。")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .scaledFont(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("取消") { store.chat.branchRequest = nil }.keyboardShortcut(.cancelAction)
                 Button("开新分支") {
@@ -120,7 +120,7 @@ private struct BranchPreview: View {
                 }
                 Button(page == nil ? "查看全部" : "返回节选") { page = page == nil ? 0 : nil }
             }
-        }.font(.callout).foregroundStyle(.secondary)
+        }.scaledFont(.callout).foregroundStyle(.secondary)
         ScrollView {
             // Measure bounded rows before anchoring. Lazy estimates can leave a blank viewport.
             VStack(alignment: .leading, spacing: 10) {

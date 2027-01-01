@@ -26,7 +26,7 @@ struct LocalProjectPanel: View {
         let current = matches.first { $0.id == selected } ?? matches.first
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Label("本地项目", systemImage: "folder").font(.title2.bold())
+                Label("本地项目", systemImage: "folder").scaledFont(.title2.bold())
                 Text(request.member.title + " · 仅本机查看").foregroundStyle(Palette.fine).lineLimit(1)
                 Spacer()
                 Toggle("近期在做", isOn: $recent).toggleStyle(.button)
@@ -37,7 +37,7 @@ struct LocalProjectPanel: View {
                 .help("添加目录、重新扫描、筛选或查看扫描范围")
                 .popover(isPresented: $options) { searchOptions }
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Palette.fine)
+                    Image(systemName: "xmark.circle.fill").scaledFont(.title2).foregroundStyle(Palette.fine)
                         .frame(width: 26, height: 26).contentShape(Rectangle())
                 }.buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("关闭").help("关闭")
             }.padding(.horizontal, 20).frame(height: 58)
@@ -57,7 +57,7 @@ struct LocalProjectPanel: View {
                                     .buttonStyle(.link).tint(alertOrange)
                             }
                         }
-                    }.font(.callout).foregroundStyle(Palette.fine).padding(.horizontal, 5)
+                    }.scaledFont(.callout).foregroundStyle(Palette.fine).padding(.horizontal, 5)
                     directoryList(matches, current: current?.id, linked: linked)
                 }.padding(14).frame(width: 288)
                 Divider()
@@ -112,12 +112,12 @@ struct LocalProjectPanel: View {
                                     HStack {
                                         Text(verbatim: item.name).fontWeight(active ? .semibold : .medium).lineLimit(1)
                                         Spacer(minLength: 0)
-                                        if item.active { Text("近期").font(.caption).foregroundStyle(Palette.fine) }
+                                        if item.active { Text("近期").scaledFont(.caption).foregroundStyle(Palette.fine) }
                                         if linked.contains(item.id) {
-                                            Image(systemName: "link").font(.caption).accessibilityLabel("已收录")
+                                            Image(systemName: "link").scaledFont(.caption).accessibilityLabel("已收录")
                                         }
                                     }
-                                    Text(verbatim: displayPath(item.id)).font(.caption).lineLimit(1).truncationMode(.head)
+                                    Text(verbatim: displayPath(item.id)).scaledFont(.caption).lineLimit(1).truncationMode(.head)
                                         .foregroundStyle(Palette.fine)
                                 }
                             }
@@ -150,12 +150,12 @@ struct LocalProjectPanel: View {
     private var searchOptions: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("只看未收录目录", isOn: $unfiled)
-            if !index.coverage.isEmpty { Text(index.coverage).font(.callout) }
+            if !index.coverage.isEmpty { Text(index.coverage).scaledFont(.callout) }
             Text("近期在做按最近 30 天的工作请求和文件更新判断。版本取自本地文件，未核实上线状态。")
-                .font(.caption).foregroundStyle(Palette.fine)
+                .scaledFont(.caption).foregroundStyle(Palette.fine)
             Divider()
             HStack {
-                Text("扫描范围").font(.headline)
+                Text("扫描范围").scaledFont(.headline)
                 Spacer()
                 Text("已查 \(index.visited) 个目录").foregroundStyle(Palette.fine)
             }
@@ -167,7 +167,7 @@ struct LocalProjectPanel: View {
                 }
             }.frame(maxHeight: 150)
             Text("跳过隐藏目录、应用包、媒体库、依赖、构建缓存、敏感目录和符号链接。添加的目录仅本次有效。")
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("添加目录…") { options = false; choose() }
                 Button("重新扫描") { options = false; revision += 1 }.disabled(busy)
@@ -177,8 +177,8 @@ struct LocalProjectPanel: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            Image(systemName: "folder.badge.questionmark").font(.system(size: 30)).foregroundStyle(Palette.fine)
-            Text(unfiled ? "没有匹配的未收录目录" : "没有找到匹配的目录").font(.headline)
+            Image(systemName: "folder.badge.questionmark").scaledFont(.system(size: 30)).foregroundStyle(Palette.fine)
+            Text(unfiled ? "没有匹配的未收录目录" : "没有找到匹配的目录").scaledFont(.headline)
             if unfiled || recent {
                 Button("查看全部目录") { unfiled = false; recent = false }
             } else {
@@ -244,7 +244,7 @@ private struct LocalProjectDetail: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(verbatim: item.name).font(.title2.bold()).textSelection(.enabled)
+                    Text(verbatim: item.name).scaledFont(.title2.bold()).textSelection(.enabled)
                     HStack(alignment: .top, spacing: 8) {
                         Text(verbatim: item.id).foregroundStyle(Palette.fine).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -254,14 +254,14 @@ private struct LocalProjectDetail: View {
                     }
                     let markers = item.markers.filter { $0 != "项目资料" }
                     if !markers.isEmpty {
-                        Text("识别依据　" + markers.joined(separator: " · ")).font(.callout).foregroundStyle(Palette.fine)
+                        Text("识别依据　" + markers.joined(separator: " · ")).scaledFont(.callout).foregroundStyle(Palette.fine)
                     }
                     HStack {
                         Text(item.activityLabel).fontWeight(.medium)
                         if let date = item.modified {
                             Text("文件更新 " + date.formatted(date: .numeric, time: .omitted)).foregroundStyle(Palette.fine)
                         }
-                    }.font(.callout)
+                    }.scaledFont(.callout)
                     if let version = item.version {
                         Button { reveal(version.source) } label: {
                             Label((version.isDocument ? "设计文档版本 " : "本地版本 ") + version.label + " · " + version.source.lastPathComponent,
@@ -275,7 +275,7 @@ private struct LocalProjectDetail: View {
                     }
                     if !item.materials.isEmpty {
                         Divider()
-                        Text("项目资料 · \(item.materials.count)").font(.headline)
+                        Text("项目资料 · \(item.materials.count)").scaledFont(.headline)
                         ForEach(item.materials, id: \.self) { file in
                             Button { reveal(item.directory.appendingPathComponent(file)) } label: {
                                 Label { Text(verbatim: file).multilineTextAlignment(.leading) } icon: {
@@ -313,7 +313,7 @@ private struct LocalProjectDetail: View {
                         }.buttonStyle(SoftButton(strong: true)).disabled(key.isEmpty)
                     }
                     Text("收录后可在「项目」中查看。只保存路径，不派单、不授权读写。")
-                        .font(.callout).foregroundStyle(Palette.fine)
+                        .scaledFont(.callout).foregroundStyle(Palette.fine)
                     if !error.isEmpty { Text(error).foregroundStyle(alertOrange) }
                 }
             }.padding(20)
@@ -330,7 +330,7 @@ struct ProjectLocations: View {
     var body: some View {
         if let folders = file.localFolders, !folders.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("本地目录").font(.headline)
+                Text("本地目录").scaledFont(.headline)
                 ForEach(folders, id: \.self) { path in
                     Button { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) } label: {
                         Label(path, systemImage: "folder")

@@ -14,13 +14,37 @@ import MyteamCore
     expect(!item.due(at(19, 9), calendar: calendar) && item.due(at(21, 9), calendar: calendar), "weekends off")
     item.paused = true
     expect(!item.due(at(21, 9), calendar: calendar), "paused")
+    // The Mac alternates between two zones; the task keeps its own and runs once per day there.
+    let york = calendar.timeZone, shanghai = TimeZone(identifier: "Asia/Shanghai")!
+    var china = calendar
+    china.timeZone = shanghai
+    for home in [york, shanghai] {
+        var steady = Routine()
+        (steady.at, steady.zone) = (570, home.identifier)
+        var runs: [Date] = []
+        for minute in stride(from: 0, to: 4 * 1_440, by: 10) {
+            let now = at(16, 0).addingTimeInterval(Double(minute) * 60)
+            let mac = (minute / 300).isMultiple(of: 2) ? calendar : china
+            if steady.due(now, calendar: mac) { runs.append(now); steady.day = steady.today(now, calendar: mac) }
+        }
+        let own = steady.clock(calendar)
+        expect(Set(runs.map { Routine.day($0, calendar: own) }).count == runs.count, "once per day in \(home.identifier): \(runs)")
+        expect(runs.dropFirst().allSatisfy { own.component(.hour, from: $0) == 9 && own.component(.minute, from: $0) == 30 } && (4...5).contains(runs.count), "always at its own time")
+    }
+    // A task from before zones were kept: last run 20:51 on the 16th in New York, saved as the 17th in China.
     var travel = Routine()
     travel.at = 570
     (travel.day, travel.began, travel.offset) = ("2026-12-17", at(16, 20, 51), 8)
-    expect(!travel.due(at(16, 22), calendar: calendar) && !travel.due(at(17, 6), calendar: calendar) && travel.due(at(17, 9, 30), calendar: calendar), "a changed time zone neither repeats nor drops a day")
-    travel.offset = -5
-    travel.day = "2026-12-16"
-    expect(!travel.due(at(16, 23), calendar: calendar) && travel.due(at(17, 9, 30), calendar: calendar), "same zone, next day")
+    var toChina = travel
+    travel.pin(to: york)
+    toChina.pin(to: shanghai)
+    expect(travel.day == "2026-12-16" && travel.zone == york.identifier && travel.offset == nil, "the last run counts for the day it fell on")
+    expect(toChina.day == "2026-12-17", "the same zone keeps the day")
+    expect(!travel.due(at(16, 23), calendar: china) && !travel.due(at(17, 9, 29), calendar: china) && travel.due(at(17, 9, 30), calendar: china), "neither repeats nor drops a day")
+    var stopped = Routine()
+    (stopped.day, stopped.began, stopped.zone) = ("2026-12-17", at(16, 9), york.identifier)
+    stopped.pin(to: shanghai)
+    expect(stopped.day == "2026-12-17", "a day the owner skipped stays skipped")
     travel.retry = at(16, 22, 10)
     expect(!travel.due(at(16, 22, 9), calendar: calendar) && travel.due(at(16, 22, 10), calendar: calendar), "a failed run is due again")
     let kept = try? JSONDecoder().decode(Routine.self, from: Data(#"{"id":"7F221735-5120-446C-9CA8-ABF7D355383D","title":"a","task":"b","at":570,"days":[],"web":true,"folder":"/x","paused":false,"day":"2026-12-16"}"#.utf8))
@@ -67,12 +91,31 @@ import MyteamCore
     expect(dated.isDue(on: at(20, 9), calendar: calendar) && !dated.isDue(on: at(21, 9), calendar: calendar), "todo belongs to its selected calendar day")
     let keptDate = try? JSONDecoder().decode(Todo.self, from: JSONEncoder().encode(dated))
     expect(keptDate?.due == dated.due, "todo due date survives restart")
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    item.folder = folder.path
-    let first = try? item.write("一", now: at(16, 9)), second = try? item.write("二", now: at(16, 9))
-    expect(first != nil && second != nil && first != second && (try? String(contentsOfFile: first!, encoding: .utf8)) == "一", "an existing file is never replaced")
-    expect(first?.hasPrefix(folder.path) == true && !(first!.dropFirst(folder.path.count + 1)).contains("/"), "the name cannot leave the folder")
-    try? FileManager.default.removeItem(at: folder)
+    // Results stay in the chat: no folder is needed, and the next run is given the last result that says something.
+    do {
+        var team = Workspace(live: true), book = Business(), form = EmployeeForm()
+        (form.name, form.job, form.directory) = ("财务-可达鸭", "财务", FileManager.default.currentDirectoryPath)
+        let member = try team.upsert(form)
+        var daily = Routine()
+        (daily.title, daily.task, daily.member) = ("财报简报", "检查新财报", member.id)
+        try daily.validate()
+        let long = "第一期：" + String(repeating: "营收增长。", count: 60)
+        for (reply, carried) in [(long + "\n\n```myteam-memory\n待办：补核附注\n```", "这是第一次执行"), ("没有新内容（已查：交易所公告）", "第一期："), ("没有新内容（已查：官网）", "第一期：")] {
+            let run = team.begin(&daily)[0]
+            expect(run.assignment.context?.contains(carried) == true, "previous result: \(carried)")
+            expect(run.assignment.context?.contains("不要生成文件") == true && run.assignment.context?.contains("正文只写一行") == true, "chat only, one line without news")
+            book.routines = [daily]
+            team.finish(run, summary: reply, started: Date())
+            team.settle(run, reply: reply, problem: nil, in: &book)
+            daily = book.routines![0]
+            expect(daily.file == nil && daily.savedDay != nil && daily.problem == nil, "delivered without a file")
+        }
+        expect(team.memories.count == 1 && team.memories[0].project == Routine.shelf("财报简报"), "notes are kept under the daily task, none for a day without news")
+        expect(team.visibleMemories(for: member).count == 1, "its member still has them")
+        let chat = team.submit("看下附注", to: member)[0]
+        team.finish(chat, summary: "好\n\n```myteam-memory\n决策：只看合并报表\n```")
+        expect(team.memories.last?.project == form.directory, "ordinary work stays in the project")
+    } catch { expect(false, "daily results in the chat: \(error)") }
     routineCommandChecks()
     do { try memberRoutineChecks() } catch { expect(false, "member routines: \(error)") }
     do { try routineRetryChecks() } catch { expect(false, "routine retry checks: \(error)") }

@@ -77,7 +77,7 @@ import MyteamCore
     state.projects.finish(run, summary: win.text)
     state.projects.settle(run, reply: win.text, problem: nil, in: &book)
     routine = book.routines![0]
-    expect(routine.file != nil && state.projects.openDecisions.count == 1, "real report and one approval after shuffled blind test")
+    expect(routine.file == nil && routine.savedDay != nil && state.projects.openDecisions.count == 1, "real report and one approval after shuffled blind test")
     let work = Assignment(role: colleague, instruction: "量价分解")
     expect(state.projects.capabilities(for: work).isEmpty, "no use before approval")
     let next = state.projects.begin(&routine)[0]

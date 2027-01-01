@@ -16,7 +16,6 @@ public extension Routine {
         item.days = [2]
         item.at = 540
         item.web = true
-        item.folder = shelf(item.title)
         return item
     }
 }

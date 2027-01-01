@@ -55,7 +55,7 @@ public enum ModelCatalog {
         // Never share a directory just to enumerate models.
         let cageFolder: URL?
         if engine == .claude && !AgentClient.offlineFixture {
-            guard let runtime = CageRuntime.locate(), executable == runtime.cli else { throw ClientError("请在「电脑」中配置 Cage。") }
+            guard let runtime = CageRuntime.locate(), executable == runtime.cli else { throw ClientError("请在「设备管理」中配置 Cage。") }
             guard let folder = try await runtime.catalogDirectory() else {
                 throw ClientError("请先在 Cage 共享一个 Git 项目，再刷新模型。")
             }

@@ -16,8 +16,7 @@ extension LaunchMyteam {
         }
     }
 
-    /// `/desktop` on a synthetic Linux card: a scripted model clicks, types and then stops for a risky step.
-    /// No SSH connection and no model server.
+    /// `/desktop` on a synthetic Linux card, full width, while it connects. No SSH or VNC connection.
     @MainActor private static func remoteDesktopFixture(_ store: AppStore) -> some View {
         var card = DesktopProfile()
         card.name = "4090 48G"
@@ -25,23 +24,9 @@ extension LaunchMyteam {
         card.user = "gpu"
         card.os = .linux
         DesktopPanel.fixture = [card]
-        let shot = NSImage(size: NSSize(width: 1280, height: 720), flipped: false) { rect in
-            NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.22, alpha: 1).setFill()
-            rect.fill()
-            return true
-        }
-        let jpeg = shot.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .jpeg, properties: [:]) ?? Data()
-        OperatorCapture.standFrame = OperatorFrame(jpeg: jpeg, width: 1920, height: 1080)
-        RemoteDesktopMode.stand = { ScriptedOperatorModel([
-            #"{"say":"我先打开终端。","intent":"打开终端","action":"key","keys":"ctrl+alt+t"}"#,
-            #"{"say":"输入 nvidia-smi 看显卡。","intent":"查看 GPU 占用","action":"type","text":"nvidia-smi\n"}"#,
-            #"{"say":"结果出来了，我准备把截图发到群里。","intent":"点击发送按钮，把结果发给主人","action":"click","x":930,"y":940}"#,
-        ]) }
+        RemoteDesktopMode.offline = true
         store.toggleRemoteDesktop("4090")
-        let mode = store.remoteDesktop!
-        mode.agent?.settle = .zero
-        mode.agent?.tell("打开终端，看一下显卡占用，然后发给我")
-        return RemoteDesktopPage(store: store, mode: mode)
+        return RemoteDesktopPage(store: store, mode: store.remoteDesktop!)
     }
 
     /// Render our own native window. ImageRenderer alone does not capture
@@ -92,7 +77,20 @@ extension LaunchMyteam {
             }
         }
         else if mode == "--render-chat", ProcessInfo.processInfo.environment["MYTEAM_DISPATCH"] == "1" { store.snapshotDispatch() }
-        else if mode == "--render-agenda" { store.snapshotAgenda(history: ProcessInfo.processInfo.environment["MYTEAM_CHAT_HISTORY"] == "1") }
+        else if mode == "--render-agenda" { store.snapshotAgenda(history: ProcessInfo.processInfo.environment["MYTEAM_CHAT_HISTORY"] == "1")
+            // MYTEAM_QUESTION=1 ends the chat with a question to answer in place.
+            // MYTEAM_QUESTION=jump buries it under newer replies, then opens it from 待处理. "skip" also closes it once shown.
+            if let question = ProcessInfo.processInfo.environment["MYTEAM_QUESTION"] {
+                store.snapshotQuestion(buried: question != "1")
+                if question != "1" { store.revealNotification(store.attentionEvents.first?.id) }
+                if question == "skip" {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(300))
+                        store.workspace.openDecisions.forEach(store.dismiss)
+                    }
+                }
+            }
+        }
         else if mode.hasPrefix("--render-studio") {
             store.switchMode(true)
             var form = EmployeeForm()
@@ -167,6 +165,12 @@ extension LaunchMyteam {
         }
         if let draft = ProcessInfo.processInfo.environment["MYTEAM_DRAFT"] { store.draft = draft }
         if !store.live { store.chat.demoChatExpanded = !["chat", "both"].contains(folded) }
+        // MYTEAM_WITHOUT=business,research-library renders a workbench without those plugins; MYTEAM_MARKET=1 opens the market.
+        for id in (ProcessInfo.processInfo.environment["MYTEAM_WITHOUT"] ?? "").split(separator: ",") { store.uninstallPlugin(String(id)) }
+        if ProcessInfo.processInfo.environment["MYTEAM_MARKET"] == "1" { store.showMarket() }
+        // MYTEAM_PAGE=research opens that page first.
+        if let name = ProcessInfo.processInfo.environment["MYTEAM_PAGE"],
+           let page = store.plugins.flatMap(\.pages).first(where: { $0.id == name }) { page.open(store) }
         store.classicRails.leftCollapsed = ["left", "rails"].contains(folded)
         store.classicRails.rightCollapsed = ["right", "rails"].contains(folded)
         store.classicRails.focused = folded == "focus"

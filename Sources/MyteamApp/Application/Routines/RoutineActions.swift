@@ -19,7 +19,7 @@ extension AppStore {
 
     func tick(_ now: Date = Date()) {
         guard plan == nil else { return }
-        radarTick(now)
+        for plugin in plugins { plugin.tick(self, now: now) }
         guard !routines.isEmpty else { return }
         commitRuns { $0.tickRoutines(at: now) }
     }

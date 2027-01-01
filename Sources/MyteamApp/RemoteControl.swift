@@ -672,7 +672,7 @@ final class RemoteControl {
                         await send(reply, to: phone)
                         return
                     }
-                    if packet.name == "papers" && packet.before == nil { host.updatePaperCatalog() }
+                    if packet.name == "papers" && packet.before == nil && host.has(ResearchPlugin.id) { host.updatePaperCatalog() }
                     var reply = try host.remoteCatalog(query: packet.text ?? "", after: packet.before, literature: packet.name == "papers")
                     reply.id = id
                     await send(reply, to: phone)

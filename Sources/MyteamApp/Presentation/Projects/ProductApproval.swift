@@ -20,7 +20,7 @@ struct ResearchSupplement: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("调研待补充").font(.headline)
+            Text("调研待补充").scaledFont(.headline)
             ResearchPermission(enabled: $publicResearch)
             TextField("补充资料或项目内的调研文件路径", text: $notes, axis: .vertical).lineLimit(2...6)
             Button("补充后重新调研与评审") {
@@ -42,7 +42,7 @@ struct ProductApproval: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("产品与宣发审核").font(.headline)
+            Text("产品与宣发审核").scaledFont(.headline)
             if let proof = item.materials, item.materialsApproved {
                 Text("本轮材料已确认，未自动发布。")
                 ForEach(Initiative.MaterialReview.items, id: \.self) { label in

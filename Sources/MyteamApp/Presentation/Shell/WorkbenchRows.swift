@@ -14,7 +14,7 @@ extension Workbench {
         case .turn(let turn):
             OutgoingMessage(text: turn.message, sentAt: turn.created, attachments: sentFiles(turn.attachments ?? []), openPaper: store.openPaper(titled:))
             if let refs = turn.references {
-                Text("引用 · " + refs.map(\.title).joined(separator: "、")).font(.caption).foregroundStyle(Palette.fine)
+                Text("引用 · " + refs.map(\.title).joined(separator: "、")).scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if store.secretaryQueue.contains(turn.id) {
                 HStack {
@@ -79,7 +79,7 @@ extension Workbench {
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, step in
                     StepLabel(step: AgentStep(.say, step), lines: 3)
                 }
-            }.font(.callout).foregroundStyle(Palette.fine).padding(.leading, 36)
+            }.scaledFont(.callout).foregroundStyle(Palette.fine).padding(.leading, 36)
         }
     }
 
@@ -141,7 +141,7 @@ extension Workbench {
             secretaryActivity(event.secretaryActivity)
         case let .report(role, message, nil) where ChatHistory.isStatusOnly(message):
             Label("\(role.title) · \(message)", systemImage: "stop.circle")
-                .font(.callout).foregroundStyle(Palette.fine).padding(.leading, 36)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).padding(.leading, 36)
         case let .report(role, message, file):
             let report = file?.fullReply(for: message) ?? message
             chatRow(role.title, role: role, message: report, file: file?.isLegacyRunReport == true ? nil : file, run: event.run, expanded: expandReply)
@@ -237,7 +237,7 @@ private struct FoundRow: View {
                 Text(hit.source).fontWeight(.semibold)
                 Text(hit.title).foregroundStyle(Palette.fine).lineLimit(1)
                 Spacer()
-                if let date = hit.date { Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_CN")).year().month().day())).font(.caption).foregroundStyle(Palette.fine).fixedSize() }
+                if let date = hit.date { Text(date.formatted(Date.FormatStyle(locale: Locale(identifier: "zh_CN")).year().month().day())).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize() }
             }
             Text(verbatim: hit.text).lineLimit(open ? nil : 3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {

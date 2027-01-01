@@ -134,7 +134,7 @@ struct MemoryPanel: View {
             }
             Image(systemName: "info.circle").foregroundStyle(Palette.fine).help(about).accessibilityLabel(about)
             Spacer()
-            if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).font(.callout) }
+            if let moving = store.moving { ProgressView().controlSize(.small); Text(moving).scaledFont(.callout) }
         }
     }
 
@@ -192,7 +192,7 @@ struct MemoryPanel: View {
                     }
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 if scope == nil {
-                    Text("全公司已用 \(team.companySize) / \(ProjectMemory.companyLimit) 字").font(.caption).foregroundStyle(Palette.fine)
+                    Text("全公司已用 \(team.companySize) / \(ProjectMemory.companyLimit) 字").scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
             }
         }
@@ -226,12 +226,12 @@ struct MemoryPanel: View {
         let open = opened.contains(entry.id)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(entry.member ?? "直接对话").font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
+                Text(entry.member ?? "直接对话").scaledFont(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Palette.tan, in: Capsule())
                 Text((entry.engine?.rawValue ?? "未记录") + (entry.date.map { " · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""))
-                    .font(.caption).foregroundStyle(Palette.fine)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine)
                 Spacer(minLength: 0)
-                Button(open ? "收起" : "展开") { if open { opened.remove(entry.id) } else { opened.insert(entry.id) } }.buttonStyle(.borderless).font(.caption)
+                Button(open ? "收起" : "展开") { if open { opened.remove(entry.id) } else { opened.insert(entry.id) } }.buttonStyle(.borderless).scaledFont(.caption)
             }
             if open {
                 OutgoingMessage(text: entry.user)
@@ -266,19 +266,19 @@ struct MemoryPanel: View {
 
     private func caption(_ name: String, _ engine: Engine, _ date: Date) -> some View {
         Text("\(name) · \(engine.rawValue) · \(date.formatted(date: .abbreviated, time: .shortened))")
-            .font(.caption).foregroundStyle(Palette.fine)
+            .scaledFont(.caption).foregroundStyle(Palette.fine)
     }
 
     private func row(_ memory: ProjectMemory) -> some View {
         let audience = store.workspace.audience(of: memory)
         let from = memory.detail.source ?? "\(memory.employee) · \(memory.engine.rawValue)"
         return HStack(alignment: .top, spacing: 10) {
-            Text(memory.detail.topic ?? memory.kind.rawValue).font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
+            Text(memory.detail.topic ?? memory.kind.rawValue).scaledFont(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 3)
                 .background(Palette.tan, in: Capsule())
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: memory.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Text("给 \(audience.joined(separator: "、")) · \(memory.origin.rawValue) · \(from) · \(memory.created.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(Palette.fine).lineLimit(2)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(2)
             }
             Spacer(minLength: 0)
             if memory.pending {
@@ -309,7 +309,7 @@ struct MemoryPanel: View {
             Divider()
             Button(memory.pending ? "不采用" : "删除", role: .destructive) { actions = nil; store.curate { $0.forget(memory) } }
             Text("归档或删除后，以后派活不再附上。已发送过的对话仍可能记得。")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }.padding(12).frame(width: 216)
     }
 
@@ -324,16 +324,16 @@ struct MemoryPanel: View {
             HStack {
                 Text(verbatim: run.instruction).lineLimit(2).textSelection(.enabled)
                 Spacer(minLength: 6)
-                Text(run.outcome == .completed ? "已完成" : "未完成").font(.caption).foregroundStyle(Palette.fine)
+                Text(run.outcome == .completed ? "已完成" : "未完成").scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if let files = run.files, !files.isEmpty {
                 Text("改动 \(files.count) 个文件：" + files.prefix(8).joined(separator: "、") + (files.count > 8 ? " 等" : ""))
-                    .font(.callout).textSelection(.enabled).help(files.prefix(60).joined(separator: "\n"))
+                    .scaledFont(.callout).textSelection(.enabled).help(files.prefix(60).joined(separator: "\n"))
             }
             HStack(spacing: 4) {
                 caption(run.employee, run.engine, run.finished)
                 if let started = run.started {
-                    Text("· 用时 \(Int(run.finished.timeIntervalSince(started).rounded())) 秒").font(.caption).foregroundStyle(Palette.fine)
+                    Text("· 用时 \(Int(run.finished.timeIntervalSince(started).rounded())) 秒").scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
             }
         }.padding(9).frame(maxWidth: .infinity, alignment: .leading).RPGFrame(Palette.page)
@@ -355,7 +355,7 @@ private struct MemoryComposer: View {
     var body: some View {
         let company = project == ProjectMemory.company
         VStack(alignment: .leading, spacing: 14) {
-            Text(company ? "写给全公司" : "写给 \(URL(fileURLWithPath: project).lastPathComponent)").font(.title2.bold())
+            Text(company ? "写给全公司" : "写给 \(URL(fileURLWithPath: project).lastPathComponent)").scaledFont(.title2.bold())
             if company {
                 Picker("主题", selection: $topic) { ForEach(Knowledge.Topic.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
             } else {
@@ -373,7 +373,7 @@ private struct MemoryComposer: View {
                 }
             }.fixedSize()
             Text(company ? "制度与红线随变化同步，其他内容供相关成员按需查阅，合计最多 \(ProjectMemory.companyLimit) 字。不要写密码、密钥或个人隐私。"
-                         : "下一次任务起发给能看到的岗位。不要写密码、密钥或个人隐私。").font(.callout).foregroundStyle(Palette.fine)
+                         : "下一次任务起发给能看到的岗位。不要写密码、密钥或个人隐私。").scaledFont(.callout).foregroundStyle(Palette.fine)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()
@@ -399,10 +399,10 @@ struct MemoryEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("编辑\(memory.kind.rawValue)").font(.title2.bold())
+            Text("编辑\(memory.kind.rawValue)").scaledFont(.title2.bold())
             TextField("内容", text: $text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
             Text(memory.isCompany ? "制度与红线随变化同步，其他内容按需查阅。" : "最多 300 字。修改后，下次查阅时可见新内容。")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -433,7 +433,7 @@ private struct AccessBoard: View {
             GridRow {
                 Text("岗位")
                 ForEach(DataSet.allCases, id: \.self) { Text($0.rawValue).fixedSize(horizontal: false, vertical: true) }
-            }.font(.callout.weight(.semibold))
+            }.scaledFont(.callout.weight(.semibold))
             Divider()
             ForEach(duties, id: \.self) { duty in
                 GridRow {
@@ -444,13 +444,13 @@ private struct AccessBoard: View {
                         Button { selected = cell } label: {
                             HStack(spacing: 4) {
                                 Text(level == .none ? "—" : level.rawValue)
-                                Image(systemName: "chevron.down").font(.caption2)
+                                Image(systemName: "chevron.down").scaledFont(.caption2)
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain).fixedSize()
                             .accessibilityLabel("\(duty)对\(data.rawValue)：\(level.rawValue)")
                             .popover(isPresented: Binding(get: { selected == cell }, set: { if !$0 { selected = nil } })) {
                                 VStack(alignment: .leading, spacing: 10) {
-                                    Text("\(duty) · \(data.rawValue)").font(.headline)
+                                    Text("\(duty) · \(data.rawValue)").scaledFont(.headline)
                                     ForEach(data.levels, id: \.self) { choice in
                                         Button {
                                             selected = nil

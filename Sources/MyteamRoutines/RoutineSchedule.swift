@@ -7,6 +7,12 @@ extension Archive {
     package mutating func tickRoutines(at now: Date) -> [Run]? {
         guard live, var book = business, let list = book.routines, !list.isEmpty else { return nil }
         var changed = false
+        // Tasks saved before zones were kept take the one the Mac is on now.
+        if list.contains(where: { $0.zone == nil }) {
+            for i in list.indices where list[i].zone == nil { book.routines?[i].pin(to: .current) }
+            business = book
+            changed = true
+        }
         if list.contains(where: { $0.run != nil }) {
             projects.refresh(&book, now: now)
             if book != business {
@@ -37,16 +43,20 @@ extension Archive {
 
     package mutating func saveRoutine(_ routine: Routine, source: String?, now: Date = Date()) throws {
         var item = routine
+        if item.zone == nil { item.zone = business?.routines?.first { $0.id == item.id }?.zone ?? TimeZone.current.identifier }
         item.settle(now)
         var book = business ?? Business()
         var list = book.routines ?? []
         if let i = list.firstIndex(where: { $0.id == item.id }) {
             // It may have run while the form was open.
-            let current = list[i]
+            var current = list[i]
+            let moved = current.zone != item.zone
+            if moved, let zone = item.zone.flatMap(TimeZone.init(identifier:)) { current.pin(to: zone) }
             (item.run, item.file, item.problem, item.day) = (current.run, current.file, current.problem, current.day ?? item.day)
             item.cause = current.cause
             item.fileDay = current.fileDay
             (item.began, item.offset, item.since, item.tries, item.retry) = (current.began, current.offset, current.since, current.tries, current.retry)
+            if moved { item.settle(now) }
             list[i] = item
         } else { list.append(item) }
         book.routines = list
@@ -107,7 +117,7 @@ extension Business {
                 if action == .pause { item.paused = true }
                 item.run = nil
                 (item.retry, item.problem, item.cause, item.tries) = (nil, nil, nil, nil)
-                if item.day == nil || action == .stopOnce { item.day = Routine.day(now) }
+                if item.day == nil || action == .stopOnce { item.day = item.today(now) }
                 clearRoutineNotice(for: id)
             case .delete: break
             }
@@ -129,18 +139,18 @@ extension Business {
                     var item = Routine()
                     item.member = member
                     try fill(&item, with: change)
-                    item.folder = Routine.shelf(item.title)
+                    item.pin(to: .current)
                     item.settle(now)
                     try item.validate()
                     routines = (routines ?? []) + [item]
-                    notes.append("新建了\(name)：\(item.rhythm) \(item.time)，结果存到 \(item.folder)。")
+                    notes.append("新建了\(name)：\(item.rhythm) \(item.timeLabel)，结果直接发在对话里。")
                 case .update:
                     guard var item = current, let i = routines?.firstIndex(where: { $0.id == item.id }) else { throw ClientError("不是 TA 负责的任务") }
                     try fill(&item, with: change)
                     item.settle(now)
                     try item.validate()
                     routines?[i] = item
-                    notes.append("修改了\(name)：现在是\(item.rhythm) \(item.time)\(item.paused ? "，仍在暂停" : "")。")
+                    notes.append("修改了\(name)：现在是\(item.rhythm) \(item.timeLabel)\(item.paused ? "，仍在暂停" : "")。")
                 case .pause, .resume, .stop, .delete:
                     guard let item = current else { throw ClientError("不是 TA 负责的任务") }
                     let action: RoutineCommand.Action = switch change.action {

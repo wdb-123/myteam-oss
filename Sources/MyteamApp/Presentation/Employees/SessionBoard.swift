@@ -184,7 +184,7 @@ struct SessionBoard: View {
             }
             if store.catalogMissing > 0 { Text("Codex 里还有 \(store.catalogMissing) 个会话没读到").foregroundStyle(alertOrange).help("Codex 的清单里有，但找不到或读不完原文。下次检查会再试。") }
             if !shareStatus.isEmpty { Text(shareStatus).foregroundStyle(Palette.blue) }
-        }.font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+        }.scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
     }
 
     private func kinds(_ all: [CatalogEntry]) -> some View {
@@ -209,15 +209,15 @@ struct SessionBoard: View {
         return HStack(spacing: 8) {
             Button { if open { opened.remove(group.id) } else { opened.insert(group.id) } } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption).frame(width: 12)
+                    Image(systemName: open ? "chevron.down" : "chevron.right").scaledFont(.caption).frame(width: 12)
                     Image(systemName: group.filed ? "shippingbox" : "folder")
                     Text(group.title).fontWeight(.semibold)
                     Text("\(group.items.count)").foregroundStyle(Palette.fine)
-                    Text((group.filed ? "" : "未归到项目 · ") + parts.map { "\($0.0.rawValue) \($0.1)" }.joined(separator: " · ")).font(.caption).foregroundStyle(Palette.fine).lineLimit(1)
+                    Text((group.filed ? "" : "未归到项目 · ") + parts.map { "\($0.0.rawValue) \($0.1)" }.joined(separator: " · ")).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("\(group.title)，\(group.items.count) 个会话，\(open ? "收起" : "展开")")
             Spacer()
-            Text(recent(group.latest)).font(.caption).foregroundStyle(Palette.fine).help("最近一次对话")
+            Text(recent(group.latest)).scaledFont(.caption).foregroundStyle(Palette.fine).help("最近一次对话")
             Button(full ? "取消全选" : "全选") { store.choose(full ? group.items : safe, !full) }.buttonStyle(.link).disabled(safe.isEmpty)
                 .help("疑似含密码的会话不会被全选，需要单独勾选")
         }.padding(.top, 6)
@@ -232,11 +232,11 @@ struct SessionBoard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Button { reading = item } label: { Text(item.session.title).lineLimit(1).contentShape(Rectangle()) }.buttonStyle(.plain)
                     .help(store.business.guide(for: item.session))
-                Text(verbatim: store.business.guide(for: item.session)).lineLimit(2).font(.callout).foregroundStyle(Palette.fine)
+                Text(verbatim: store.business.guide(for: item.session)).lineLimit(2).scaledFont(.callout).foregroundStyle(Palette.fine)
                 Text(excluded ? "已停用自动检索" : !item.session.eligibleForDiscovery ? "仅手动查阅" :
                      item.session.needsTechnicalAccess ? (item.owner == nil ? "技术部可查 · 密码隐藏" : "仅限技术部负责人本人 · 密码隐藏") :
                      (item.owner == nil ? "全局 · 按岗位权限查阅" : "仅限获准的负责人"))
-                    .font(.caption).foregroundStyle(Palette.fine)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine)
                 HStack(spacing: 8) {
                     Text(item.session.engine.rawValue)
                     Text(item.session.fields.prefix(2).map(\.rawValue).joined(separator: "、"))
@@ -245,11 +245,11 @@ struct SessionBoard: View {
                     if item.session.remote { Text("远程服务器") }
                     if let count = hits?[item.id] { Text("原文 \(count) 处符合").foregroundStyle(Palette.blue) }
                     if item.session.secret { Text("疑似含密码").foregroundStyle(alertOrange).help("密码和密钥在保存时已隐去。整理前请看一眼还有没有别的敏感内容。") }
-                }.font(.caption).foregroundStyle(Palette.fine).lineLimit(1)
+                }.scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1)
             }
             Spacer(minLength: 8)
             let ownerTitle = owner.map { $0.shortName + (item.owner == nil ? "（建议）" : "") } ?? "未分配"
-            Text(ownerTitle).font(.caption).foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle)
+            Text(ownerTitle).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: 104, alignment: .trailing).help(ownerTitle)
             Menu {
                 Button("编辑会话说明…") { editingGuide = item }.disabled(!store.canEditTeam)
@@ -298,9 +298,9 @@ struct SavedTalk: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.session.title).font(.headline).lineLimit(2)
-                    Text(verbatim: guide).font(.callout).lineLimit(3).textSelection(.enabled)
-                    Text("\(entry.session.engine.rawValue) · \(entry.session.folder.isEmpty ? "未知文件夹" : entry.session.folder)").font(.caption).foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle)
+                    Text(entry.session.title).scaledFont(.headline).lineLimit(2)
+                    Text(verbatim: guide).scaledFont(.callout).lineLimit(3).textSelection(.enabled)
+                    Text("\(entry.session.engine.rawValue) · \(entry.session.folder.isEmpty ? "未知文件夹" : entry.session.folder)").scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
                 if !found.isEmpty { Toggle("只看符合的 \(found.count) 处", isOn: $onlyHits) }
@@ -333,10 +333,10 @@ private struct GuideEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("编辑会话说明").font(.title2.bold())
+            Text("编辑会话说明").scaledFont(.title2.bold())
             Text(entry.session.title).lineLimit(2)
             Text("写明讨论的问题、已核实的结论或证据位置。仅供有权限的员工检索，清空后恢复自动说明。")
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             TextField("例如，询价导出异常已复测，验收依据见第 18 轮", text: $text, axis: .vertical)
                 .lineLimit(3...6).textFieldStyle(.roundedBorder)
             if !warning.isEmpty { Text(warning).foregroundStyle(.red) }

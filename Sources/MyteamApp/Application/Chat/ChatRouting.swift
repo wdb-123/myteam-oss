@@ -121,6 +121,7 @@ extension AppStore {
         chat.unreadTarget = nil
         guard !locked, plan == nil, routingJob == nil else { return }
         if attachments.isEmpty, draftReferences.isEmpty, let query = RemoteDesktopMode.command(draft) {
+            guard canOpen(.desktops) else { return }
             draft = ""
             toggleRemoteDesktop(query)
             return

@@ -56,7 +56,7 @@ struct ProjectsPanel: View {
                                     Label("切换项目", systemImage: "folder")
                                 }.fixedSize().disabled(items.isEmpty && files.isEmpty)
                             } else {
-                                Text("项目").font(.system(size: 18, weight: .bold))
+                                Text("项目").scaledFont(.system(size: 18, weight: .bold))
                             }
                             Spacer()
                             if store.newProject == nil {
@@ -81,7 +81,7 @@ struct ProjectsPanel: View {
                                 LazyVStack(alignment: .leading, spacing: 2) {
                                     ForEach(items) { item in row(item, chosen: store.newProject == nil && item.id == current?.id) }
                                     if !files.isEmpty {
-                                        Text("已收录 · 未派单").font(.caption).foregroundStyle(Palette.fine).padding(.top, 10)
+                                        Text("已收录 · 未派单").scaledFont(.caption).foregroundStyle(Palette.fine).padding(.top, 10)
                                         ForEach(files) { record in
                                             Button { store.showProject(record.id) } label: {
                                                 Text(record.name).fontWeight(.medium).lineLimit(2)
@@ -149,7 +149,7 @@ struct ProjectsPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Text(item.title).font(.system(size: 18, weight: .bold)).lineLimit(1)
+                    Text(item.title).scaledFont(.system(size: 18, weight: .bold)).lineLimit(1)
                     Text(item.needsCloseout ? "阶段收尾" : item.stage.rawValue).foregroundStyle(Palette.fine)
                     Spacer()
                     if !item.ready().isEmpty { Button("继续") { store.projectSession.decide(item.id) { _ in } }.buttonStyle(SoftButton(strong: true)).help("从上次停下的地方接着派出") }
@@ -190,7 +190,7 @@ struct ProjectsPanel: View {
                 if item.needsCloseout || item.stage == .parked || item.stage == .release || (item.stage == .done && item.trial != nil) {
                     StageReview(store: store, item: item).id(item.reviewID)
                 } else if let phase = item.phase {
-                    Text("本轮 \(phase.jobs.count) 项 · 统一验收人 \(phase.reviewerName)").font(.headline)
+                    Text("本轮 \(phase.jobs.count) 项 · 统一验收人 \(phase.reviewerName)").scaledFont(.headline)
                 }
                 if item.goal != item.title { Text(item.goal).foregroundStyle(Palette.fine).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 if store.live, [.preparing, .deciding, .running].contains(item.stage), item.step(.research).status == .done || item.commitments != nil {
@@ -215,7 +215,7 @@ struct ProjectsPanel: View {
 
     private func steps(_ item: Initiative, _ title: String, _ works: [Initiative.Work]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 14, weight: .semibold))
+            Text(title).scaledFont(.system(size: 14, weight: .semibold))
             VStack(spacing: 0) {
                 ForEach(Array(works.enumerated()), id: \.element) { i, work in
                     if i > 0 { Divider() }
@@ -243,7 +243,7 @@ struct ProjectsPanel: View {
                         Spacer()
                         if let verdict = step.estimate?.verdict { Text(verdict.rawValue).foregroundStyle(verdict == .support ? moneyGreen : alertOrange) }
                         Text(state(step)).foregroundStyle([.failed, .absent, .asking].contains(step.status) ? alertOrange : step.status == .running ? Palette.blue : Palette.fine)
-                        if readable { Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 10)).foregroundStyle(Palette.fine) }
+                        if readable { Image(systemName: open ? "chevron.down" : "chevron.right").scaledFont(.system(size: 10)).foregroundStyle(Palette.fine) }
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 if step.status == .failed || step.status == .absent && item.stage != .preparing { fix(item, step) }
@@ -293,7 +293,7 @@ struct ProjectsPanel: View {
                 HStack {
                     Button { showPosts.toggle() } label: {
                         Label("发布与线索 · \(item.posts.count) 条登记", systemImage: showPosts ? "chevron.down" : "chevron.right")
-                            .font(.headline)
+                            .scaledFont(.headline)
                     }.buttonStyle(.plain).help(showPosts ? "收起登记" : "查看或手工登记发布与线索")
                     Spacer()
                 }
@@ -338,8 +338,8 @@ struct ProjectsPanel: View {
 
     private func figure(_ label: String, _ value: String?, late: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.system(size: 12)).foregroundStyle(Palette.fine)
-            Text(value ?? "暂无").font(.system(size: value == nil ? 15 : 19, weight: .semibold)).monospacedDigit()
+            Text(label).scaledFont(.system(size: 12)).foregroundStyle(Palette.fine)
+            Text(value ?? "暂无").scaledFont(.system(size: value == nil ? 15 : 19, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(value == nil ? Palette.fine : late ? alertOrange : Palette.ink).lineLimit(1).minimumScaleFactor(0.6).frame(height: 26)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -357,7 +357,7 @@ private struct NewProject: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("新项目").font(.system(size: 18, weight: .bold))
+                    Text("新项目").scaledFont(.system(size: 18, weight: .bold))
                     Button("导入产品需求") {
                         let picker = NSOpenPanel()
                         picker.allowedContentTypes = [.plainText]
@@ -386,7 +386,7 @@ private struct NewProject: View {
                         !work.required && store.member(for: work) == nil && !store.active.contains { $0.duty == duty }
                     }
                     HStack {
-                        Text("项目成员").font(.headline)
+                        Text("项目成员").scaledFont(.headline)
                         Spacer()
                         if !missing.isEmpty {
                             Menu("补充成员（\(missing.count)）") {
@@ -427,7 +427,7 @@ private struct NewProject: View {
             Spacer()
             if let member {
                 if (work == .tech || work == .operations), store.workspace.roles[member]?.access != .workspaceWrite {
-                    Text("只读").font(.caption).foregroundStyle(alertOrange)
+                    Text("只读").scaledFont(.caption).foregroundStyle(alertOrange)
                         .help(work == .operations ? "只能检查部署方案和风险，不能改动环境。" : "只能评估方案，不能写代码。")
                 }
                 Text(member.shortName)
@@ -450,7 +450,7 @@ struct ProjectDecision: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(full ? "要立项吗？" : "要立项吗？\(item.title)").font(.system(size: full ? 15 : 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(full ? "要立项吗？" : "要立项吗？\(item.title)").scaledFont(.system(size: full ? 15 : 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 18) {
                 fact("总成本", item.cost.map { "¥\(number($0))" })
                 fact("工期", item.days.map { "\(number($0)) 天" })
@@ -467,7 +467,7 @@ struct ProjectDecision: View {
                 Text("没有参加：\(item.absentDuties.joined(separator: "、"))，相关数字待核对。").foregroundStyle(alertOrange).fixedSize(horizontal: false, vertical: true)
             }
             let assessment = item.strategy
-            Text("产品建议 · " + assessment.decision).font(.headline)
+            Text("产品建议 · " + assessment.decision).scaledFont(.headline)
             if full {
                 MarkdownReply(item.step(.proposal).result, directory: nil).equatable()
                 Text("请打开原件核实用户身份、投入和现有方案的缺口。系统仅检查格式与重复来源。").foregroundStyle(Palette.fine)
@@ -500,8 +500,8 @@ struct ProjectDecision: View {
 
     private func fact(_ label: String, _ value: String?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: 12)).foregroundStyle(Palette.fine)
-            Text(value ?? "待核对").font(.system(size: 17, weight: .semibold)).foregroundStyle(value == nil ? alertOrange : Palette.ink)
+            Text(label).scaledFont(.system(size: 12)).foregroundStyle(Palette.fine)
+            Text(value ?? "待核对").scaledFont(.system(size: 17, weight: .semibold)).foregroundStyle(value == nil ? alertOrange : Palette.ink)
         }
     }
 }
@@ -521,7 +521,7 @@ struct LeadEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("记一条来自\(form.platform)的线索").font(.title2.bold())
+            Text("记一条来自\(form.platform)的线索").scaledFont(.title2.bold())
             Form {
                 TextField("客户名称", text: $name)
                 TextField("要解决的问题", text: $need, axis: .vertical).lineLimit(2...4)

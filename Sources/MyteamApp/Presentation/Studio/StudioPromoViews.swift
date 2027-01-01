@@ -65,7 +65,7 @@ struct StudioPromoBar: View {
                 Text("\(studio.promo.count) 个作品 · \(studio.promoFiles.count) 份文件").foregroundStyle(Palette.fine)
             }
             Spacer()
-        }.font(.callout).foregroundStyle(Palette.ink)
+        }.scaledFont(.callout).foregroundStyle(Palette.ink)
     }
 }
 
@@ -76,7 +76,7 @@ struct StudioPromoShelf: View {
 
     var body: some View {
         HStack {
-            Text("项目宣传素材").font(.headline)
+            Text("项目宣传素材").scaledFont(.headline)
             Text(studio.promoFolders.map(\.lastPathComponent).joined(separator: "、")).foregroundStyle(Palette.fine).lineLimit(1)
             Spacer()
             Menu {
@@ -105,7 +105,7 @@ struct StudioPromoShelf: View {
                 if open {
                     ForEach(work.versions) { version in
                         if !version.name.isEmpty || work.versions.count > 1 {
-                            Text(version.name.isEmpty ? "通用文件" : version.name).font(.caption).foregroundStyle(Palette.fine)
+                            Text(version.name.isEmpty ? "通用文件" : version.name).scaledFont(.caption).foregroundStyle(Palette.fine)
                         }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 172))], spacing: 12) {
                             ForEach(version.files) { PromoCard(studio: studio, file: $0) }
@@ -135,14 +135,14 @@ private struct PromoCard: View {
             Button { NSWorkspace.shared.open(file.url) } label: {
                 if file.isVideo || file.isImage { StudioThumbnail(file: file.url, isImage: file.isImage) }
                 else {
-                    Image(systemName: file.isText ? "doc.text" : "waveform").font(.system(size: 28)).foregroundStyle(.white)
+                    Image(systemName: file.isText ? "doc.text" : "waveform").scaledFont(.system(size: 28)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 110)
                         .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
                 }
             }.buttonStyle(.plain).help(file.url.path)
             Text(file.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
             HStack {
-                Text(file.role.rawValue + " · " + dayText(file.modified)).font(.caption).foregroundStyle(Palette.fine)
+                Text(file.role.rawValue + " · " + dayText(file.modified)).scaledFont(.caption).foregroundStyle(Palette.fine)
                 Spacer()
                 Menu("使用") { actions }.menuStyle(.borderlessButton).fixedSize().disabled(studio.frozen)
             }

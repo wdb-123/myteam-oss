@@ -525,7 +525,6 @@ let smokeGroups: [SmokeGroup] = [
     },
     SmokeGroup("desktop", "remote desktop, device credentials") {
         try checkDesktop()
-        try await checkRemoteOperator()
         try checkFreefall()
         try checkProjectSSH()
         try checkVault()
@@ -566,12 +565,14 @@ let smokeGroups: [SmokeGroup] = [
         try checkDatabaseConcurrency()
         try checkSQLiteLayer()
     },
-    SmokeGroup("modules", "app router, feature boundaries, workflow, service and studio modules") {
+    SmokeGroup("modules", "app router, feature boundaries, workflow, service and studio modules, dictation") {
         checkWorkspaceRouter()
         try await checkFeatureBoundaries()
         try checkWorkflowModules()
         try await checkServiceModules()
         try await checkStudioModules()
+        checkDictationTranscript()
+        checkDictationSingleCharacterReset()
     },
     SmokeGroup("research", "research library: extraction, dedupe, tags, ask brief, storage") {
         try checkResearchLibrary()
@@ -582,6 +583,9 @@ let smokeGroups: [SmokeGroup] = [
     SmokeGroup("schedule", "routines, schedules, reports") {
         routineChecks()
         try scheduleChecks()
+    },
+    SmokeGroup("plugins", "plugin packages: manifest, install, sandbox, process") {
+        try await pluginChecks()
     },
 ]
 await runSmokeGroups(smokeGroups, arguments: Array(args.dropFirst()))

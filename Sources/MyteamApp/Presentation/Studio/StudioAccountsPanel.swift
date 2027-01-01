@@ -16,7 +16,7 @@ struct StudioAccountsPanel: View {
     @ViewBuilder private func detail(_ item: Pane) -> some View {
         HStack {
             Button { pane = nil } label: { Label("账号",systemImage:"chevron.left") }.buttonStyle(.link)
-            Text(item.rawValue).font(.headline)
+            Text(item.rawValue).scaledFont(.headline)
             Spacer()
         }
         switch item {
@@ -48,7 +48,7 @@ struct StudioAccountsPanel: View {
             } label: { Label("更多",systemImage:"ellipsis.circle") }.menuStyle(.borderlessButton).fixedSize()
         }
         OverseasAccounts(session:studio.overseas,visible:showsAccounts) { studio.accountPage = $0 }
-        Text("国内平台").font(.headline)
+        Text("国内平台").scaledFont(.headline)
         VStack(spacing:0) {
             ForEach(Outlet.allCases.filter { $0.provider != .overseas },id:\.self) { p in
                 Button {

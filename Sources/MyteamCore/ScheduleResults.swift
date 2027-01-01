@@ -196,7 +196,8 @@ extension Routine {
     }
 
     public var savedDay: Date? {
+        if let day = fileDay.flatMap(Self.calendarDate) ?? since { return day }
         guard let file else { return nil }
-        return fileDay.flatMap(Self.calendarDate) ?? since ?? Self.calendarDate(String(URL(fileURLWithPath: file).lastPathComponent.prefix(10)))
+        return Self.calendarDate(String(URL(fileURLWithPath: file).lastPathComponent.prefix(10)))
     }
 }

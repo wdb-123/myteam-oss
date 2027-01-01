@@ -119,11 +119,11 @@ struct ReplyMovie: View {
                                 .labelStyle(.iconOnly).help("重新添加到草稿").disabled(store.attachments.contains(item))
                         }
                         if saveError { Text("保存失败") }
-                    }.font(.caption).foregroundStyle(.secondary).frame(maxWidth: width, alignment: .leading)
+                    }.scaledFont(.caption).foregroundStyle(.secondary).frame(maxWidth: width, alignment: .leading)
                 }
             } else if failed {
                 Label(compact ? "无法预览" : title + " · 找不到项目视频或编码不受支持", systemImage: "video.slash")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .scaledFont(.caption).foregroundStyle(.secondary)
             } else {
                 ProgressView().controlSize(.small).frame(width: compact ? 96 : 220, height: compact ? 66 : 124)
             }
@@ -164,12 +164,12 @@ struct ReplyMovie: View {
         return Color.black
             .overlay { Image(decorative: cover.image, scale: 1).resizable().scaledToFit() }
             .overlay {
-                Image(systemName: "play.fill").font(.system(size: compact ? 12 : 21))
+                Image(systemName: "play.fill").scaledFont(.system(size: compact ? 12 : 21))
                     .offset(x: 1).padding(compact ? 8 : 18).background(.black.opacity(0.6), in: Circle())
             }
             .overlay(alignment: compact ? .topLeading : .bottomTrailing) {
                 Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
-                    .font(.system(size: compact ? 10 : 12, weight: .medium)).monospacedDigit()
+                    .scaledFont(.system(size: compact ? 10 : 12, weight: .medium)).monospacedDigit()
                     .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 5))
                     .padding(compact ? 3 : 9)

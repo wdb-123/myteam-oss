@@ -15,7 +15,7 @@ struct OverseasAccounts: View {
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Label("海外平台",systemImage:"globe").font(.headline)
+                Label("海外平台",systemImage:"globe").scaledFont(.headline)
                 if let profile = session.current {
                     Text("\(profile.name) · \(profile.channels.count)/\(OverseasProfile.outlets.count) 已绑定")
                         .foregroundStyle(Palette.fine).lineLimit(1).truncationMode(.middle)
@@ -57,7 +57,7 @@ struct OverseasAccounts: View {
                     }
                 }
                 Text("密钥仅发往 Upload-Post，验证后保存在本机钥匙串。第三方服务可能收费。连接时不上传作品。")
-                    .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false,vertical:true)
+                    .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false,vertical:true)
             } else {
                 HStack {
                     Label("已存入本机钥匙串",systemImage:"lock").foregroundStyle(Palette.fine)
@@ -66,7 +66,7 @@ struct OverseasAccounts: View {
                         Button("更换授权") { updating = true }
                         Button("移除本机授权…",role:.destructive) { removing = true }
                     }.menuStyle(.borderlessButton).fixedSize()
-                }.font(.callout)
+                }.scaledFont(.callout)
             }
             if !session.message.isEmpty {
                 Text(session.message).foregroundStyle(alertOrange).fixedSize(horizontal:false,vertical:true)

@@ -73,7 +73,7 @@ struct SetupPanel: View {
             else { setup }
         }
         .interactiveDismissDisabled(working || scanning)
-        .font(.system(size: 13)).padding(22).frame(width: 580).background(Palette.paper)
+        .scaledFont(.system(size: 13)).padding(22).frame(width: 580).background(Palette.paper)
     }
 
     private var setup: some View {
@@ -108,7 +108,7 @@ struct SetupPanel: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("三个 AI 共用同一份记忆").fontWeight(.semibold)
                     Text(preview == nil ? "连接已安装的 Codex 和 Cursor。Cage 员工通过 Myteam 接手，独立窗口需另装桥接。" : "为所选项目整理各会话最近答复和项目说明摘要。跳过敏感内容，按需交给使用中的 AI。Cage 独立窗口需另装桥接。")
-                        .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                        .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if store.usesLocalFile && preview == nil {
@@ -124,10 +124,10 @@ struct SetupPanel: View {
                 }.fixedSize().disabled(working || scanning)
             }
             if scanning { ProgressView("正在匹配本机项目和会话…").controlSize(.small) }
-            if let scanNote { Text(scanNote).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true) }
+            if let scanNote { Text(scanNote).scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true) }
             if let preview {
                 Text(preview.folders.isEmpty ? "没有找到项目，可手动选择工程文件夹。" : "已找到 \(preview.folders.count) 个工程 · 以下为可关联的本机会话")
-                    .font(.callout).fontWeight(.medium)
+                    .scaledFont(.callout).fontWeight(.medium)
             }
             if !projects.isEmpty {
                 VStack(alignment: .leading, spacing: 5) {
@@ -144,7 +144,7 @@ struct SetupPanel: View {
                                     Text(path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                                     .lineLimit(1).truncationMode(.middle).help(path)
                                     if let preview {
-                                        Text(summary(path, preview)).foregroundStyle(Palette.fine).font(.caption)
+                                        Text(summary(path, preview)).foregroundStyle(Palette.fine).scaledFont(.caption)
                                     }
                                 }
                             }
@@ -156,7 +156,7 @@ struct SetupPanel: View {
                     } else {
                         folders
                     }
-                    Text("勾选的目录及子目录允许全员读写。取消勾选从下次任务生效，已导入的记忆可在共享记忆中管理。").font(.callout).foregroundStyle(Palette.fine)
+                    Text("勾选的目录及子目录允许全员读写。取消勾选从下次任务生效，已导入的记忆可在共享记忆中管理。").scaledFont(.callout).foregroundStyle(Palette.fine)
                 }
             }
             HStack {
@@ -202,7 +202,7 @@ struct SetupPanel: View {
                     HStack(spacing: 12) {
                         Portrait(index: form.avatar, edge: 52)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(form.name).font(.title3.bold())
+                            Text(form.name).scaledFont(.title3.bold())
                             Text("技术负责人 · 软件开发、架构和代码审查").foregroundStyle(Palette.fine)
                         }
                     }
@@ -247,7 +247,7 @@ struct SetupPanel: View {
                 Spacer()
                 ToolFix(store: store, engine: engine)
             }
-            if let note = store.setupNotes[engine] { Text(note).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if let note = store.setupNotes[engine] { Text(note).scaledFont(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

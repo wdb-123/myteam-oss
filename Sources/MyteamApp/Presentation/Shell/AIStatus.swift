@@ -80,6 +80,7 @@ extension AppStore {
 /// Single entry for all accounts.
 struct AIStatusButton: View {
     let store: AppStore
+    let compact: Bool
     @State private var opened = false
 
     var body: some View {
@@ -87,12 +88,12 @@ struct AIStatusButton: View {
         Button { opened = true } label: {
             HStack(spacing: 6) {
                 Circle().fill(summary.color).frame(width: 8, height: 8)
-                Text(summary.text).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
+                if !compact { Text(summary.text).lineLimit(1) }
+            }.padding(.horizontal, compact ? 0 : 8).frame(minWidth: 28, minHeight: 28).contentShape(Rectangle())
         }
-        .help("查看每个 AI 能不能用、还剩多少额度")
-        .popover(isPresented: $opened, arrowEdge: .bottom) {
+        .buttonStyle(.plain).accessibilityLabel("AI 状态，" + summary.text)
+        .help(summary.text + " · 查看每个 AI 能不能用、还剩多少额度")
+        .popover(isPresented: $opened, arrowEdge: compact ? .trailing : .top) {
             AIStatusPanel(store: store) { opened = false }
         }
     }
@@ -108,10 +109,10 @@ struct AIStatusPanel: View {
         let maxContent = min(600, max(240, (NSScreen.main?.visibleFrame.height ?? 800) - 205))
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("AI 状态").font(.headline)
+                Text("AI 状态").scaledFont(.headline)
                 if let checked = store.lastCheck {
                     Text(checked.formatted(date: .omitted, time: .shortened) + " 检查")
-                        .font(.caption).foregroundStyle(Palette.fine)
+                        .scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
                 Spacer()
                 Button("连接设置") {
@@ -128,7 +129,7 @@ struct AIStatusPanel: View {
                 ScrollView { content }.frame(height: maxContent)
             }.frame(maxHeight: maxContent)
         }
-        .font(.system(size: 13)).foregroundStyle(Palette.ink).padding(16)
+        .scaledFont(.system(size: 13)).foregroundStyle(Palette.ink).padding(16)
         .frame(width: 402)
         .fixedSize(horizontal: false, vertical: true).background(Palette.paper)
         .onChange(of: store.checking, initial: true) { _, checking in
@@ -145,20 +146,6 @@ struct AIStatusPanel: View {
             }
             Divider()
             TeamEngineSwitch(store: store)
-            let missing = store.membersWithoutBackup
-            if !missing.isEmpty {
-                Divider()
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "lightbulb").foregroundStyle(Palette.fine)
-                    Text("\(names(missing)) 还没设置备用 AI，额度用完时会停工。").fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button("去设置") {
-                        close()
-                        // Let the popover go before a sheet takes its place.
-                        Task { try? await Task.sleep(for: .milliseconds(250)); store.employees.editing = store.form(for: missing[0]) }
-                    }.controlSize(.small).disabled(store.workspace.roles[missing[0]]?.current != nil)
-                }
-            }
         }
     }
 
@@ -175,9 +162,9 @@ struct AIStatusPanel: View {
                 Text(store.balances.checkingLogin.contains(engine) ? "检查连接中…" : health.label)
                     .foregroundStyle(health.color)
                 Spacer()
-                if engine != .claude && store.status[engine] == "已登录" { Link("官网看额度 ↗", destination: usageURL(engine)).font(.callout) }
+                if engine != .claude && store.status[engine] == "已登录" { Link("官网看额度 ↗", destination: usageURL(engine)).scaledFont(.callout) }
             }
-            Text(duty(engine)).font(.callout).foregroundStyle(Palette.fine)
+            Text(duty(engine)).scaledFont(.callout).foregroundStyle(Palette.fine)
             if engine == .claude && store.status[engine] != "已登录" && health != .previous {
                 if health == .blocked(CageRuntime.State.offlineLabel) { planDetails(engine) }
                 if health != .checking {
@@ -197,17 +184,17 @@ struct AIStatusPanel: View {
         switch health {
         case .signedOut, .missing:
             HStack {
-                Text(health == .missing ? "这台 Mac 还没装。" : "登录后就能用。").font(.callout)
+                Text(health == .missing ? "这台 Mac 还没装。" : "登录后就能用。").scaledFont(.callout)
                 ToolFix(store: store, engine: engine)
             }
-            if let note = store.setupNotes[engine] { Text(note).font(.callout).foregroundStyle(.red) }
+            if let note = store.setupNotes[engine] { Text(note).scaledFont(.callout).foregroundStyle(.red) }
         case .unknown:
-            Text("没能确认登录状态（\(store.status[engine] ?? "")），请稍后重新检查。").font(.callout)
+            Text("没能确认登录状态（\(store.status[engine] ?? "")），请稍后重新检查。").scaledFont(.callout)
         case .checking, .blocked: EmptyView()
         case .ready, .low, .empty, .previous:
             if health == .previous, let time = store.balances.confirmed[engine] {
                 Text("本次未能确认，最近登录检查通过于 " + time.formatted(Self.stamp))
-                    .font(.caption).foregroundStyle(Palette.fine)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if engine == .codex, let quota = store.quota {
                 let stale = store.codexQuotaError != nil || quota.outdated(at: Date()) || health == .previous
@@ -216,13 +203,13 @@ struct AIStatusPanel: View {
                         Text(period(window)).frame(width: 72, alignment: .leading)
                         ProgressView(value: max(0, 100 - window.usedPercent), total: 100).tint(stale ? Palette.fine : health.color)
                         Text("剩 \(window.remaining)").monospacedDigit().frame(width: 76, alignment: .trailing)
-                    }.font(.callout)
+                    }.scaledFont(.callout)
                     if let reset = window.resetsAt {
-                        Text("\(Date(timeIntervalSince1970: reset).formatted(Self.stamp)) 恢复").font(.caption).foregroundStyle(Palette.fine)
+                        Text("\(Date(timeIntervalSince1970: reset).formatted(Self.stamp)) 恢复").scaledFont(.caption).foregroundStyle(Palette.fine)
                     }
                 }
                 if let credits = quota.credits, credits == "不限" || (Double(credits) ?? 0) > 0 {
-                    Text("用完后还可使用额外购买的点数：\(credits)").font(.callout)
+                    Text("用完后还可使用额外购买的点数：\(credits)").scaledFont(.callout)
                 }
                 HStack {
                     if store.balances.readingCodex { Text("更新中…") }
@@ -230,14 +217,14 @@ struct AIStatusPanel: View {
                     Spacer(minLength: 0)
                     Text((stale || store.balances.readingCodex ? "上次读数 " : "更新于 ") + quota.checked.formatted(Self.stamp))
                         .fixedSize()
-                }.font(.caption).foregroundStyle(stale ? AIHealth.empty.color : Palette.fine)
+                }.scaledFont(.caption).foregroundStyle(stale ? AIHealth.empty.color : Palette.fine)
             } else if health == .previous && store.balances.reports[engine] == nil {
                 EmptyView()
             } else if engine == .codex {
-                Text(store.balances.readingCodex ? "正在读取剩余额度…" : store.codexQuotaError ?? "请重新检查剩余额度。").font(.callout)
+                Text(store.balances.readingCodex ? "正在读取剩余额度…" : store.codexQuotaError ?? "请重新检查剩余额度。").scaledFont(.callout)
             } else {
                 if health == .empty, let until = store.exhausted[engine] {
-                    Text("\(until.formatted(Self.stamp)) 后会再试一次。").font(.callout)
+                    Text("\(until.formatted(Self.stamp)) 后会再试一次。").scaledFont(.callout)
                 }
                 planDetails(engine)
             }
@@ -254,23 +241,23 @@ struct AIStatusPanel: View {
                     ProgressView(value: meter.remaining, total: 100)
                         .tint(old ? Palette.fine : (meter.used >= 85 ? AIHealth.empty.color : AIHealth.ready.color))
                     Text("剩 \(meter.label)").monospacedDigit().frame(width: 76, alignment: .trailing)
-                }.font(.callout)
+                }.scaledFont(.callout)
                 if let reset = meter.reset {
-                    Text("\(reset.formatted(Self.stamp)) 重置").font(.caption).foregroundStyle(Palette.fine)
+                    Text("\(reset.formatted(Self.stamp)) 重置").scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
             }
             HStack(spacing: 6) {
                 if let detail = report.detail { Text(detail) }
                 Spacer(minLength: 0)
                 Text(loading ? "更新中…" : (old ? "上次读数 " : "更新于 ") + report.observed.formatted(Self.stamp))
-            }.font(.caption).foregroundStyle(old ? AIHealth.empty.color : Palette.fine)
+            }.scaledFont(.caption).foregroundStyle(old ? AIHealth.empty.color : Palette.fine)
             if let error = store.balances.errors[engine], !loading {
-                Text(error).font(.caption).foregroundStyle(Palette.fine)
+                Text(error).scaledFont(.caption).foregroundStyle(Palette.fine)
             }
         } else if loading || store.balances.checkingLogin.contains(engine) {
-            Text("正在读取剩余额度…").font(.callout).foregroundStyle(Palette.fine)
+            Text("正在读取剩余额度…").scaledFont(.callout).foregroundStyle(Palette.fine)
         } else {
-            Text(store.balances.errors[engine] ?? "暂时读不到额度，请重新检查").font(.callout).foregroundStyle(Palette.fine)
+            Text(store.balances.errors[engine] ?? "暂时读不到额度，请重新检查").scaledFont(.callout).foregroundStyle(Palette.fine)
             if engine == .cursor { cursorNote }
         }
     }
@@ -288,7 +275,7 @@ struct AIStatusPanel: View {
                 }.buttonStyle(.link)
                 if store.cursorNote != nil { Button("清除") { store.setNote(nil, key: key) }.buttonStyle(.link) }
             }
-        }.font(.callout).foregroundStyle(Palette.fine)
+        }.scaledFont(.callout).foregroundStyle(Palette.fine)
         if noting, let key = store.cursorNoteKey {
             HStack(spacing: 6) {
                 Text("还剩")
@@ -301,7 +288,7 @@ struct AIStatusPanel: View {
                     }
                 }.disabled(!(Int(entry).map { (0...100).contains($0) } ?? false))
                 Button("取消") { noting = false }
-            }.font(.callout).controlSize(.small)
+            }.scaledFont(.callout).controlSize(.small)
         }
     }
 

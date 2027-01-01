@@ -5,6 +5,7 @@ import MyteamCore
 extension AppStore {
     /// Same modules for every tool and every project.
     static var capabilityFolder: URL { Portrait.resources.bundleURL.appendingPathComponent("Capabilities", isDirectory: true) }
+    static var pluginFolder: URL { Portrait.resources.bundleURL.appendingPathComponent("Plugins", isDirectory: true) }
     var capabilityError: String? { skills.capabilityError }
     var importing: CapabilityRequest? {
         get { skills.importing }
@@ -47,6 +48,10 @@ extension AppStore {
             guard workspace.openDecisions.contains(where: { $0.id == decision.id }) else { return }
             answer(decision, with: text, material: hits)
         }
+    }
+
+    func pluginSkills(for task: Assignment) throws -> [Capability] {
+        try pluginHost.skills(calledIn: task.instruction, among: skillPackages).map { Capability(skill: $0.name, text: $0.text) }
     }
 
     /// What the working methods may refer to.

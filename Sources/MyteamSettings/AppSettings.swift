@@ -27,9 +27,20 @@ package final class AppSettings {
         }
         self.defaults = defaults
         classic = defaults?.bool(forKey: Self.classicKey) ?? false
+        installedPlugins = defaults?.stringArray(forKey: Self.pluginKey).map(Set.init)
     }
 
     package var usesLocalFile: Bool { defaults != nil }
+
+    private static let pluginKey = "installedPlugins"
+    /// Nil until the user installs or uninstalls something.
+    package var installedPlugins: Set<String>? {
+        didSet { defaults?.set(installedPlugins?.sorted(), forKey: Self.pluginKey) }
+    }
+    /// The switch of versions before plugins. Temporary workbenches show everything.
+    package var showedBusinessPages: Bool { defaults?.bool(forKey: "myteam.businessPages") ?? true }
+    /// The plugin the market points at. Not saved.
+    package var marketFocus: String?
     package var classic: Bool {
         didSet { defaults?.set(classic, forKey: Self.classicKey) }
     }

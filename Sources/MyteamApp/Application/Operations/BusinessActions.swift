@@ -7,7 +7,7 @@ extension AppStore {
     static var daysLeft: Int { OperatingRecords.daysLeft(on: Date()) }
     func operatingMonth(_ key: String) -> OperatingMonth { records.month(key) }
     var thisMonth: OperatingMonth { operatingMonth(Self.period()) }
-    var brief: DailyBrief { DailyBrief(month: thisMonth, active: active, withoutBackup: membersWithoutBackup, customers: customers, business: business, workspace: workspace, activity: conversations.activity) }
+    var brief: DailyBrief { DailyBrief(month: thisMonth, active: active, withoutBackup: [], customers: customers, business: business, workspace: workspace, activity: conversations.activity) }
 
     /// A focus is skipped or handed out for the day, a proposal declined for the month.
     var todaysOptions: [DailyBrief.Focus] {
@@ -58,7 +58,7 @@ extension AppStore {
 
     func assigned(_ focus: DailyBrief.Focus) -> Bool { records.contains(.assigned, for: focus.id) }
     var proposals: [DailyBrief.Proposal] {
-        DailyBrief.proposals(withoutBackup: membersWithoutBackup).filter { !records.contains(.declined, for: $0.id) }
+        DailyBrief.proposals(withoutBackup: []).filter { !records.contains(.declined, for: $0.id) }
     }
 
     func skip(_ focus: DailyBrief.Focus) { choose(focus.id, .skipped) }

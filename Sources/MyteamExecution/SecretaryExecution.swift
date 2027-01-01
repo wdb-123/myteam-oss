@@ -75,11 +75,7 @@ extension RunCoordinator {
             result.activity = ["\(day.formatted(date: .numeric, time: .omitted)) · 识别 \(sources.count) 个活跃来源", "生成 \(sections.count) 份日报", "失败 \(failures.count) 份"]
             return result
         }
-        let model = turn.response.model
-        guard host.status[model.engine] == "已登录", let tool = locate(model.engine) else {
-            throw ClientError("请先登录 \(model.engine.rawValue)，或换一个可用模型后重试。")
-        }
-        let agent = AgentClient(engine: model.engine, executable: tool)
+        let chosen = turn.response.model
         let files = try (turn.attachments ?? []).map { try host.attachedFile($0) }
         let duty = Role.secretary.duty
         if turn.needsHistory, host.business.level(.talks, for: duty) != .none {
@@ -93,12 +89,33 @@ extension RunCoordinator {
                                                      allowed: host.business.level(.talks, for: duty) != .none)
         try Task.checkCancellation()
         for line in lookup.activity { secretaryProgress(line) }
-        secretaryProgress("正在使用 \(model.label) 回复…")
-        let reply = try await agent.routeSecretary(turn, history: group ? [] : host.business.secretaryTurns ?? [],
-                                                   candidates: group ? [] : host.workspace.active, as: host.workspace.secretary, files: files, historyLookup: lookup, group: group,
-                                                   progress: watchSecretary(turn.id))
-        try Task.checkCancellation()
-        return reply
+        // The chosen model first. When it is down, another signed-in tool answers instead.
+        let images = files.contains { $0.ref.visual }
+        let order = [chosen] + [Engine.claude, .codex, .cursor].filter { $0 != chosen.engine && (!images || $0.supportsImages) }.map { ModelChoice(engine: $0) }
+        var failure: Error?
+        for model in order {
+            guard host.status[model.engine] == "已登录", let tool = locate(model.engine) else { continue }
+            if model != chosen, isExhausted(model.engine) || isUnwell(model.engine) { continue }
+            secretaryProgress((model == chosen ? "" : "\(chosen.label) 没有完成，") + "正在使用 \(model.label) 回复…")
+            var attempt = turn
+            attempt.response.model = model
+            do {
+                let reply = try await AgentClient(engine: model.engine, executable: tool)
+                    .routeSecretary(attempt, history: group ? [] : host.business.secretaryTurns ?? [],
+                                    candidates: group ? [] : host.workspace.active, as: host.workspace.secretary, files: files, historyLookup: lookup, group: group,
+                                    progress: watchSecretary(turn.id))
+                try Task.checkCancellation()
+                markWell(model.engine)
+                return reply
+            } catch {
+                guard !Task.isCancelled, !(error is CancellationError) else { throw error }
+                if let quota = error as? QuotaExhausted { markExhausted(quota) }
+                else if error is Stalled || StopCause.classify(error.localizedDescription).affectsTool { markUnwell(model.engine) }
+                failure = failure ?? error
+                guard StopCause.anotherToolHelps(error.localizedDescription) else { break }
+            }
+        }
+        throw failure ?? ClientError("请先登录 \(chosen.engine.rawValue)，或换一个可用模型后重试。")
     }
 
     package func suggestTeam(for text: String, candidates: [Role], as secretary: Role, choice: ModelChoice,

@@ -39,11 +39,17 @@ extension Workspace {
         }
     }
 
+    /// A project's own notes, and those its members' daily tasks filed under the task's name.
+    private func reach(of directory: String) -> (ProjectMemory) -> Bool {
+        let here = Set(employees.filter { roles[$0]?.directory == directory }.map(\.id))
+        return { $0.project == directory || here.contains($0.employeeID) && Routine.isShelf($0.project) }
+    }
+
     /// Project notes this job is given once, as unread memories. Company memories and extracts follow their own rules.
     public func visibleMemories(for role: Role) -> [ProjectMemory] {
         guard let directory = roles[role]?.directory else { return [] }
-        let concerned = concerns(role)
-        return memories.filter { $0.project == directory && $0.inUse && $0.kind != .reference && concerned($0) }
+        let concerned = concerns(role), here = reach(of: directory)
+        return memories.filter { $0.inUse && $0.kind != .reference && here($0) && concerned($0) }
     }
 
     /// What this employee's conversation has not seen yet and their job needs. Its own notes are already in its context.
@@ -196,10 +202,10 @@ extension Workspace {
         // An extract granted to a lead goes to that lead and its people, in any folder.
         let manager = lead(of: current).flatMap { roles[$0]?.directory == directory ? $0.id : nil } ?? role.id
         let talks = business.level(.talks, for: duty) != .none
-        let concerned = concerns(role)
+        let concerned = concerns(role), here = directory.map { reach(of: $0) }
         return { item in
             if item.isCompany { let audience = self.audience(of: item); return audience.contains(ProjectMemory.everyone) || audience.contains(duty) }
-            guard item.kind == .reference else { return directory != nil && item.project == directory && concerned(item) }
+            guard item.kind == .reference else { return here?(item) == true && concerned(item) }
             // An extract may be granted to a lead's team (in any folder) and to jobs of its own project.
             return (directory != nil && item.project == directory && (item.readers.contains(duty) || (item.detail.source?.hasPrefix("项目导入 · ") == true && item.readers.contains(ProjectMemory.everyone)))
                     || !item.employeeID.isEmpty && (item.employeeID == role.id || item.employeeID == manager))

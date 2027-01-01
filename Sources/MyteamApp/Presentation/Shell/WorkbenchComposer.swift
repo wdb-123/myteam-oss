@@ -20,13 +20,13 @@ extension Workbench {
                 }
     }
 
-    /// One box: the message on top, who gets it and the tools below. The plain look already frames it.
-    @ViewBuilder var groupComposer: some View {
-        if store.live && !store.classic { messageBox } else {
-            messageBox.background(Palette.page, in: RoundedRectangle(cornerRadius: 10))
-                .overlay { RoundedRectangle(cornerRadius: 10).stroke(Palette.rule.opacity(0.55)).allowsHitTesting(false) }
-                .padding(9)
-        }
+    /// One box: the message on top, who gets it and the tools below. It lines up with the messages above.
+    var groupComposer: some View {
+        messageBox.background(Palette.page, in: RoundedRectangle(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).stroke(Palette.rule.opacity(0.55)).allowsHitTesting(false) }
+            .frame(maxWidth: store.live ? Self.columnWidth : .infinity)
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
     }
 
     private var groupHint: String {
@@ -45,7 +45,7 @@ extension Workbench {
                     Label(branch.title, systemImage: "arrow.triangle.branch").lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("退出分支") { store.leaveBranch(); inputFocused = true }.buttonStyle(.link)
-                }.font(.callout).padding(.horizontal, 10).padding(.top, 6)
+                }.scaledFont(.callout).padding(.horizontal, 10).padding(.top, 6)
             }
             if !store.attachments.isEmpty { AttachmentStrip(store:store).padding(.top, 6) }
             if !store.draftReferences.isEmpty { ConversationReferenceStrip(store: store).padding(.top, 6) }
@@ -60,7 +60,7 @@ extension Workbench {
                         .overlay(alignment:.topLeading) {
                             if store.draft.isEmpty {
                                 Text(store.personalOnly ? (store.prepareAgenda ? "直接发消息给秘书" : "只记日程，例如明天下午三点和客户开会") : store.groupFilter.map { "直接发送给 \($0.title)" } ?? groupHint)
-                                    .font(.system(size: 14)).foregroundStyle(Palette.fine.opacity(0.8)).lineLimit(1)
+                                    .scaledFont(.system(size: 14)).foregroundStyle(Palette.fine.opacity(0.8)).lineLimit(1)
                                     .padding(.horizontal, 9).padding(.vertical, 7).allowsHitTesting(false)
                             }
                         }
@@ -74,7 +74,7 @@ extension Workbench {
                         } else { modelMenu }
                         // The hint can be empty; the stack still keeps the tools on the right.
                         ZStack(alignment: .leading) { Color.clear; recipientHint }
-                            .font(.callout).foregroundStyle(Palette.fine).controlSize(.small).lineLimit(1)
+                            .scaledFont(.callout).foregroundStyle(Palette.fine).controlSize(.small).lineLimit(1)
                         if store.live { tools }
                         if let job = store.routingJob {
                             Button("停止分派") { job.cancel() }
@@ -128,7 +128,7 @@ extension Workbench {
                 } else {
                     BranchMenu(store: store)
                 }
-            } label: { Image(systemName: "plus.circle").font(.system(size: 15)) }
+            } label: { Image(systemName: "plus.circle").scaledFont(.system(size: 15)) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 30, height: 28)
                 .accessibilityLabel("添加文件或开分支").help("添加文件，或打开历史分支").disabled(voice.active)
             tool(voice.active ? "stop.circle.fill" : "mic", voice.active ? "停止听写" : "听写") { voice.toggle(store) }
@@ -138,7 +138,7 @@ extension Workbench {
 
     func tool(_ symbol: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button { action(); inputFocused = true } label: {
-            Image(systemName: symbol).font(.system(size: 15)).frame(width: 30, height: 28).contentShape(Rectangle())
+            Image(systemName: symbol).scaledFont(.system(size: 15)).frame(width: 30, height: 28).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(name)
     }
 
@@ -218,7 +218,7 @@ extension Workbench {
                         Text(state.current != nil ? "排队" : state.thread != nil ? "续聊" : state.needsFork ? "继承历史" : store.chatModel != nil ? "接续对话" : "首次对话")
                             .help(state.thread?.uuidString ?? "使用该成员自己的会话")
                     }
-                    Text(store.chatModel == nil ? "\(state.engine.rawValue) · \(state.access.label)" : state.access.label).font(.caption)
+                    Text(store.chatModel == nil ? "\(state.engine.rawValue) · \(state.access.label)" : state.access.label).scaledFont(.caption)
                 }
             }
         } else if !text.isEmpty {
@@ -254,11 +254,11 @@ extension Workbench {
                         else if named == nil || tasks.count > 1 { Text("→ \(names)").fontWeight(.medium).foregroundStyle(Palette.ink).help(names) }
                         if store.live, asked == nil {
                             if tasks.count > 1 && store.canSendDirectly(tasks) {
-                                Text("分别派发").font(.caption)
+                                Text("分别派发").scaledFont(.caption)
                             } else if store.canSendDirectly(tasks), let task = tasks.first, let state = store.chatState(for: task) {
-                                Text(store.chatModel == nil ? "\(state.engine.rawValue) · \(state.access.label)" : state.access.label).font(.caption).help(state.directory ?? "")
+                                Text(store.chatModel == nil ? "\(state.engine.rawValue) · \(state.access.label)" : state.access.label).scaledFont(.caption).help(state.directory ?? "")
                             } else {
-                                Text("发送前确认").font(.caption)
+                                Text("发送前确认").scaledFont(.caption)
                             }
                         }
                     case .recall(let cached):

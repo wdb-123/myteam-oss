@@ -48,6 +48,11 @@ extension AppStore {
         for proposal in proposals { decline(proposal) }
     }
 
+    func snapshotQuestion(buried: Bool) {
+        guard let owner = active.first else { return }
+        fixture { DemoFixtures.question(in: &$0.projects, owner: owner, newer: buried ? 20 : 0) }
+    }
+
     func snapshotRoutine() {
         let item = DemoFixtures.routine(owner: active.first)
         fixture { try $0.updateBusiness { $0.routines = [item]; $0.remind(item) } }

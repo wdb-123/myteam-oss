@@ -7,9 +7,9 @@ struct ProductEvidence: View {
     @State private var limit = 6
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("相关请求 · \(signals.count)").font(.headline)
+            Text("相关请求 · \(signals.count)").scaledFont(.headline)
             Text("包含按会话目录匹配的线索，日期为原消息时间。请求不代表已完成。")
-                .font(.caption).foregroundStyle(Palette.fine)
+                .scaledFont(.caption).foregroundStyle(Palette.fine)
             ForEach(signals.prefix(limit)) { signal in
                 Divider()
                 HStack {
@@ -18,7 +18,7 @@ struct ProductEvidence: View {
                     Text(signal.byReply ? "回复辅助匹配" : signal.byFolder ? "按会话归类" : "直接提及")
                     Spacer()
                     Text(signal.date?.formatted(date: .numeric, time: .shortened) ?? "时间未知")
-                }.font(.caption).foregroundStyle(Palette.fine)
+                }.scaledFont(.caption).foregroundStyle(Palette.fine)
                 Text(verbatim: signal.excerpt).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             if limit < signals.count { Button("查看更多请求") { limit += 12 }.buttonStyle(SoftButton()) }
@@ -42,7 +42,7 @@ struct ProductInbox: View {
         let current = list.first { $0.id == selection } ?? list.first
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("从对话发现项目").font(.title2.bold())
+                Text("从对话发现项目").scaledFont(.title2.bold())
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
                 Button("刷新对话", action: refresh).disabled(busy || store.catalogBusy)
@@ -131,7 +131,7 @@ private struct ProductForm: View {
                         if let id { saved(id) }
                     } catch { self.error = error.localizedDescription }
                 }.buttonStyle(SoftButton(strong: true))
-                Text("同名会归到已有项目").font(.caption).foregroundStyle(Palette.fine)
+                Text("同名会归到已有项目").scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if !error.isEmpty { Text(error).foregroundStyle(alertOrange) }
         }
@@ -147,7 +147,7 @@ struct ProductFileDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text(file.name).font(.title2.bold())
+                    Text(file.name).scaledFont(.title2.bold())
                     Text("已收录").foregroundStyle(Palette.fine)
                     Spacer()
                     Button("取消收录") { removing = true }.buttonStyle(.link)
@@ -187,7 +187,7 @@ struct ProjectMaterials: View {
         let product = store.business.product(for: file)
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("物料清单").font(.headline)
+                Text("物料清单").scaledFont(.headline)
                 if let product {
                     Text("\(product.parts.count) 项").foregroundStyle(Palette.fine)
                     Text(product.unitCost.map { "合计 " + money($0) } ?? "成本待核对").foregroundStyle(Palette.fine)
@@ -205,7 +205,7 @@ struct ProjectMaterials: View {
                 }.buttonStyle(SoftButton())
             }
             if let source = product?.materialSource {
-                Text(source).font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(source).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(product?.parts ?? []) { part in
                 Divider()
@@ -216,7 +216,7 @@ struct ProjectMaterials: View {
                     Text(part.price.map { "单价 " + money($0) } ?? "单价待核").foregroundStyle(Palette.fine)
                 }
                 if let spec = part.specification, !spec.isEmpty {
-                    Text(spec).font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                    Text(spec).scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }.card().sheet(item: $editing) { ProductEditor(store: store, item: $0) }

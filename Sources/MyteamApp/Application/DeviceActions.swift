@@ -9,5 +9,5 @@ extension AppStore {
         await devices.refresh(project: directory, real: live)
     }
 
-    func showDevices() { navigation.openDevices() }
+    func showDevices() { if canOpen(.desktops) { navigation.openDevices() } }
 }

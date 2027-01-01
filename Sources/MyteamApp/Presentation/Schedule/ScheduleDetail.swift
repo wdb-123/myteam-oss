@@ -42,7 +42,7 @@ struct ScheduleDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Image(systemName: "doc.richtext").foregroundStyle(Palette.fine)
-                Text(complete ? (today ? "今日结果" : "当日结果") : task == nil && routine?.problem == nil ? "执行安排" : "执行情况").font(.headline)
+                Text(complete ? (today ? "今日结果" : "当日结果") : task == nil && routine?.problem == nil ? "执行安排" : "执行情况").scaledFont(.headline)
                 Text(Routine.day(item.day)).foregroundStyle(Palette.fine)
                 if complete, let owner {
                     Divider().frame(height: 14)
@@ -67,14 +67,14 @@ struct ScheduleDetailView: View {
             if !complete {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: routine?.title ?? task?.assignment.instruction ?? "任务已删除")
-                        .font(.headline).lineLimit(2)
+                        .scaledFont(.headline).lineLimit(2)
                     HStack {
                         Text(owner?.title ?? "未指定员工")
                         if let record {
                             Text(record.finished.formatted(date: .omitted, time: .shortened))
                             Text(record.outcome == .completed ? "已完成" : "未完成")
                         } else if let routine {
-                            Text("计划 \(routine.time)")
+                            Text("计划 \(routine.timeLabel)")
                         }
                     }.foregroundStyle(Palette.fine)
                 }
@@ -105,8 +105,8 @@ struct ScheduleDetailView: View {
                 } else if let file = routine.reportFile(on: item.day) {
                     LegacyReport(store: store, path: file, folder: routine.folder).id(file)
                 } else {
-                    let scheduled = Calendar.current.date(bySettingHour: routine.at / 60, minute: routine.at % 60, second: 0, of: item.day)
-                    let plan = "\(routine.rhythm) \(routine.time) · \(owner?.title ?? "未指定员工")"
+                    let scheduled = routine.start(on: item.day)
+                    let plan = "\(routine.rhythm) \(routine.timeLabel) · \(owner?.title ?? "未指定员工")"
                     let prefix = (scheduled ?? item.day) > Date() ? "" : "没有找到这一天的执行记录。\n\n"
                     placeholder(plan, detail: prefix + routine.task)
                 }
@@ -128,8 +128,8 @@ struct ScheduleDetailView: View {
     private func placeholder(_ title: String, detail: String, retry: Date? = nil) -> some View {
         ScrollView {
             VStack(spacing: 10) {
-                Image(systemName: "clock").font(.title).foregroundStyle(Palette.fine)
-                Text(title).font(.headline)
+                Image(systemName: "clock").scaledFont(.title).foregroundStyle(Palette.fine)
+                Text(title).scaledFont(.headline)
                 Text(verbatim: detail).foregroundStyle(Palette.fine).textSelection(.enabled)
                 if let retry { Text("下次重试 \(retry.formatted())") }
             }.padding(.top, 60).frame(maxWidth: .infinity)
@@ -247,7 +247,7 @@ private struct ResultDiscussion: View {
                         }.labelsHidden().pickerStyle(.segmented).frame(width: 136)
                             .onChange(of: asking) { error = nil }
                         Text(hint)
-                            .font(.caption).foregroundStyle(Palette.fine)
+                            .scaledFont(.caption).foregroundStyle(Palette.fine)
                         Spacer()
                         if let last = entries.last {
                             Button("讨论 \(entries.count)") { preview = nil; Task { @MainActor in reader.scrollTo(last.id, anchor: .top) } }.buttonStyle(.link)
@@ -274,7 +274,7 @@ private struct ResultDiscussion: View {
             Divider()
             HStack {
                 Text(entry.questionRun == nil ? "我的批注" : "我的追问").fontWeight(.semibold)
-                Text(entry.created.formatted()).font(.caption).foregroundStyle(Palette.fine)
+                Text(entry.created.formatted()).scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             Text(verbatim: entry.text).textSelection(.enabled)
             if let id = entry.questionRun {

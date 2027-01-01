@@ -55,7 +55,7 @@ struct MessageBell: View {
                 Image(systemName: "message")
                 if !items.isEmpty {
                     Text(items.count > 99 ? "99+" : String(items.count))
-                        .font(.system(size: 10, weight: .semibold)).monospacedDigit()
+                        .scaledFont(.system(size: 10, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(.white).padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                         .background(.red, in: Capsule())
                 }

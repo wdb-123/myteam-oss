@@ -34,7 +34,7 @@ struct ResearchPanel: View {
             if list || current == nil {
                 VStack(alignment:.leading,spacing:10) {
                     HStack(spacing:10) {
-                        Text("文献库").font(.headline)
+                        Text("文献库").scaledFont(.headline)
                         Text("\(all.count)").foregroundStyle(Palette.fine)
                         Spacer()
                         Button { asking.toggle() } label: { Image(systemName:"text.bubble") }
@@ -67,7 +67,7 @@ struct ResearchPanel: View {
                                                     Text(topic).fontWeight(.semibold)
                                                     Spacer()
                                                     Text("\(items.count)").monospacedDigit()
-                                                }.font(.callout).foregroundStyle(Palette.fine)
+                                                }.scaledFont(.callout).foregroundStyle(Palette.fine)
                                                     .padding(.horizontal,7).padding(.vertical,6).contentShape(Rectangle())
                                             }.buttonStyle(.plain)
                                         }
@@ -84,7 +84,7 @@ struct ResearchPanel: View {
                     }
                     if let note {
                         HStack {
-                            Text(note).foregroundStyle(Palette.fine).font(.caption)
+                            Text(note).foregroundStyle(Palette.fine).scaledFont(.caption)
                             Button { self.note = nil } label: { Image(systemName:"xmark") }.buttonStyle(.plain)
                         }
                     }
@@ -110,7 +110,7 @@ struct ResearchPanel: View {
         .overlay {
             if dropping {
                 RoundedRectangle(cornerRadius: 12).stroke(Palette.blue, style: StrokeStyle(lineWidth: 2, dash: [6]))
-                    .overlay(Text("放下 PDF 或解读 Markdown，加入文献库").font(.headline).foregroundStyle(Palette.blue))
+                    .overlay(Text("放下 PDF 或解读 Markdown，加入文献库").scaledFont(.headline).foregroundStyle(Palette.blue))
             }
         }
         .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -155,7 +155,7 @@ struct ResearchPanel: View {
                     .disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || member == nil)
             }
             Text(note ?? (matched > 0 ? "会附上 \(matched) 篇相关解读\(tag.map { "（只在「\($0)」里找）" } ?? "")，回复在聊天里。" : "问题会连同相关文献的解读一起交给研究成员，回复在聊天里。"))
-                .font(.caption).foregroundStyle(Palette.fine).lineLimit(2)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(2)
         }
     }
 
@@ -176,7 +176,7 @@ struct ResearchPanel: View {
                 Button { tag = nil } label: { Image(systemName:"xmark.circle.fill") }.help("清除筛选")
             }
             Spacer()
-            if store.paperCatalogBusy { Text("核对原题…").font(.caption) }
+            if store.paperCatalogBusy { Text("核对原题…").scaledFont(.caption) }
             else if pending > 0 {
                 Button("核对原题 \(pending)") { store.updatePaperCatalog(retry:true) }
                     .help("仅将未核对的公开编号发给 arXiv；查不到时保留原题")
@@ -197,8 +197,8 @@ struct ResearchPanel: View {
     private func row(_ paper: Paper, selected: Bool) -> some View {
         Button { self.selected = paper.id } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(paper.title).font(.system(size: 13, weight: .semibold)).lineLimit(3).multilineTextAlignment(.leading)
-                Text(meta(paper)).font(.caption).foregroundStyle(Palette.fine).lineLimit(1)
+                Text(paper.title).scaledFont(.system(size: 13, weight: .semibold)).lineLimit(3).multilineTextAlignment(.leading)
+                Text(meta(paper)).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).padding(.vertical, 6)
@@ -215,7 +215,7 @@ struct ResearchPanel: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(store.researchFilling ? "正在从聊天记录里整理论文…" : "还没有文献").font(.system(size: 17, weight: .semibold))
+            Text(store.researchFilling ? "正在从聊天记录里整理论文…" : "还没有文献").scaledFont(.system(size: 17, weight: .semibold))
             Text("成员回复里的 arXiv、DOI 链接和写进项目的 PDF、解读文件会自动收进来。也可以粘贴链接，或把 PDF 拖到这里。")
                 .foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: 440, maxHeight: .infinity).frame(maxWidth: .infinity)

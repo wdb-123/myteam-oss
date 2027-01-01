@@ -42,7 +42,7 @@ private struct RecordSheet<Fields: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.title2.bold())
+            Text(title).scaledFont(.title2.bold())
             fields()
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
@@ -103,7 +103,7 @@ struct ProductEditor: View {
                 Button("＋ 物料") { item.parts.append(Product.Part()) }.buttonStyle(SoftButton())
             }
             if let source = item.materialSource {
-                Text(source).font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                Text(source).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
             if !item.parts.isEmpty {
                 ScrollView {
@@ -127,7 +127,7 @@ struct ProductEditor: View {
                         }
                     }
                 }.frame(height: min(200, CGFloat(item.parts.count) * (item.fileID == nil && item.materialSource == nil ? 32 : 64) + 6))
-                Text(item.fileID == nil ? "物料、单件用量、单价（元）、供应商" : "物料、清单数量、单价（元）、供应商。下方可填规格与单位。").font(.caption).foregroundStyle(Palette.fine)
+                Text(item.fileID == nil ? "物料、单件用量、单价（元）、供应商" : "物料、清单数量、单价（元）、供应商。下方可填规格与单位。").scaledFont(.caption).foregroundStyle(Palette.fine)
             }
         }
     }
@@ -148,7 +148,7 @@ struct PurchaseEditor: View {
                 DatePicker("约定交期", selection: $item.due, displayedComponents: .date)
                 OptionalDate(title: "已到货", date: $item.arrived)
             }
-            Text("只记录采购，不会自动计入经营成本。").font(.callout).foregroundStyle(Palette.fine)
+            Text("只记录采购，不会自动计入经营成本。").scaledFont(.callout).foregroundStyle(Palette.fine)
         }
     }
 }
@@ -187,7 +187,7 @@ struct IssueEditor: View {
                 ProductPicker(store: store, product: $item.product)
                 TextField("确认后的话术", text: $item.reply, prompt: Text("下次遇到同样的问题直接用"), axis: .vertical).lineLimit(2...5)
             }
-            Text("派活时，客户原话和产品名会发给对应的 AI，「客户」一栏不会。").font(.callout).foregroundStyle(Palette.fine)
+            Text("派活时，客户原话和产品名会发给对应的 AI，「客户」一栏不会。").scaledFont(.callout).foregroundStyle(Palette.fine)
         }
     }
 }

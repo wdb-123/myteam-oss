@@ -20,9 +20,6 @@ extension RoleState {
         return seat(on: choice.engine)
     }
 
-    /// Every configured stand-in may take over any task, with the member's own access.
-    func allows(_ backup: BackupEngine, readOnlyTask: Bool) -> Bool { true }
-
     /// Another tool, maybe another project. The grant follows the member only when the project stays.
     mutating func changeTool(to engine: Engine, directory: String?) {
         move(to: engine, directory: directory)

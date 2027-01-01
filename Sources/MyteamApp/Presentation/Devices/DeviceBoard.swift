@@ -61,7 +61,7 @@ struct DeviceBoard: View {
                 }
                 if devices.busy { Text("正在本机查找，约需一分钟") }
                 if let message = devices.message { Text(message).foregroundStyle(Palette.blue).lineLimit(2).help(message) }
-            }.font(.callout).foregroundStyle(Palette.fine)
+            }.scaledFont(.callout).foregroundStyle(Palette.fine)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if devices.loading && devices.cards.isEmpty { Text("正在读取设备卡片…").foregroundStyle(Palette.fine) }
@@ -110,9 +110,9 @@ struct DeviceBoard: View {
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Image(systemName: "server.rack")
-                Text(card.name).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                Text(card.name).scaledFont(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
-                if !card["状态"].isEmpty { Text(card["状态"]).font(.caption).foregroundStyle(Palette.fine).lineLimit(1) }
+                if !card["状态"].isEmpty { Text(card["状态"]).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1) }
                 Menu {
                     Button("编辑卡片…") { editing = card }
                     Button("添加密码…") { adding = card.places.first ?? "" }
@@ -124,7 +124,7 @@ struct DeviceBoard: View {
             line("登录名", card["登录名"])
             if card.names.count > 1 || card.names.first != card.name.lowercased() { line("连接名", card["连接名"]) }
             ForEach(Array(card.fields.filter { !hidden.contains($0.name) && !$0.value.isEmpty }.enumerated()), id: \.offset) { _, field in line(field.name, field.value) }
-            if card.exposed { Label("文件里像是写了密码，请改用「添加密码」并从文件里删掉", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(alertOrange) }
+            if card.exposed { Label("文件里像是写了密码，请改用「添加密码」并从文件里删掉", systemImage: "exclamationmark.triangle").scaledFont(.caption).foregroundStyle(alertOrange) }
             if !logins.isEmpty { Divider(); ForEach(logins) { login($0, placed: true) } }
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).RPGFrame(Palette.page)
     }
@@ -134,7 +134,7 @@ struct DeviceBoard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(name).foregroundStyle(Palette.fine).frame(width: 46, alignment: .leading)
                 Text(value).textSelection(.enabled).lineLimit(2)
-            }.font(.callout)
+            }.scaledFont(.callout)
         }
     }
 
@@ -146,7 +146,7 @@ struct DeviceBoard: View {
                 Image(systemName: item.kind == .key ? "key" : item.kind == .password ? "lock" : "link").foregroundStyle(Palette.fine).frame(width: 16)
                 Text(title.isEmpty ? item.kind.rawValue : title).lineLimit(1).truncationMode(.middle).help(title)
                 if item.kind != .key {
-                    Text(verbatim: shown[item.id] ?? "••••••••").font(.system(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: shown[item.id] ?? "••••••••").scaledFont(.system(size: 13, design: .monospaced)).lineLimit(1).truncationMode(.middle)
                         .strikethrough(item.state == .old).textSelection(.enabled).layoutPriority(1)
                 }
                 Spacer(minLength: 4)
@@ -184,7 +184,7 @@ struct DeviceBoard: View {
                 if let seen = item.seen { HStack(spacing: 3) { Text(item.kind == .key ? "文件日期" : "最近提到"); Text(seen, format: .dateTime.year().month().day()) } }
                 if count > 1 { Text("同一密码用在 \(count) 处").foregroundStyle(alertOrange) }
                 if let title = item.sources.last?.title, item.kind != .key { Text(title).lineLimit(1).help(item.sources.map(\.title).joined(separator: "\n")) }
-            }.font(.caption).foregroundStyle(Palette.fine).padding(.leading, 24)
+            }.scaledFont(.caption).foregroundStyle(Palette.fine).padding(.leading, 24)
         }
     }
     private func move(_ item: Credential, to place: String) {
@@ -194,9 +194,9 @@ struct DeviceBoard: View {
 
     private var recovery: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("恢复码").font(.title3.weight(.semibold))
+            Text("恢复码").scaledFont(.title3.weight(.semibold))
             Text("换电脑、重装系统或钥匙串丢失时，只有它能打开保存的密码。请抄在纸上，或存进你自己的密码软件。不要发给任何人，也不要发到聊天里。").fixedSize(horizontal: false, vertical: true)
-            Text(code ?? "").font(.system(size: 16, design: .monospaced)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).RPGFrame(Palette.page)
+            Text(code ?? "").scaledFont(.system(size: 16, design: .monospaced)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading).RPGFrame(Palette.page)
             HStack { Button("复制") { if let code { DeviceClipboard.copy(code) } }.buttonStyle(SoftButton()); Spacer(); Button("已经存好") { code = nil }.buttonStyle(SoftButton(strong: true)).keyboardShortcut(.defaultAction) }
         }.padding(20).frame(width: 460).foregroundStyle(Palette.ink).background(Palette.canvas)
     }
@@ -211,10 +211,10 @@ private struct DeviceEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(card.name).font(.title3.weight(.semibold))
+            Text(card.name).scaledFont(.title3.weight(.semibold))
             Form { ForEach(names, id: \.self) { name in TextField(name, text: Binding(get: { values[name] ?? card[name] }, set: { values[name] = $0 })) } }
             if !card.notes.isEmpty { ScrollView { MarkdownReply(card.notes).equatable().frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 200) }
-            Text("卡片会被员工读到，不要在这里写密码。").font(.caption).foregroundStyle(Palette.fine)
+            Text("卡片会被员工读到，不要在这里写密码。").scaledFont(.caption).foregroundStyle(Palette.fine)
             HStack {
                 Button("打开文件") { NSWorkspace.shared.open(card.file) }.buttonStyle(SoftButton())
                 Spacer()
@@ -234,10 +234,10 @@ private struct LoginBinding: View {
     var body: some View {
         let request = DeviceRequest(endpoint: endpoint, check: .login)
         VStack(alignment: .leading, spacing: 12) {
-            Text("编辑 SSH 账号和地址").font(.headline)
+            Text("编辑 SSH 账号和地址").scaledFont(.headline)
             TextField("用户名@主机:端口", text: $endpoint).textFieldStyle(.roundedBorder)
             Text("例如 ops@gpu.local:22。只修改这条密码对应的登录目标。技术员工仍需你逐次批准。")
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             if let message = devices.message { Text(message).foregroundStyle(alertOrange) }
             HStack {
                 Spacer()
@@ -266,15 +266,15 @@ private struct PasswordForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("添加密码").font(.title3.weight(.semibold))
+            Text("添加密码").scaledFont(.title3.weight(.semibold))
             Form {
                 Picker("类型", selection: $kind) { ForEach([Credential.Kind.password, .token, .link], id: \.self) { Text($0.rawValue).tag($0) } }
                 TextField("设备地址或网站", text: $place, prompt: Text("10.0.0.2:22"))
                 TextField("登录名", text: $user)
                 SecureField("密码", text: $value)
             }
-            if let message = devices.message { Text(message).font(.callout).foregroundStyle(alertOrange) }
-            Text("加密存在这台 Mac，员工和 AI 看不到。").font(.caption).foregroundStyle(Palette.fine)
+            if let message = devices.message { Text(message).scaledFont(.callout).foregroundStyle(alertOrange) }
+            Text("加密存在这台 Mac，员工和 AI 看不到。").scaledFont(.caption).foregroundStyle(Palette.fine)
             HStack {
                 Spacer()
                 Button("取消") { dismiss() }.buttonStyle(SoftButton()).keyboardShortcut(.cancelAction)

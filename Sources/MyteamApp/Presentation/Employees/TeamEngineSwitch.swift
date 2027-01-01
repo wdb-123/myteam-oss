@@ -27,13 +27,13 @@ struct TeamEngineSwitch: View {
             }
             let team = store.teamModel
             Text("\(team.count) 人 · \(team.label)" + (team.pending > 0 ? " · \(team.pending) 人完成当前任务后切换" : ""))
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).fixedSize(horizontal: false, vertical: true)
             if let note { Text(note)
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             }
             if !store.employees.usesStandardLineup {
                 HStack(spacing: 8) {
-                    Text("推荐阵容：Codex 为主，额度用完时 Cursor、Claude Code 依次接手。").font(.callout)
+                    Text("推荐阵容：Codex 为主，失败或额度用完时 Cursor、Claude Code 依次接手。").scaledFont(.callout)
                     Spacer()
                     Button("全员用推荐阵容") { note = store.employees.applyStandardLineup() }.controlSize(.small)
                 }
@@ -41,7 +41,7 @@ struct TeamEngineSwitch: View {
             let readOnly = store.employees.readOnlyTeam
             if !readOnly.isEmpty {
                 HStack(spacing: 8) {
-                    Text("\(readOnly.count) 位员工只读，只能查看不能改文件。").font(.callout)
+                    Text("\(readOnly.count) 位员工只读，只能查看不能改文件。").scaledFont(.callout)
                     Spacer()
                     Button("允许全员读写各自项目") { note = store.employees.grantTeamWrite() }.controlSize(.small)
                 }

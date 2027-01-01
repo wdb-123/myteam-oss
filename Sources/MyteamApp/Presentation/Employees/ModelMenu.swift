@@ -37,8 +37,8 @@ struct ModelMenu: View {
             HStack(spacing: 4) {
                 Text(store.personalOnly ? store.secretaryModel.label : store.chatModel?.label ?? (store.teamModel.engine == nil ? "模型 · 员工默认" : store.teamModel.label))
                     .lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.caption2.bold())
-            }.font(.caption.weight(.medium)).foregroundStyle(store.chatModel == nil ? Palette.ink : Palette.blue)
+                Image(systemName: "chevron.down").scaledFont(.caption2.bold())
+            }.scaledFont(.caption.weight(.medium)).foregroundStyle(store.chatModel == nil ? Palette.ink : Palette.blue)
         }
         .buttonStyle(.plain)
         .frame(maxWidth: 170, alignment: .leading).fixedSize(horizontal: true, vertical: false)
@@ -68,7 +68,7 @@ struct ModelPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title).font(.headline)
+                Text(title).scaledFont(.headline)
                 Spacer()
                 if !directory.loading.isEmpty { ProgressView().controlSize(.small) }
                 Button {
@@ -98,7 +98,7 @@ struct ModelPicker: View {
             }.id((filter?.rawValue ?? "") + query)
             Divider()
             Text(forBrief ? "准备材料只发送本条日程和要求。推荐负责人会发送需求与候选员工的姓名、职责。Cursor 可能保留会话记录。" : "仅影响后续消息。切换工具会带上本项目中与该成员的对话。三个 AI 共用「连接设置」中授权的 Mac 项目。")
-                .font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(width: 432, height: 516)
         .foregroundStyle(Palette.ink).background(Palette.page)
@@ -126,10 +126,10 @@ struct ModelPicker: View {
             }
             Spacer()
             Text(status)
-        }.font(.caption).foregroundStyle(Palette.fine).padding(.vertical, 5)
+        }.scaledFont(.caption).foregroundStyle(Palette.fine).padding(.vertical, 5)
         if let error = directory.errors[engine], error != "未安装" {
             Text((rows.isEmpty ? "" : "显示上次列表 · ") + error)
-                .font(.caption).foregroundStyle(.orange).lineLimit(2).help(error)
+                .scaledFont(.caption).foregroundStyle(.orange).lineLimit(2).help(error)
         }
         if (all || (engine == .claude && matches.contains { $0.id == "default" })),
            directory.errors[engine] != "未安装" {
@@ -146,7 +146,7 @@ struct ModelPicker: View {
             modelRows(groups.automatic, enabled: enabled)
             if !groups.featured.isEmpty || !groups.variants.isEmpty {
                 Text("Cursor 模型 · Composer 和 Cursor Grok")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Palette.fine).padding(.vertical, 5)
+                    .scaledFont(.caption.weight(.semibold)).foregroundStyle(Palette.fine).padding(.vertical, 5)
                 modelRows(groups.featured, enabled: enabled)
                 expandable("更多速度与推理档位", groups.variants, open: $showVariants, enabled: enabled)
             }
@@ -155,7 +155,7 @@ struct ModelPicker: View {
             modelRows(matches.filter { $0.engine != .claude || $0.id != "default" }, enabled: enabled)
         }
         if !all && matches.isEmpty && !directory.loading.contains(engine) && directory.errors[engine] == nil {
-            Text("无匹配模型").font(.caption).foregroundStyle(Palette.fine)
+            Text("无匹配模型").scaledFont(.caption).foregroundStyle(Palette.fine)
         }
     }
 
@@ -192,8 +192,8 @@ struct ModelPicker: View {
         return Button { select(choice) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body).lineLimit(1)
-                    if let subtitle { Text(subtitle).font(.caption).foregroundStyle(Palette.fine).lineLimit(1) }
+                    Text(title).scaledFont(.body).lineLimit(1)
+                    if let subtitle { Text(subtitle).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1) }
                 }
                 Spacer()
                 if selected { Image(systemName: "checkmark").foregroundStyle(Palette.blue) }

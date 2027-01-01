@@ -16,7 +16,7 @@ struct ReachEditor: View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text(entry.outlet.title + " · 作品数据").font(.title2.bold())
+            Text(entry.outlet.title + " · 作品数据").scaledFont(.title2.bold())
             Link("打开平台核对 ↗",destination:URL(string:entry.outlet.portal)!)
             if !entry.account.isEmpty {
                 Text(entry.remoteID.isEmpty ? (entry.requestID.isEmpty ? entry.id.uuidString : entry.requestID) : entry.remoteID)

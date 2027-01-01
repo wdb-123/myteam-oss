@@ -132,7 +132,7 @@ final class ChatCodeView: NSView {
     init(_ code: ChatCode, frame: NSRect) {
         self.code = code
         let title = code.language.isEmpty ? "代码" : code.language
-        language = NSTextField(labelWithString: code.flow == nil ? title : "关系图")
+        language = NSTextField(labelWithString: code.flow.map { $0.wraps ? "流程图" : "关系图" } ?? title)
         if let flow = code.flow {
             content = TextFlowCanvas(flow, source: code.source)
         } else if let graph = code.graph {

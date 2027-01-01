@@ -11,7 +11,7 @@ struct TeamChatRow: View {
                 Image(systemName: "person.3.fill").frame(width: 35)
                 Text("团队群聊").fontWeight(.semibold)
                 Spacer(minLength: 0)
-                Text("自动指派").font(.caption).foregroundStyle(Palette.fine)
+                Text("自动指派").scaledFont(.caption).foregroundStyle(Palette.fine)
             }.lineLimit(1).padding(8).contentShape(Rectangle())
                 .background(selected ? Palette.blue.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 7))
         }.buttonStyle(.plain).disabled(store.plan != nil).padding(.horizontal, 6)
@@ -31,7 +31,7 @@ struct SecretaryRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(role.title).fontWeight(.semibold)
                         Text(store.routingJob != nil ? "正在推荐负责人" : store.secretaryQueue.isEmpty ? "统筹分工 · 日程准备" : "正在处理 · \(store.secretaryQueue.count) 项")
-                            .font(.caption).foregroundStyle(Palette.fine)
+                            .scaledFont(.caption).foregroundStyle(Palette.fine)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.lineLimit(1).contentShape(Rectangle())
             }.buttonStyle(.plain).help("直接和秘书对话、安排日程或准备材料")
@@ -54,7 +54,7 @@ struct SecretaryBrief: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Label(item.agendaLabel, systemImage: "calendar").foregroundStyle(Palette.fine)
-                    Text(verbatim: item.text).font(.title.bold()).textSelection(.enabled)
+                    Text(verbatim: item.text).scaledFont(.title.bold()).textSelection(.enabled)
                     if let request = item.preparationRequest { Text(request).foregroundStyle(Palette.fine) }
                     HStack {
                         Portrait(role: store.workspace.secretary, edge: 30)
@@ -63,7 +63,7 @@ struct SecretaryBrief: View {
                             HStack(spacing: 6) {
                                 Text(store.preparationStatus(item)).layoutPriority(1)
                                 if let model = item.preparation?.model { Text(model.label).lineLimit(1).truncationMode(.middle) }
-                            }.font(.caption).foregroundStyle(Palette.fine)
+                            }.scaledFont(.caption).foregroundStyle(Palette.fine)
                         }
                         Spacer(minLength: 0)
                         if store.secretaryQueue.first == id {

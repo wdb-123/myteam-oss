@@ -23,7 +23,7 @@ enum SlashCommandRegistry {
         SlashCommand(id: "find", label: "/find", detail: "查找项目和原始会话上下文", insert: "/find ", symbol: "magnifyingglass", section: "上下文"),
         SlashCommand(id: "branch", label: "/branch", detail: "选一轮历史对话，换 Agent 开新分支", insert: "/branch ", symbol: "arrow.triangle.branch", section: "上下文"),
         SlashCommand(id: "projects", label: "/projects", detail: "查找本地项目，可加名称或物料关键词", insert: "/projects ", symbol: "folder", section: "上下文"),
-        SlashCommand(id: "desktop", label: "/desktop", detail: "远程桌面模式：看着远程电脑，让本地 AI 帮你操作", insert: "/desktop", symbol: "desktopcomputer", section: "电脑"),
+        SlashCommand(id: "desktop", label: "/desktop", detail: "远程桌面：直接连接一台电脑的 VNC 画面并操作", insert: "/desktop", symbol: "desktopcomputer", section: "设备管理"),
         SlashCommand(id: "summary", label: "/summary today", detail: "让今天活跃的每个 Agent 写日报和待办", insert: "/summary today", symbol: "list.bullet.clipboard", section: "上下文"),
         SlashCommand(id: "summaryyesterday", label: "/summary yesterday", detail: "让昨天活跃的每个 Agent 写日报和待办", insert: "/summary yesterday", symbol: "clock.arrow.circlepath", section: "上下文")
     ]
@@ -31,8 +31,10 @@ enum SlashCommandRegistry {
 
 extension AppStore {
     private var slashCommands: [SlashCommand] {
-        SlashCommandRegistry.all.filter {
-            switch $0.id {
+        let missing = PluginCatalog.all.filter { !has($0.manifest.id) }.reduce(into: Set<String>()) { $0.formUnion($1.commands) }
+        return SlashCommandRegistry.all.filter {
+            if missing.contains($0.id) { return false }
+            return switch $0.id {
             case "branch": live && !personalOnly
             case "desktop": live && attachments.isEmpty && draftReferences.isEmpty
             case "projects": live && chat.activeBranch == nil && attachments.isEmpty && draftReferences.isEmpty
@@ -55,7 +57,18 @@ extension AppStore {
 
     var slashCommandCandidates: [SlashCommand] {
         guard let query = slashCommandQuery else { return [] }
-        return slashCommands.filter { query.isEmpty || $0.id.hasPrefix(query) }
+        return slashCommands.filter { query.isEmpty || $0.id.hasPrefix(query) } + skillCommands(query)
+    }
+
+    /// `/plugin:skill` of installed packages, found by either name.
+    private func skillCommands(_ query: String) -> [SlashCommand] {
+        skillPackages.flatMap { package in
+            package.skills.compactMap { skill in
+                let call = package.name + ":" + skill.name
+                guard live, !personalOnly, query.isEmpty || call.lowercased().hasPrefix(query) || skill.name.lowercased().hasPrefix(query) else { return nil }
+                return SlashCommand(id: call.lowercased(), label: "/" + call, detail: skill.summary, insert: "/" + call + " ", symbol: "puzzlepiece.extension", section: "插件技能")
+            }
+        }
     }
 
     var branchCommand: Range<String.Index>? {
@@ -138,7 +151,7 @@ struct ConversationReferenceStrip: View {
                         Text(ref.title).lineLimit(1).truncationMode(.middle)
                         Button { store.removeReference(ref.id) } label: { Image(systemName: "xmark.circle.fill") }
                             .buttonStyle(.plain).accessibilityLabel("移除参考对话")
-                    }.font(.callout).foregroundStyle(Palette.blue)
+                    }.scaledFont(.callout).foregroundStyle(Palette.blue)
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(Palette.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
                         .help("参考对话 · \(ref.engine.rawValue) · \(ref.project)")
@@ -253,6 +266,8 @@ struct Composer: NSViewRepresentable {
     let text: String
     @Binding var focus: Bool
     let enabled: Bool
+    @Environment(\.textScale) private var textScale
+    private var points: CGFloat { 14 * textScale }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         func textDidChange(_ notification: Notification) {
@@ -279,7 +294,7 @@ struct Composer: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true
         view.textContainerInset = NSSize(width:4,height:7)
-        view.font = .systemFont(ofSize:14)
+        view.font = .systemFont(ofSize:points)
         view.drawsBackground = false
         view.store = store
         view.delegate = context.coordinator
@@ -292,18 +307,19 @@ struct Composer: NSViewRepresentable {
     /// Grows with the text from one line to about six, then scrolls.
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 40, width.isFinite else { return nil }
-        let line: CGFloat = 17
+        let line: CGFloat = (17 * textScale).rounded(.up)
         var height = line
         if text.utf16.count > 2_000 { height = line * 6 } else if !text.isEmpty {
             let shown = text.hasSuffix("\n") ? text + " " : text
             height = (shown as NSString).boundingRect(with: NSSize(width: width - 18, height: .greatestFiniteMagnitude),
                                                       options: [.usesLineFragmentOrigin, .usesFontLeading],
-                                                      attributes: [.font: NSFont.systemFont(ofSize: 14)]).height.rounded(.up)
+                                                      attributes: [.font: NSFont.systemFont(ofSize: points)]).height.rounded(.up)
         }
         return CGSize(width: width, height: min(line * 6, max(line, height)) + 15)
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? MessageView else { return }
+        if view.font?.pointSize != points { view.font = .systemFont(ofSize: points) }
         if view.isEditable != enabled {
             if !enabled, view.window?.firstResponder === view { view.window?.makeFirstResponder(nil) }
             view.isEditable = enabled
@@ -331,7 +347,7 @@ struct Composer: NSViewRepresentable {
         let full = NSRange(location: 0, length: (text as NSString).length)
         storage.beginEditing()
         storage.setAttributes([
-            .font: NSFont.systemFont(ofSize: 14),
+            .font: NSFont.systemFont(ofSize: points),
             .foregroundColor: NSColor.labelColor
         ], range: full)
         if let slash = text.range(of: "/find ", options: [.caseInsensitive]),
@@ -368,10 +384,10 @@ struct SlashCommandMenu: View {
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: command.symbol).frame(width: 24).foregroundStyle(Palette.fine)
-                        Text(command.label).font(.system(.body, design: .monospaced)).fontWeight(.semibold)
-                        Text(command.detail).foregroundStyle(Palette.fine)
+                        Text(command.label).scaledFont(.system(.body, design: .monospaced)).fontWeight(.semibold)
+                        Text(command.detail).foregroundStyle(Palette.fine).lineLimit(1)
                         Spacer(minLength: 12)
-                        if highlighted == row { Text("回车").font(.caption).foregroundStyle(Palette.fine) }
+                        if highlighted == row { Text("回车").scaledFont(.caption).foregroundStyle(Palette.fine) }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -446,7 +462,7 @@ struct FindProjectPicker: View {
         let highlighted = store.commandNavigation.highlighted(in: rows)
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Label(store.branchCommand == nil ? "项目与对话" : "选择分支起点", systemImage: "folder.fill").font(.headline)
+                Label(store.branchCommand == nil ? "项目与对话" : "选择分支起点", systemImage: "folder.fill").scaledFont(.headline)
                 Text(query.isEmpty ? "选择一个会话继续查找" : "匹配“\(query)”").foregroundStyle(Palette.fine)
                 Spacer()
                 if store.catalogBusy { ProgressView().controlSize(.small) }
@@ -466,10 +482,10 @@ struct FindProjectPicker: View {
                             } label: {
                                 HStack(spacing: 7) {
                                     Image(systemName: open ? "chevron.down" : "chevron.right")
-                                        .font(.caption.weight(.bold)).frame(width: 14)
+                                        .scaledFont(.caption.weight(.bold)).frame(width: 14)
                                     Image(systemName: "folder.fill").foregroundStyle(Palette.fine)
                                     Text("\(group.title) · \(group.sessions.count) 条对话")
-                                        .font(.callout.weight(.semibold)).lineLimit(1)
+                                        .scaledFont(.callout.weight(.semibold)).lineLimit(1)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 7).padding(.vertical, 6)
@@ -485,9 +501,9 @@ struct FindProjectPicker: View {
                                             Image(systemName: "bubble.left.and.bubble.right").foregroundStyle(Palette.blue)
                                             Text(item.session.title).lineLimit(1)
                                             Text("· \(item.kept) 轮 · \(item.session.engine.rawValue)")
-                                                .font(.caption).foregroundStyle(Palette.fine).lineLimit(1)
+                                                .scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1)
                                             Spacer()
-                                            Text(store.branchCommand == nil ? "选用" : "开分支").font(.caption).foregroundStyle(Palette.fine)
+                                            Text(store.branchCommand == nil ? "选用" : "开分支").scaledFont(.caption).foregroundStyle(Palette.fine)
                                         }
                                         .padding(.leading, 30).padding(.trailing, 8).padding(.vertical, 5)
                                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -545,7 +561,7 @@ struct AttachmentStrip: View {
                                 .overlay(alignment: .bottomTrailing) {
                                     if let motion = item.motion {
                                         Text(motion == .video ? "仅发封面" : "仅发首帧")
-                                            .font(.system(size: 10)).foregroundStyle(.white)
+                                            .scaledFont(.system(size: 10)).foregroundStyle(.white)
                                             .padding(.horizontal, 4).padding(.vertical, 2)
                                             .background(.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 5))
                                             .padding(3).allowsHitTesting(false)
@@ -581,7 +597,7 @@ struct AttachmentStrip: View {
         } label: {
             Image(systemName: "xmark.circle.fill")
                 .symbolRenderingMode(.palette).foregroundStyle(.white, Palette.ink)
-                .font(.system(size: 17))
+                .scaledFont(.system(size: 17))
                 .background(.white, in: Circle())
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }.buttonStyle(.plain).help(title).accessibilityLabel(title)
@@ -611,7 +627,7 @@ struct AttachmentThumbnail: View {
                         .overlay(alignment: item.motion == nil ? .bottomLeading : .topLeading) {
                             Image(systemName: "checkmark.circle.fill")
                                 .symbolRenderingMode(.palette).foregroundStyle(.white, Color(red: 0.14, green: 0.49, blue: 0.31))
-                                .font(.system(size: 15)).background(.white, in: Circle())
+                                .scaledFont(.system(size: 15)).background(.white, in: Circle())
                                 .padding(4)
                         }
                         .contentShape(shape)
@@ -621,7 +637,7 @@ struct AttachmentThumbnail: View {
                 .sheet(isPresented: $expanded) {
                     VStack {
                         HStack {
-                            Text("图片预览").font(.headline)
+                            Text("图片预览").scaledFont(.headline)
                             Spacer()
                             Button("关闭") { expanded = false }.keyboardShortcut(.cancelAction)
                         }
@@ -630,7 +646,7 @@ struct AttachmentThumbnail: View {
                 }
             } else if failed {
                 Label("无法预览", systemImage: "photo.badge.exclamationmark")
-                    .font(.caption).foregroundStyle(Palette.fine).frame(width: 104, height: 66)
+                    .scaledFont(.caption).foregroundStyle(Palette.fine).frame(width: 104, height: 66)
             } else {
                 ProgressView().controlSize(.small).frame(width: 66, height: 66)
             }

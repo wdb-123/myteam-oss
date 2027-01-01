@@ -1,0 +1,20 @@
+{
+  "name": "quick-notes",
+  "version": "0.2.0",
+  "description": "记录和查找简短笔记，只存在本机。",
+  "author": { "name": "Myteam" },
+  "license": "MIT",
+  "keywords": ["notes", "example"],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "随手记",
+    "shortDescription": "记录和查找简短笔记",
+    "longDescription": "一个文件夹同时是 Claude Code、Codex 和 Myteam 的插件：一个本机 MCP 服务、一个页面、一个技能。",
+    "developerName": "Myteam",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "logo": "./assets/icon.svg",
+    "composerIcon": "./assets/icon.svg"
+  }
+}

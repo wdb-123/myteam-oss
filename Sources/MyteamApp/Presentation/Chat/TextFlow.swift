@@ -15,10 +15,47 @@ struct TextFlow {
     let nodes: [Node]
     let links: [Link]
     let feedback: String?
+    /// A left-to-right chain, laid out in rows, with an optional remark below.
+    let wraps: Bool
+    let note: String
+
+    /// "A → B → C", possibly continued on further lines. A line only joins the chain when the
+    /// break itself carries an arrow, so separate mappings on separate lines stay text.
+    private static func chain(_ source: String) -> (nodes: [Node], note: String)? {
+        guard source.contains("→"), !source.contains(where: { "│┃|↓↑▼▲⬇⬆←┌└├┬┼┘┐┤┴─━=;{}".contains($0) }) else { return nil }
+        var lines = source.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        var note = ""
+        if lines.count > 1, let last = lines.last, !last.contains("→"), last.count <= 160,
+           let match = last.wholeMatch(of: /[（(](.+)[）)]/) {
+            note = String(match.1)
+            lines.removeLast()
+        }
+        guard let first = lines.first, !first.hasPrefix("→"), lines.last?.hasSuffix("→") == false else { return nil }
+        for (a, b) in zip(lines, lines.dropFirst()) where a.hasSuffix("→") == b.hasPrefix("→") { return nil }
+        let parts = lines.joined(separator: " ").components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard (3...24).contains(parts.count),
+              parts.allSatisfy({ $0.count <= 40 && $0.rangeOfCharacter(from: .alphanumerics) != nil }) else { return nil }
+        return (parts.map(Self.node), note)
+    }
+
+    private static func node(_ part: String) -> Node {
+        if let split = part.wholeMatch(of: /([^（(]+)[（(]([^）)]+)[）)]/) {
+            return Node(title: String(split.1).trimmingCharacters(in: .whitespaces), detail: String(split.2))
+        }
+        return Node(title: part, detail: "")
+    }
 
     init?(_ source: String, language: String) {
         guard ["", "text", "txt", "plain", "plaintext", "ascii", "diagram"].contains(language.lowercased()),
-              source.utf8.count <= 8192, source.contains(where: { "↓↑▼▲⬇⬆".contains($0) }) else { return nil }
+              source.utf8.count <= 8192 else { return nil }
+        if let chain = Self.chain(source) {
+            nodes = chain.nodes
+            links = Array(repeating: Link(forward: true, caption: ""), count: chain.nodes.count - 1)
+            (feedback, wraps, note) = (nil, true, chain.note)
+            return
+        }
+        (wraps, note) = (false, "")
+        guard source.contains(where: { "↓↑▼▲⬇⬆".contains($0) }) else { return nil }
         // A horizontal chain with a single return track below the whole row.
         // Require both corners and the upward arrow; never guess a missing edge.
         if source.contains("→") {
@@ -29,20 +66,15 @@ struct TextFlow {
                   let match = lines[2].wholeMatch(of: /[└╰][─━-]+\s*([^│┃|↓↑▼▲⬇⬆→←┌└├┬┼┘─━]*?)\s*←?[─━-]*[┘╯]/)
             else { return nil }
             let parts = lines[0].components(separatedBy: "→").map { $0.trimmingCharacters(in: .whitespaces) }
-            let note = String(match.1).trimmingCharacters(in: .whitespaces)
-            guard (2...4).contains(parts.count), note.count <= 120,
+            let back = String(match.1).trimmingCharacters(in: .whitespaces)
+            guard (2...4).contains(parts.count), back.count <= 120,
                   parts.allSatisfy({ part in
                       part.count <= 120 && part.rangeOfCharacter(from: .alphanumerics) != nil &&
                       !part.contains(where: { "│┃|↓↑▼▲⬇⬆←┌└├┬┼".contains($0) })
                   }) else { return nil }
-            nodes = parts.map { part in
-                if let split = part.wholeMatch(of: /([^（(]+)[（(]([^）)]+)[）)]/) {
-                    return Node(title: String(split.1).trimmingCharacters(in: .whitespaces), detail: String(split.2))
-                }
-                return Node(title: part, detail: "")
-            }
+            nodes = parts.map(Self.node)
             links = Array(repeating: Link(forward: true, caption: ""), count: nodes.count - 1)
-            feedback = note
+            feedback = back
             return
         }
         feedback = nil
@@ -103,12 +135,63 @@ struct TextFlow {
     struct Layout {
         var boxes: [CGRect] = []
         var returnPath: [CGPoint] = []
+        /// From the end of one row to the start of the next.
+        var turns: [[CGPoint]] = []
         var arrows: [(start: CGPoint, end: CGPoint)] = []
         var labels: [(NSAttributedString, CGRect)] = []
         var height: CGFloat = 0
     }
 
+    private func rows(width: CGFloat) -> Layout {
+        let w = min(max(1, width - 32), 1100), gap: CGFloat = 34, drop: CGFloat = 32, inset: CGFloat = 8
+        let fit = min(nodes.count, max(1, Int((w + gap) / (108 + gap))))
+        // Even rows read better than one full row and a single leftover box.
+        let columns = Int((Double(nodes.count) / (Double(nodes.count) / Double(fit)).rounded(.up)).rounded(.up))
+        let box = min(190, floor((w - gap * CGFloat(columns - 1)) / CGFloat(columns)))
+        let left = ((width - box * CGFloat(columns) - gap * CGFloat(columns - 1)) / 2).rounded()
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        func label(_ value: String, width: CGFloat, font: NSFont, color: NSColor) -> (NSAttributedString, CGFloat) {
+            let text = NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style])
+            let size = text.boundingRect(with: CGSize(width: max(1, width), height: 10000), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            return (text, value.isEmpty ? 0 : ceil(size.height) + 1)
+        }
+        var result = Layout()
+        var y: CGFloat = 4
+        for start in stride(from: 0, to: nodes.count, by: columns) {
+            let row = nodes[start..<min(start + columns, nodes.count)].map { node in
+                (title: label(node.title, width: box - inset * 2, font: .systemFont(ofSize: 14, weight: .semibold), color: NSColor(Palette.ink)),
+                 detail: label(node.detail, width: box - inset * 2, font: .systemFont(ofSize: 12), color: NSColor(Palette.fine)))
+            }
+            let height = max(42, (row.map { $0.title.1 + $0.detail.1 }.max() ?? 0) + 20)
+            if let last = result.boxes.last {
+                let middle = y - drop / 2, end = left + box / 2
+                result.turns.append([CGPoint(x: last.midX, y: last.maxY + 3), CGPoint(x: last.midX, y: middle), CGPoint(x: end, y: middle)])
+                result.arrows.append((CGPoint(x: end, y: middle), CGPoint(x: end, y: y - 3)))
+            }
+            for (i, item) in row.enumerated() {
+                let frame = CGRect(x: left + CGFloat(i) * (box + gap), y: y, width: box, height: height)
+                if i > 0 { result.arrows.append((CGPoint(x: frame.minX - gap + 5, y: frame.midY), CGPoint(x: frame.minX - 5, y: frame.midY))) }
+                result.boxes.append(frame)
+                let top = frame.midY - (item.title.1 + item.detail.1) / 2
+                result.labels.append((item.title.0, CGRect(x: frame.minX + inset, y: top, width: box - inset * 2, height: item.title.1)))
+                if item.detail.1 > 0 {
+                    result.labels.append((item.detail.0, CGRect(x: frame.minX + inset, y: top + item.title.1, width: box - inset * 2, height: item.detail.1)))
+                }
+            }
+            result.height = y + height + 14
+            y += height + drop
+        }
+        if !note.isEmpty {
+            let (text, height) = label(note, width: w, font: .systemFont(ofSize: 12), color: NSColor(Palette.fine))
+            result.labels.append((text, CGRect(x: (width - w) / 2, y: result.height - 2, width: w, height: height)))
+            result.height += height + 10
+        }
+        return result
+    }
+
     func layout(width: CGFloat) -> Layout {
+        if wraps { return rows(width: width) }
         let w = min(max(1, width - 32), 1100)
         let cycle = feedback != nil
         let spacing: CGFloat = cycle ? 28 : (links.allSatisfy { $0.caption.isEmpty } ? 52 : 138)
@@ -214,10 +297,11 @@ final class TextFlowCanvas: NSView {
             path.lineWidth = focus ? 1.5 : 1
             path.stroke()
         }
-        if let start = layout.returnPath.first {
+        for route in [layout.returnPath] + layout.turns {
+            guard let start = route.first else { continue }
             let bend = NSBezierPath()
             bend.move(to: start)
-            for point in layout.returnPath.dropFirst() { bend.line(to: point) }
+            for point in route.dropFirst() { bend.line(to: point) }
             bend.lineJoinStyle = .round
             bend.lineWidth = 1.7
             accent.setStroke()

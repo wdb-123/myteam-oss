@@ -114,7 +114,7 @@ struct DesktopGrantView: View {
                     }.fixedSize()
                 }
             }
-            Text("员工可将项目文件发到自己的微信文件传输助手。其他已添加应用的前台控件文字会交给所选 AI，可点击和输入。").font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false,vertical:true)
+            Text("员工可将项目文件发到自己的微信文件传输助手。其他已添加应用的前台控件文字会交给所选 AI，可点击和输入。").scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal:false,vertical:true)
             if enabled && (!ax || !screen) {
                 HStack {
                     if !ax { Button("允许辅助功能") { _ = AXPermission.check(prompt:true); privacy("Accessibility") } }

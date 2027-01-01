@@ -28,6 +28,7 @@ extension LaunchMyteam {
                      mixed.chatParts[2].page?.rows.first?.cells.first?.string == "结尾")
         let long = ReplyDocument.parse(String(repeating: "### 标题\n\n**正文**与补充。\n\n", count: 40) + "最后一行")
         precondition(long.longProse?.content.string == String(repeating: "标题\n正文与补充。\n", count: 40) + "最后一行")
+        verifyTextScale(document: document, long: long)
         let charts = document.reportCharts
         precondition(charts.count == 1 && charts[3]?.first?.unit == "万元" && charts[3]?.first?.isTrend == true)
         let week = ReplyDocument.parse(sampleReport).reportCharts
@@ -166,6 +167,20 @@ extension LaunchMyteam {
             precondition(drawing.arrows.last!.end.x <= drawing.boxes[0].midX)
             precondition(drawing.labels.allSatisfy { $0.1.minX >= 0 && $0.1.maxX <= width && $0.1.maxY <= drawing.height })
         }
+        // A left-to-right process that continues on the next line, with a remark below it.
+        let process = "设计版图 → 做掩膜 → 硅片清洗 → 热氧化 → 光刻 → 刻蚀\n→ 掺杂（扩散） → 栅氧化 → 金属化 → 退火 → 测试 → 封装\n（光刻和刻蚀每一层都要重复一次，简单 PMOS 一般是 4–5 层）"
+        guard let chain = TextFlow(process, language: "") else { fatalError("Wrapped process") }
+        precondition(chain.wraps && chain.nodes.count == 12 && chain.nodes[6].title == "掺杂" && chain.nodes[6].detail == "扩散")
+        precondition(chain.note.hasPrefix("光刻和刻蚀") && chain.links.count == 11)
+        for width: CGFloat in [200, 390, 780, 1080] {
+            let drawing = chain.layout(width: width)
+            precondition(drawing.boxes.count == 12 && drawing.arrows.count == 11)
+            precondition(drawing.boxes.allSatisfy { $0.minX >= 0 && $0.maxX <= width && $0.maxY <= drawing.height })
+            precondition(drawing.labels.allSatisfy { $0.1.minX >= 0 && $0.1.maxX <= width && $0.1.maxY <= drawing.height })
+        }
+        precondition(TextFlow("旧 → 新\n甲 → 乙 → 丙", language: "") == nil, "separate lines are separate mappings")
+        precondition(TextFlow("A → B → C\n说明", language: "") == nil && TextFlow("A → B", language: "") == nil)
+        precondition(TextFlow("A → B → C", language: "swift") == nil)
         let figures = ReplyDocument.parse(statements)
         guard case .code(let code) = figures.blocks.first?.content, let figure = code.panel.flow else {
             fatalError("The three statements form a diagram in a text fence")
@@ -324,4 +339,36 @@ extension LaunchMyteam {
     print("Hello, Myteam!")
     ```
     """
+}
+
+extension LaunchMyteam {
+    /// ⌘+ / ⌘− change every text style together, chat replies included, and stay within range.
+    @MainActor static func verifyTextScale(document: ReplyDocument, long: ReplyDocument) {
+        func points(_ text: NSAttributedString?) -> CGFloat? {
+            guard let text, text.length > 0 else { return nil }
+            return (text.attribute(.font, at: text.length - 1, effectiveRange: nil) as? NSFont)?.pointSize
+        }
+        let normal = document.chatParts(1).first!.page!
+        let large = document.chatParts(1.5).first!.page!
+        precondition(points(normal.rows.last?.cells.first).map { abs($0 - 14 * 1.25) < 0.01 } == true, "heading at 100%")
+        precondition(points(large.rows.last?.cells.first).map { abs($0 - 21 * 1.25) < 0.01 } == true, "heading at 150%")
+        precondition(document.chatParts(1.5).first!.page === large && document.chatParts.first!.page !== large,
+                     "each text size keeps its own layout")
+        precondition(large.layout(width: 600).height > normal.layout(width: 600).height, "larger text takes more room")
+        precondition(points(long.longProse(1.5)?.content).map { abs($0 - 21) < 0.01 } == true, "long replies scale too")
+
+        precondition(TextScale.step(1, by: 1) == 1.08 && TextScale.step(1, by: -1) == 0.92 && TextScale.step(1.2, by: 0) == 1)
+        precondition(TextScale.step(1.5, by: 1) == 1.5 && TextScale.step(0.85, by: -1) == 0.85, "stops at either end")
+        precondition(TextScale.step(1.1, by: 1) == 1.17 && TextScale.step(1.1, by: -1) == 1.08, "an odd value joins the steps")
+        precondition(TextScale.clamp(9) == 1.5 && TextScale.clamp(0) == 1 && TextScale.clamp(.nan) == 1)
+        precondition(ScaledFont.headline.weight == .bold && ScaledFont.caption.size == 10 && ScaledFont.title2.size == 17)
+        let mono = ScaledFont.caption.monospaced().weight(.semibold)
+        precondition(mono.design == .monospaced && mono.nsFont(1.5).pointSize == 15 && mono.nsFont(1.5).isFixedPitch)
+
+        // The window root hands the size to every view and to text without its own font.
+        let probe = NSHostingView(rootView: Text("字号").scaledFont(.body).fixedSize().textScaleRoot(1.5))
+        let plain = NSHostingView(rootView: Text("字号").scaledFont(.body).fixedSize().textScaleRoot(1))
+        precondition(probe.fittingSize.width > plain.fittingSize.width * 1.3, "scaledFont follows the window's size")
+        print("PASS: text size scales chat, long replies and fonts, in steps from 85% to 150%")
+    }
 }

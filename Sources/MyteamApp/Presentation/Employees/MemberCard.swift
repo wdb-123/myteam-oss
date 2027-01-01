@@ -26,21 +26,21 @@ struct MemberCard: View {
             Portrait(role: role, edge: 60, running: store.animating(role))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(role.title).font(.system(size: 19, weight: .bold)).lineLimit(1).help(role.title)
+                    Text(role.title).scaledFont(.system(size: 19, weight: .bold)).lineLimit(1).help(role.title)
                     HStack(spacing: 5) {
                         Circle().fill(state.isCached ? Palette.fine : state.current == nil ? moneyGreen : Palette.blue).frame(width: 7, height: 7)
-                        Text((state.isCached ? "缓存" : state.current == nil ? "空闲" : "正在工作") + (state.pending.isEmpty ? "" : " · 排队 \(state.pending.count)")).font(.callout).foregroundStyle(Palette.fine)
+                        Text((state.isCached ? "缓存" : state.current == nil ? "空闲" : "正在工作") + (state.pending.isEmpty ? "" : " · 排队 \(state.pending.count)")).scaledFont(.callout).foregroundStyle(Palette.fine)
                     }.fixedSize()
                 }
                 Text(role.responsibility).foregroundStyle(Palette.fine).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                if let lead = store.workspace.lead(of: role) { Text("上级：\(lead.title)").font(.callout).foregroundStyle(Palette.fine) }
+                if let lead = store.workspace.lead(of: role) { Text("上级：\(lead.title)").scaledFont(.callout).foregroundStyle(Palette.fine) }
                 if !team.isEmpty {
                     let names = team.map(\.title).joined(separator: "、")
-                    Text("下属：" + names).font(.callout).foregroundStyle(Palette.fine).lineLimit(2).help(names)
+                    Text("下属：" + names).scaledFont(.callout).foregroundStyle(Palette.fine).lineLimit(2).help(names)
                 }
             }
             Spacer(minLength: 8)
-            Button { store.employees.expandedRole = nil } label: { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle()) }
+            Button { store.employees.expandedRole = nil } label: { Image(systemName: "xmark").scaledFont(.system(size: 13, weight: .semibold)).frame(width: 26, height: 26).contentShape(Rectangle()) }
                 .buttonStyle(.plain).foregroundStyle(Palette.fine).keyboardShortcut(.cancelAction).help("关闭").accessibilityLabel("关闭")
         }
     }
@@ -74,7 +74,7 @@ struct MemberCard: View {
                 RoutineSummary(store: store, role: role, editing: $routine)
             } action: {
                 Button { var item = Routine(); item.member = role.id; routine = item } label: {
-                    Image(systemName: "plus.circle").font(.system(size: 15)).foregroundStyle(Palette.fine)
+                    Image(systemName: "plus.circle").scaledFont(.system(size: 15)).foregroundStyle(Palette.fine)
                 }.buttonStyle(.plain).help("新增定时任务").accessibilityLabel("新增定时任务")
             }
             Divider()
@@ -109,7 +109,7 @@ struct MemberCard: View {
 
     /// Rare actions: one quiet ⋯ per row instead of a labelled button.
     private func menu<Items: View>(_ name: String, @ViewBuilder items: () -> Items) -> some View {
-        Menu(content: items) { Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(Palette.fine) }
+        Menu(content: items) { Image(systemName: "ellipsis.circle").scaledFont(.system(size: 15)).foregroundStyle(Palette.fine) }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help(name).accessibilityLabel(name)
     }
@@ -137,7 +137,7 @@ struct MemberCard: View {
                 }
             } else if state.directory == nil { Text("选好项目文件夹后才能派活。更换项目或工具会保留当前会话，换回时继续。") }
             if let path = state.directory { DirectoryWarning(path: path) }
-        }.font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
+        }.scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
     }
 
     // MARK: Conversation
@@ -147,13 +147,13 @@ struct MemberCard: View {
     private func talk(_ state: RoleState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("最近对话").font(.system(size: 15, weight: .bold))
+                Text("最近对话").scaledFont(.system(size: 15, weight: .bold))
                 Spacer()
                 if store.live {
                     menu("相关资料") {
                         Button("交付文件") { store.openBoard(.library(role)) }
                         if let directory = state.directory { Button("项目记忆") { store.openMemory(directory) } }
-                        if role == store.workspace.deviceKeeper { Button("设备运维") { store.employees.expandedRole = nil; store.showDevices() } }
+                        if role == store.workspace.deviceKeeper, store.has(ComputersPlugin.id) { Button("设备运维") { store.employees.expandedRole = nil; store.showDevices() } }
                     }
                 } else { Button("文件") { store.selectFiles(role); store.employees.expandedRole = nil } }
                 Button("全部对话") { store.openChat(role) }.buttonStyle(.link).help("在群聊里只看与 TA 的消息")
@@ -166,11 +166,11 @@ struct MemberCard: View {
                     let recent = state.history.suffix(Self.recentLines)
                     if state.history.count > recent.count {
                         Button("更早的 \(state.history.count - recent.count) 条在「全部对话」") { store.openChat(role) }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.link).scaledFont(.caption)
                     }
                     ForEach(Array(recent.enumerated()), id: \.offset) { _, line in
                         if line.hasPrefix("收到：") { OutgoingMessage(text: String(line.dropFirst(3)), previewLimit: 300) }
-                        else if line.hasPrefix("项目设置：") { Text(verbatim: line).font(.caption).foregroundStyle(Palette.fine) }
+                        else if line.hasPrefix("项目设置：") { Text(verbatim: line).scaledFont(.caption).foregroundStyle(Palette.fine) }
                         else { MarkdownReply(ChatReply.preview(line) ?? line, directory: state.directory) }
                     }
                     if let active = state.current { LiveSteps(task: String(active.assignment.instruction.prefix(80)), steps: store.steps[role] ?? []) }
@@ -207,8 +207,8 @@ private struct LiveSteps: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Label("正在做：\(task)", systemImage: "hourglass")
                     if !steps.isEmpty {
-                        Text("\(steps.count) 步").font(.callout).foregroundStyle(Palette.fine)
-                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption).foregroundStyle(Palette.fine)
+                        Text("\(steps.count) 步").scaledFont(.callout).foregroundStyle(Palette.fine)
+                        Image(systemName: open ? "chevron.down" : "chevron.right").scaledFont(.caption).foregroundStyle(Palette.fine)
                     }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).foregroundStyle(Palette.blue).help(steps.isEmpty ? "" : open ? "收起处理过程" : "展开处理过程")

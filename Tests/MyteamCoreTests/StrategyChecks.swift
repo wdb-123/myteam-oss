@@ -54,7 +54,7 @@ func checkDiscovery(_ original: Workspace, planner: Role, modules: [Capability])
     var team = original
     var online = try Initiative(goal: "用户在哪里遇到困难", ownerID: planner.id, publicResearch: true)
     let task = team.begin(.research, of: &online, with: planner)[0].assignment
-    precondition(task.web == true && task.readOnly == true && team.lineup(for: task) == [.claude])
+    precondition(task.web == true && task.readOnly == true && team.lineup(for: task) == [.claude, .codex])
     precondition(task.context!.contains("公开网页") && !task.context!.contains("只用已有资料"))
     let method = team.capabilities(for: task, projectWork: .research)
     precondition(method.map(\.id) == ["product-discovery"] && method[0].guide.contains("reddit.com"))

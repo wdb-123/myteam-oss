@@ -10,7 +10,7 @@ struct PhaseDecision: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("可选分工", systemImage: "person.3").font(.headline)
+                Label("可选分工", systemImage: "person.3").scaledFont(.headline)
                 Spacer()
                 Text("统一验收 · " + plan.reviewerName).fontWeight(.medium)
             }
@@ -22,17 +22,17 @@ struct PhaseDecision: View {
             ForEach(plan.jobs.indices, id: \.self) { index in
                 let job = plan.jobs[index]
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(job.priority).font(.caption.bold()).foregroundStyle(job.priority == "P0" ? alertOrange : Palette.fine)
+                    Text(job.priority).scaledFont(.caption.bold()).foregroundStyle(job.priority == "P0" ? alertOrange : Palette.fine)
                     Text(job.person).frame(width: 110, alignment: .leading)
                     Text(verbatim: job.task).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Text(job.writes ? "读写" : "只读").font(.caption).foregroundStyle(Palette.fine)
+                    Text(job.writes ? "读写" : "只读").scaledFont(.caption).foregroundStyle(Palette.fine)
                 }
             }
             Divider()
             Text("本轮仅限离线验证 · " + plan.directory).textSelection(.enabled)
             Text("按优先级派发，全部交回后统一验收。仅授权标记为读写的成员在此目录内修改文件，不外联、不发布。")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
             if !problem.isEmpty { Text(problem).foregroundStyle(alertOrange) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) { actions }
@@ -76,7 +76,7 @@ struct StageReview: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("第 \((item.previousRounds?.count ?? 0) + 1) 轮 · " + item.reviewStatus,
-                          systemImage: "flag").font(.headline)
+                          systemImage: "flag").scaledFont(.headline)
                     Spacer()
                     if let owner = store.workspace.employees.first(where: { $0.id == item.ownerID }) {
                         Text("统一验收 · " + owner.title).foregroundStyle(Palette.fine)
@@ -193,6 +193,6 @@ struct StageReview: View {
                 .disabled(!item.materialsApproved || [version,target,rollback,receipt].contains { !(1...1000).contains($0.trimmingCharacters(in: .whitespacesAndNewlines).count) })
             back(review)
         }
-        Text("这里只记录外部部署结果，不会执行部署或更改销售状态。").font(.caption).foregroundStyle(Palette.fine)
+        Text("这里只记录外部部署结果，不会执行部署或更改销售状态。").scaledFont(.caption).foregroundStyle(Palette.fine)
     }
 }

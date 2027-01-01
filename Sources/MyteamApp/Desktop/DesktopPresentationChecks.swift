@@ -37,7 +37,7 @@ import MyteamDesktop
     var profile = DesktopProfile()
     profile.name = "Windows 工作站 · 远程测试电脑"
     let panel = DesktopPanel(store: store, session: session, selected: profile).environment(mode)
-        .font(.system(size: 13)).foregroundStyle(Palette.ink).environment(\.colorScheme, .light)
+        .scaledFont(.system(size: 13)).foregroundStyle(Palette.ink).environment(\.colorScheme, .light)
     let host = NSHostingView(rootView: panel)
     window.contentView = host
     window.ignoresMouseEvents = true

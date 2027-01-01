@@ -1,0 +1,9 @@
+{
+  "name": "quick-notes",
+  "displayName": "随手记",
+  "version": "0.2.0",
+  "description": "记录和查找简短笔记，只存在本机。",
+  "author": { "name": "Myteam" },
+  "license": "MIT",
+  "keywords": ["notes", "example"]
+}

@@ -59,7 +59,7 @@ struct HistoryPanel: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(thread.title).lineLimit(2).multilineTextAlignment(.leading)
                                         Text(thread.updated.formatted(date: .numeric, time: .shortened))
-                                            .font(.caption).foregroundStyle(Palette.fine)
+                                            .scaledFont(.caption).foregroundStyle(Palette.fine)
                                     }.padding(7).frame(maxWidth: .infinity, alignment: .leading)
                                         .background(thread.id == store.selectedHistory ? Palette.tan : .clear, in: RoundedRectangle(cornerRadius: 5))
                                         .contentShape(Rectangle())
@@ -72,7 +72,7 @@ struct HistoryPanel: View {
                 VStack(spacing: 0) {
                     if let thread = store.selectedThread {
                         HStack(spacing: 4) {
-                            Text(thread.id.uuidString.prefix(8)).font(.caption.monospaced()).foregroundStyle(Palette.fine)
+                            Text(thread.id.uuidString.prefix(8)).scaledFont(.caption.monospaced()).foregroundStyle(Palette.fine)
                             Spacer(minLength: 2)
                             Menu {
                                 if store.active.isEmpty { Text("请先新增在岗员工") }

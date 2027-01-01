@@ -73,7 +73,7 @@ struct PaperLinkRow: View {
             .buttonStyle(SoftButton())
             .help("在浏览器打开 arXiv 摘要页")
             if let problem {
-                Text(problem).font(.caption).foregroundStyle(.red).lineLimit(2)
+                Text(problem).scaledFont(.caption).foregroundStyle(.red).lineLimit(2)
             }
         }
         .padding(.vertical, 2)

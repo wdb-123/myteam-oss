@@ -23,8 +23,8 @@ struct CommitmentPanel: View {
         VStack(alignment: .leading, spacing: 9) {
             Button { open.toggle() } label: {
                 HStack(spacing: 6) {
-                    if !item.awaitsCommitment { Image(systemName: shown ? "chevron.down" : "chevron.right").font(.caption).foregroundStyle(Palette.fine) }
-                    Text("付费承诺").font(.headline)
+                    if !item.awaitsCommitment { Image(systemName: shown ? "chevron.down" : "chevron.right").scaledFont(.caption).foregroundStyle(Palette.fine) }
+                    Text("付费承诺").scaledFont(.headline)
                     if !shown { Text(list.isEmpty ? "还没有具体承诺" : "\(list.count) 条").foregroundStyle(Palette.fine) }
                     Spacer()
                 }.contentShape(Rectangle())

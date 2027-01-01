@@ -25,7 +25,7 @@ struct EmployeeEditor: View {
                 RunningPortrait(index: form.avatar, edge: 60, draft: motionDraft)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text(form.original == nil ? "新增员工" : "编辑员工").font(.title2.bold())
+                        Text(form.original == nil ? "新增员工" : "编辑员工").scaledFont(.title2.bold())
                         Button("头像与动画") { choosingAvatar.toggle() }
                             .popover(isPresented: $choosingAvatar) { avatarOptions }
                     }
@@ -50,7 +50,7 @@ struct EmployeeEditor: View {
                 }.frame(width: 150).disabled(led).help(led ? "TA 已带着下属，部门只有一层" : "由谁派活和验收。你仍然可以直接 @ TA")
             }
             Text("岗位职责").fontWeight(.semibold)
-            TextEditor(text: $form.job).font(.body).scrollContentBackground(.hidden)
+            TextEditor(text: $form.job).scaledFont(.body).scrollContentBackground(.hidden)
                 .frame(height: 54).padding(6).RPGFrame(Palette.page)
             HStack(alignment: .firstTextBaseline) {
                 Text("配置文件").fontWeight(.semibold)
@@ -64,7 +64,7 @@ struct EmployeeEditor: View {
                         .help("你纠正过、确认过的做法")
                 }
             }
-            TextEditor(text: $form.handbook).font(.system(size: 12.5)).scrollContentBackground(.hidden)
+            TextEditor(text: $form.handbook).scaledFont(.system(size: 12.5)).scrollContentBackground(.hidden)
                 .frame(height: 96).padding(6).RPGFrame(Palette.page)
             TextField("自动派单关键词，例如：回归，测试，验收（可选）", text: $form.words)
             HStack {
@@ -150,7 +150,7 @@ struct EmployeeEditor: View {
                     }
                 }
             }
-        }.font(.body.weight(.medium))
+        }.scaledFont(.body.weight(.medium))
             .padding(16)
     }
 
@@ -203,7 +203,7 @@ struct SecretaryEditor: View {
                 Portrait(index: avatar, edge: 60)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
-                        Text("秘书设置").font(.title2.bold())
+                        Text("秘书设置").scaledFont(.title2.bold())
                         Button("更换头像") { choosingAvatar.toggle() }
                             .popover(isPresented: $choosingAvatar) {
                                 VStack(alignment: .leading, spacing: 8) {
@@ -230,7 +230,7 @@ struct SecretaryEditor: View {
                     }
             }
             Text("用于自动指派和日程准备，可在输入框临时切换。直接联系员工时沿用该员工的设置。")
-                .font(.callout).foregroundStyle(Palette.fine)
+                .scaledFont(.callout).foregroundStyle(Palette.fine)
             if let error { Text(error).foregroundStyle(Palette.fine) }
             HStack {
                 if name != Role.secretary.title || avatar != Role.secretary.index || model != nil {

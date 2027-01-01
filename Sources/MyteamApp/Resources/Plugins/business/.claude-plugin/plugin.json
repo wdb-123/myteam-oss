@@ -1,0 +1,14 @@
+{
+  "name": "business",
+  "displayName": "公司经营",
+  "version": "1.0.0",
+  "description": "客户和线索雷达、运营中心账目、宣发中心。",
+  "author": {
+    "name": "Myteam"
+  },
+  "license": "MIT",
+  "keywords": [
+    "customers",
+    "leads"
+  ]
+}

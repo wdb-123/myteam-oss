@@ -17,7 +17,7 @@ struct FileBoard: View {
                     Label("返回群聊", systemImage: "chevron.left")
                 }.buttonStyle(.plain).accessibilityIdentifier("back-to-chat")
                 Divider().frame(height: 16)
-                Label("文件看板", systemImage: "doc.richtext").font(.headline)
+                Label("文件看板", systemImage: "doc.richtext").scaledFont(.headline)
                 Spacer()
                 if case .library = route {
                     TextField("搜索标题、成员或日期", text: $query).textFieldStyle(.roundedBorder).frame(maxWidth: 230)
@@ -84,7 +84,7 @@ struct FileBoard: View {
                         .padding(.top, 80)
                 }
                 if !entries.isEmpty {
-                    Text("\(category == .all ? "任务结果" : category.rawValue) · \(entries.count)").font(.title2.bold()).padding(.vertical, 12)
+                    Text("\(category == .all ? "任务结果" : category.rawValue) · \(entries.count)").scaledFont(.title2.bold()).padding(.vertical, 12)
                     ForEach(entries) { entry in
                         Scope {
                             let stamp = entry.task.record?.finished.formatted(date: .omitted, time: .shortened) ?? ""
@@ -95,7 +95,7 @@ struct FileBoard: View {
                     }
                 }
                 if !files.isEmpty {
-                    Text("历史文件 · \(files.count)").font(.title2.bold()).padding(.vertical, 12)
+                    Text("历史文件 · \(files.count)").scaledFont(.title2.bold()).padding(.vertical, 12)
                     ForEach(files) { file in
                         row(file.filename, owner: file.role, date: "") { store.show(file) }
                     }
@@ -110,9 +110,9 @@ struct FileBoard: View {
                 HStack(spacing: 14) {
                     Image(systemName: "doc.text").foregroundStyle(Palette.fine)
                     VStack(alignment:.leading,spacing:4) {
-                        Text(verbatim:title).font(.system(size:15, weight:.medium)).lineLimit(2)
+                        Text(verbatim:title).scaledFont(.system(size:15, weight:.medium)).lineLimit(2)
                         Text(verbatim:[owner.title,date].filter { !$0.isEmpty }.joined(separator:"  ·  "))
-                            .font(.callout).monospacedDigit().foregroundStyle(Palette.fine).lineLimit(1)
+                            .scaledFont(.callout).monospacedDigit().foregroundStyle(Palette.fine).lineLimit(1)
                     }
                     Spacer(minLength:0)
                     Image(systemName: "chevron.right").foregroundStyle(Palette.fine)
@@ -125,7 +125,7 @@ struct FileBoard: View {
     private func artifact(_ file: Artifact) -> some View {
         VStack(spacing: 12) {
             HStack {
-                Text(file.filename).font(.headline).lineLimit(1).truncationMode(.middle).help(file.filename)
+                Text(file.filename).scaledFont(.headline).lineLimit(1).truncationMode(.middle).help(file.filename)
                 Text(file.role.title).foregroundStyle(Palette.fine)
                 Spacer()
                 Button("导出") { store.export(file) }
@@ -135,7 +135,7 @@ struct FileBoard: View {
                 if ["md","markdown","mdown"].contains((file.filename as NSString).pathExtension.lowercased()) {
                     ReportCanvas(file.body, directory:store.workspace.roles[file.role]?.directory, title:file.title)
                 } else {
-                    Text(verbatim: file.body).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(verbatim: file.body).scaledFont(.system(.body, design: .monospaced)).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

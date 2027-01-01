@@ -20,11 +20,11 @@ struct StudioVideoPanel: View {
         VStack(alignment:.leading,spacing:12) {
             ZStack(alignment:.topLeading) {
                 if studio.brief.isEmpty { Text("想做一条什么视频？\n例如：剪一条 30 秒新品演示，先展示效果，再讲三个亮点。")
-                    .font(.system(size:15)).foregroundStyle(Palette.fine.opacity(0.75)).padding(.horizontal,6).padding(.top,4) }
+                    .scaledFont(.system(size:15)).foregroundStyle(Palette.fine.opacity(0.75)).padding(.horizontal,6).padding(.top,4) }
                 TextEditor(text:Binding(get:{ studio.draft.brief ?? "" },set:{ value in
                     studio.updateBrief(value)
                 }))
-                    .font(.system(size:15)).frame(height:78).scrollContentBackground(.hidden)
+                    .scaledFont(.system(size:15)).frame(height:78).scrollContentBackground(.hidden)
             }
             HStack(spacing:14) {
                 Menu {
@@ -54,7 +54,7 @@ struct StudioVideoPanel: View {
         }.padding(16).background(Palette.page,in:RoundedRectangle(cornerRadius:15))
             .overlay(RoundedRectangle(cornerRadius:15).stroke(Palette.ink.opacity(0.22))).disabled(studio.frozen)
         HStack {
-            Text("成片预览").font(.headline)
+            Text("成片预览").scaledFont(.headline)
             Spacer()
             if let video = studio.video { Button("在访达显示") { NSWorkspace.shared.activateFileViewerSelecting([video]) } }
         }
@@ -64,7 +64,7 @@ struct StudioVideoPanel: View {
         }
         else {
             HStack(spacing:15) {
-                Image(systemName:"play.rectangle").font(.system(size:30)).foregroundStyle(Palette.fine)
+                Image(systemName:"play.rectangle").scaledFont(.system(size:30)).foregroundStyle(Palette.fine)
                 VStack(alignment:.leading,spacing:5) {
                     Text(studio.promoMatching(.film).isEmpty ? "生成后自动存入素材库" : "项目里已有 \(studio.promoMatching(.film).count) 条成片，可在「素材与成片」选用").fontWeight(.medium)
                     Text("只有文字时制作动态文字分镜。有素材时按参考风格选镜；选了配音就用配音替换原声。").foregroundStyle(Palette.fine)
@@ -93,7 +93,7 @@ struct StudioVideoPanel: View {
     }
 
     private func textArea(_ value: Binding<String>,height:CGFloat) -> some View {
-        TextEditor(text:value).font(.body).scrollContentBackground(.hidden).padding(6).frame(height:height)
+        TextEditor(text:value).scaledFont(.body).scrollContentBackground(.hidden).padding(6).frame(height:height)
             .background(Palette.page.opacity(0.65),in:RoundedRectangle(cornerRadius:6))
             .overlay(RoundedRectangle(cornerRadius:6).stroke(Palette.rule.opacity(0.5)))
     }
@@ -130,7 +130,7 @@ private struct StoryboardStrip: View {
                             StudioThumbnail(file: studio.library.url(item.asset), isImage: item.asset.kind == .image, height: 60)
                                 .frame(width:96)
                             Text("\(index + 1) · " + String(format: "%.1f 秒", item.shot.seconds))
-                                .font(.caption).foregroundStyle(Palette.fine).monospacedDigit()
+                                .scaledFont(.caption).foregroundStyle(Palette.fine).monospacedDigit()
                         }
                         .help(item.asset.name)
                         .draggable(item.shot.id.uuidString)

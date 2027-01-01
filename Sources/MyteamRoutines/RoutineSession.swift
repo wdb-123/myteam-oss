@@ -33,7 +33,6 @@ package final class RoutineSession {
         let active = team.active
         var item = Routine()
         (item.title, item.task, item.at, item.days, item.web) = (request.title, words, request.at, request.days, request.web)
-        item.folder = request.folder ?? Routine.shelf(request.title)
         var member = recipient ?? active.first { words.contains($0.title) || words.contains($0.shortName) }
         if member == nil { member = active.first { role in ["让", "叫", "请", "派", "由", "安排", "@"].contains { words.contains($0 + role.duty) } } }
         if member == nil, case .dispatch(let tasks) = team.plan(words) { member = tasks.first?.role }

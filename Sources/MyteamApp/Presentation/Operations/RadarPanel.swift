@@ -20,7 +20,7 @@ struct RadarPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("客户雷达").font(.system(size: 18, weight: .bold))
+                    Text("客户雷达").scaledFont(.system(size: 18, weight: .bold))
                     Text(summary(radar, member: member)).foregroundStyle(Palette.fine).lineLimit(1)
                 }
                 Spacer()
@@ -42,7 +42,7 @@ struct RadarPanel: View {
                 }
             }
             ForEach(store.radarWanted, id: \.source) { item in RadarKeyCard(store: store, source: item.source, reason: item.reason, member: member) }
-            if let outcome { Text(outcome).font(.callout).foregroundStyle(Palette.fine) }
+            if let outcome { Text(outcome).scaledFont(.callout).foregroundStyle(Palette.fine) }
             HStack(alignment: .bottom) {
                 TextField("粘贴帖子链接或搜索结果页的文字", text: $material, axis: .vertical)
                     .lineLimit(1...4).textFieldStyle(.roundedBorder)
@@ -51,7 +51,7 @@ struct RadarPanel: View {
                 }.buttonStyle(SoftButton())
                     .disabled(blocked != nil || material.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if let blocked { Text(blocked).font(.callout).foregroundStyle(alertOrange) }
+            if let blocked { Text(blocked).scaledFont(.callout).foregroundStyle(alertOrange) }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if leads.isEmpty {
@@ -61,7 +61,7 @@ struct RadarPanel: View {
                     ForEach(leads) { lead in row(lead, blocked: blocked) }
                 }.padding(1)
             }
-            Text(Radar.notice).font(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+            Text(Radar.notice).scaledFont(.caption).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
         }
         .sheet(isPresented: $settings) { RadarSettings(store: store) }
     }
@@ -81,21 +81,21 @@ struct RadarPanel: View {
     private func row(_ lead: Lead, blocked: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("\(lead.score)").font(.system(size: 15, weight: .bold)).monospacedDigit()
+                Text("\(lead.score)").scaledFont(.system(size: 15, weight: .bold)).monospacedDigit()
                     .foregroundStyle(lead.score >= 70 ? moneyGreen : lead.score >= 40 ? Palette.ink : Palette.fine)
                     .help("评分：越高越可能付钱")
                 Text(lead.platform).fontWeight(.semibold)
                 if !lead.name.isEmpty { Text(lead.name).lineLimit(1) }
-                if lead.company { Text("公司").font(.caption).foregroundStyle(Palette.fine) }
+                if lead.company { Text("公司").scaledFont(.caption).foregroundStyle(Palette.fine) }
                 Spacer()
-                Text(projectDay(lead.found)).font(.caption).foregroundStyle(Palette.fine)
+                Text(projectDay(lead.found)).scaledFont(.caption).foregroundStyle(Palette.fine)
             }
             if !lead.excerpt.isEmpty { Text("“\(lead.excerpt)”").textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             if !lead.reason.isEmpty { Text(lead.reason).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true) }
-            if let contact = lead.contact { Text("公开商务联系：\(contact)").font(.callout).foregroundStyle(Palette.fine).textSelection(.enabled) }
+            if let contact = lead.contact { Text("公开商务联系：\(contact)").scaledFont(.callout).foregroundStyle(Palette.fine).textSelection(.enabled) }
             if let reply = lead.reply {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("回复草稿 · 请自己到平台上发").font(.caption).foregroundStyle(Palette.fine)
+                    Text("回复草稿 · 请自己到平台上发").scaledFont(.caption).foregroundStyle(Palette.fine)
                     Text(reply).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }.padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Palette.paper, in: RoundedRectangle(cornerRadius: 6))
             }
@@ -144,7 +144,7 @@ private struct RadarSettings: View {
     var body: some View {
         let member = store.radarMember
         VStack(alignment: .leading, spacing: 14) {
-            Text("客户雷达设置").font(.title2.bold())
+            Text("客户雷达设置").scaledFont(.title2.bold())
             Form {
                 TextField("关键词", text: $keywords, prompt: Text("可不填，\(member?.shortName ?? "销售")会根据公司产品自己想"), axis: .vertical).lineLimit(2...4)
                 TextField("搜索词", text: $queries, prompt: Text("\(member?.shortName ?? "销售")看完结果后会自动补充"), axis: .vertical).lineLimit(2...4)
@@ -152,7 +152,7 @@ private struct RadarSettings: View {
                 Toggle("自动搜索：每天 \(Radar.sweepHour):00 起搜一轮，\(member?.shortName ?? "销售")调整搜索词后再搜", isOn: $daily).disabled(member == nil || !store.live)
             }
             Text("用顿号或逗号分隔，最多搜 \(Radar.termLimit) 个词。写对方会怎么说，例如「有没有…推荐」「looking for …」，比写产品名更容易找到要买的人。批量搜索只用 \(store.radarSources.map(\.rawValue).joined(separator: "、")) 的公开接口，不登录任何平台；在「岗位能力」的「信息来源」里加上 Brave 全网搜索的密钥，就能用「site:zhihu.com …」这类搜索词搜知乎、V2EX、小红书、Reddit。")
-                .font(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
+                .scaledFont(.callout).foregroundStyle(Palette.fine).fixedSize(horizontal: false, vertical: true)
             if let error { Text(error).foregroundStyle(.red) }
             HStack {
                 Spacer()
@@ -192,8 +192,8 @@ private struct RadarKeyCard: View {
                     do { try store.saveRadarKey(key, for: source); key = "" } catch { self.error = error.localizedDescription }
                 }.buttonStyle(SoftButton(strong: !key.isEmpty)).disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            Text("密钥只存进这台 Mac 的钥匙串，只发给 \(source.rawValue)，AI 看不到。不需要填账号密码。").font(.caption).foregroundStyle(Palette.fine)
-            if let error { Text(error).font(.callout).foregroundStyle(.red) }
+            Text("密钥只存进这台 Mac 的钥匙串，只发给 \(source.rawValue)，AI 看不到。不需要填账号密码。").scaledFont(.caption).foregroundStyle(Palette.fine)
+            if let error { Text(error).scaledFont(.callout).foregroundStyle(.red) }
         }.card(0.6)
     }
 }

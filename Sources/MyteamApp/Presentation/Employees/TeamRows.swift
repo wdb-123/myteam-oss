@@ -20,11 +20,11 @@ struct TeamRows: View {
             VStack(alignment: .leading, spacing: 2) {
                 Button { open.toggle() } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 12)
+                        Image(systemName: open ? "chevron.down" : "chevron.right").scaledFont(.system(size: 9, weight: .semibold)).frame(width: 12)
                         Text("下属 \(team.count)")
                         if !busy.isEmpty { Text("\(busy.count) 人在工作").foregroundStyle(Palette.blue) }
                         Spacer(minLength: 0)
-                    }.font(.system(size: 12)).foregroundStyle(Palette.fine).frame(height: 24).contentShape(Rectangle())
+                    }.scaledFont(.system(size: 12)).foregroundStyle(Palette.fine).frame(height: 24).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(open ? "收起 \(lead.shortName) 的下属" : "展开 \(lead.shortName) 的下属")
                 ForEach(open ? team : busy) { row($0) }
             }
@@ -41,9 +41,9 @@ struct TeamRows: View {
                 HStack(spacing: 8) {
                     Portrait(role: role, edge: edge, running: store.animating(role))
                         .overlay(alignment: .topTrailing) { UnreadDot(store: store, role: role) }
-                    Text(edge < 26 ? role.shortName : role.title).font(.system(size: 13)).lineLimit(1)
+                    Text(edge < 26 ? role.shortName : role.title).scaledFont(.system(size: 13)).lineLimit(1)
                     Spacer(minLength: 2)
-                    Text(store.waiting.contains(role) ? "等待中" : running ? "● 工作中" : "空闲").font(.caption)
+                    Text(store.waiting.contains(role) ? "等待中" : running ? "● 工作中" : "空闲").scaledFont(.caption)
                         .foregroundStyle(running ? Palette.blue : Palette.fine).fixedSize()
                 }.frame(height: edge + 8).contentShape(Rectangle())
             }.buttonStyle(.plain).help("查看与\(role.title)的对话记录\n\(state.engine.rawValue) · \(state.access.label)")

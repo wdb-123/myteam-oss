@@ -9,7 +9,7 @@ struct StudioMetricsPanel: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
-                Text(studio.titled ? studio.draft.title : "请先在「创作」中保存作品").font(.headline).lineLimit(1)
+                Text(studio.titled ? studio.draft.title : "请先在「创作」中保存作品").scaledFont(.headline).lineLimit(1)
                 Spacer()
                 let open = Outlet.allCases.filter { studio.draft.available($0) }
                 if studio.titled && !open.isEmpty {
@@ -55,7 +55,7 @@ struct StudioMetricsPanel: View {
         }.card()
         VStack(alignment:.leading,spacing:12) {
             HStack {
-                Text("渠道表现").font(.headline)
+                Text("渠道表现").scaledFont(.headline)
                 Text(studio.draft.project == nil ? "所有项目 · 累计" : "当前项目 · 累计").foregroundStyle(Palette.fine)
                 Spacer()
                 Button("客户与回款 →") {

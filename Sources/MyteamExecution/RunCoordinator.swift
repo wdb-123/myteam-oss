@@ -68,6 +68,9 @@ package final class RunCoordinator {
     @ObservationIgnored package private(set) var drafts: [Role: String] = [:]
     static let draftLimit = 40_000
     package private(set) var exhausted: [Engine: Date] = [:]
+    /// Tools that could not be reached a moment ago. Cleared when one works again.
+    package private(set) var unwell: [Engine: Date] = [:]
+    static let unwellPause: TimeInterval = 600
     package internal(set) var working: [Role: Engine] = [:]
     package var squads: [Role: [String]] = [:]
     package var syncStatus: [Role: String] = [:]
@@ -124,10 +127,14 @@ package final class RunCoordinator {
 
     package func isExhausted(_ engine: Engine) -> Bool { exhausted[engine].map { $0 > Date() } ?? false }
 
-    /// First usable tool. Known-empty accounts are skipped, unless nothing else is left to try.
-    func nextEngine(_ lineup: [Engine], tried: Set<Engine>, preferred: Engine) async -> (Engine, URL)? {
+    func markUnwell(_ engine: Engine) { unwell[engine] = Date().addingTimeInterval(Self.unwellPause) }
+    func markWell(_ engine: Engine) { if unwell[engine] != nil { unwell[engine] = nil } }
+    package func isUnwell(_ engine: Engine) -> Bool { unwell[engine].map { $0 > Date() } ?? false }
+
+    /// First usable tool. Known-empty accounts and tools that just failed are skipped, unless nothing else is left to try.
+    func nextEngine(_ lineup: [Engine], tried: Set<Engine>, preferred: Engine, chosen: Bool = false) async -> (Engine, URL)? {
         for skipEmpty in [true, false] {
-            for engine in lineup where !tried.contains(engine) && !(skipEmpty && isExhausted(engine)) {
+            for engine in lineup where !tried.contains(engine) && !(skipEmpty && (isExhausted(engine) || isUnwell(engine) && !(chosen && engine == preferred))) {
                 guard let tool = locate(engine) else { continue }
                 if engine != preferred {
                     guard await signedIn(engine) else { continue }

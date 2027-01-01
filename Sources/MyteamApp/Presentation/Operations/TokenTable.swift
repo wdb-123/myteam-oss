@@ -1,6 +1,23 @@
 import SwiftUI
 import MyteamCore
 
+/// Opened from Settings, so usage stays at hand while the operations page is hidden.
+struct TokenSheet: View {
+    let store: AppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("Token 用量").scaledFont(.title2.bold())
+                Spacer()
+                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            TokenTable(store: store)
+        }.padding(20).frame(width: 860, height: 600).foregroundStyle(Palette.ink).background(Palette.paper)
+    }
+}
+
 /// One row per employee. Drill-down uses the receipt's run ID, never a chat search.
 struct TokenTable: View {
     let store: AppStore
@@ -15,7 +32,7 @@ struct TokenTable: View {
         let summary = TokenSummary(calls)
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(selected == nil ? "员工统计表" : "调用明细").font(.headline)
+                Text(selected == nil ? "员工统计表" : "调用明细").scaledFont(.headline)
                 Spacer()
                 Picker("日期", selection: $days) {
                     Text("今天").tag(1)
@@ -31,14 +48,14 @@ struct TokenTable: View {
                 }.labelsHidden().frame(width: 135)
             }
             Text(calls.isEmpty ? "此时段暂无调用" : "全员 \(calls.count) 次调用 · " + summary.label)
-                .font(.callout.weight(.medium)).monospacedDigit().textSelection(.enabled)
+                .scaledFont(.callout.weight(.medium)).monospacedDigit().textSelection(.enabled)
             if let member = team.first(where: { $0.id == selected }) {
                 details(member)
             } else {
                 ScrollView([.horizontal, .vertical]) {
                     VStack(spacing: 0) {
                         values(["员工", "调用", "未知", "输入", "其中缓存", "输出", "总 Token"])
-                            .font(.caption).foregroundStyle(Palette.fine)
+                            .scaledFont(.caption).foregroundStyle(Palette.fine)
                         ForEach(team) { person in
                             Divider()
                             Button { selected = person.id } label: {
@@ -54,7 +71,7 @@ struct TokenTable: View {
                 }.defaultScrollAnchor(.topLeading)
             }
             Text("总量 = 输入 + 输出。输入含缓存读取，未知用量不计入合计。各平台计费规则不同。")
-                .font(.caption).foregroundStyle(Palette.fine)
+                .scaledFont(.caption).foregroundStyle(Palette.fine)
         }.foregroundStyle(Palette.ink).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -77,18 +94,18 @@ struct TokenTable: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Button { selected = nil } label: { Label("全员", systemImage: "chevron.left") }.buttonStyle(.link)
-                Text(person.name).font(.headline)
+                Text(person.name).scaledFont(.headline)
                 Spacer()
                 Picker("排序", selection: $highest) {
                     Text("消耗最高").tag(true)
                     Text("最新").tag(false)
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
-            Text(sorted.isEmpty ? "此时段暂无调用" : "\(sorted.count) 次调用 · " + person.sum.label).font(.callout)
+            Text(sorted.isEmpty ? "此时段暂无调用" : "\(sorted.count) 次调用 · " + person.sum.label).scaledFont(.callout)
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     values(["时间", "状态", "工具", "输入", "其中缓存", "输出", "总 Token"])
-                        .font(.caption).foregroundStyle(Palette.fine)
+                        .scaledFont(.caption).foregroundStyle(Palette.fine)
                     ForEach(sorted) { row in
                         Divider()
                         let time = row.date.formatted(.dateTime.month(.twoDigits).day().hour().minute().second())
@@ -99,7 +116,7 @@ struct TokenTable: View {
                                 usage?.output.formatted() ?? "—", usage?.total.formatted() ?? "未知"])
                         let task = titles[row.message].map { TokenReceipt.taskTitle($0) } ?? row.activity
                         Text(verbatim: (row.model.map { $0 + "  ·  " } ?? "") + task)
-                            .font(.callout).foregroundStyle(Palette.fine).lineLimit(1)
+                            .scaledFont(.callout).foregroundStyle(Palette.fine).lineLimit(1)
                             .frame(width: 702, alignment: .leading).padding(.bottom, 9).help(task)
                     }
                 }.textSelection(.enabled).padding(.horizontal, 4)

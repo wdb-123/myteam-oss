@@ -55,7 +55,7 @@ struct TodoPanel: View {
                 }
                 ForEach(open) { row($0, showDate: all) }
                 if !undated.isEmpty {
-                    Text("未安排日期").font(.caption.weight(.semibold)).foregroundStyle(Palette.fine).padding(.top, 3)
+                    Text("未安排日期").scaledFont(.caption.weight(.semibold)).foregroundStyle(Palette.fine).padding(.top, 3)
                     ForEach(undated) { row($0) }
                 }
                 if !done.isEmpty {
@@ -76,7 +76,7 @@ struct TodoPanel: View {
         let finished = item.done != nil
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button { update(item) { $0.done = finished ? nil : Date() } } label: {
-                Image(systemName: finished ? "checkmark.circle.fill" : "circle").font(.system(size: 15))
+                Image(systemName: finished ? "checkmark.circle.fill" : "circle").scaledFont(.system(size: 15))
                     .foregroundStyle(finished ? moneyGreen : Palette.fine).contentShape(Rectangle())
             }.buttonStyle(.plain).help(finished ? "改回未完成" : "标为完成").accessibilityLabel("\(finished ? "改回未完成" : "标为完成")：\(item.text)")
             if editing == item.id {
@@ -85,7 +85,7 @@ struct TodoPanel: View {
             } else {
                 Text(verbatim: (item.minute == nil ? "" : item.timeLabel + "  ") + item.text).strikethrough(finished).foregroundStyle(finished ? Palette.fine : Palette.ink)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                if showDate, let due = item.due { Text(due.formatted(.dateTime.month().day())).font(.caption).foregroundStyle(Palette.blue) }
+                if showDate, let due = item.due { Text(due.formatted(.dateTime.month().day())).scaledFont(.caption).foregroundStyle(Palette.blue) }
                 Menu {
                     if let file = item.file { Button("打开关联文件") { store.openReport(file) } }
                     if item.personalKind != nil {

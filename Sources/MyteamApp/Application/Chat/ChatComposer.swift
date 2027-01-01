@@ -133,7 +133,10 @@ extension AppStore {
 
     func canUse(_ choice: ModelChoice?, files: [ChatAttachment]? = nil) -> Bool {
         guard let choice else { return true }
-        guard status[choice.engine] == "已登录" else {
+        if status[choice.engine] != "已登录" {
+            // Another signed-in tool takes the task over. Only a branch is tied to its own tool.
+            let visual = (files ?? attachments).contains(where: \.visual)
+            if chat.activeBranch == nil, Engine.allCases.contains(where: { $0 != choice.engine && status[$0] == "已登录" && (!visual || $0.supportsImages) }) { return true }
             warning = "请先登录或重新检查 \(choice.engine.rawValue)，草稿已保留。"
             return false
         }

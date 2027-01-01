@@ -89,7 +89,7 @@ struct Portrait: View {
                     .frame(width: 1585 * scale, height: 992 * scale)
                     .offset(x: -x * scale, y: -y * scale)
             } else {
-                Image(systemName: "person.crop.square").font(.title2).padding(8)
+                Image(systemName: "person.crop.square").scaledFont(.title2).padding(8)
             }
         }
         .frame(width: edge, height: edge, alignment: .topLeading)

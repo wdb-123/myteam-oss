@@ -6,7 +6,7 @@ import MyteamStudio
 struct PlatformIcon:View {
     let outlet:Outlet
     var body:some View {
-        Text(String(outlet.title.prefix(1))).font(.headline).foregroundStyle(Palette.ink)
+        Text(String(outlet.title.prefix(1))).scaledFont(.headline).foregroundStyle(Palette.ink)
             .frame(width:30,height:30).background(Palette.ink.opacity(0.09),in:RoundedRectangle(cornerRadius:9))
     }
 }
@@ -52,7 +52,7 @@ struct PublishedWork:View {
     @State private var message = ""
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("登记已发布作品").font(.title2.bold())
+            Text("登记已发布作品").scaledFont(.title2.bold())
             Text("登记日 " + StudioDay.key(day) + " · 只添加记录，不会对外发布。")
             TextField("作品标题",text:$title)
             Picker("发布平台",selection:$outlet) { ForEach(Outlet.allCases) { Text($0.title).tag($0) } }
@@ -90,7 +90,7 @@ struct WebsiteAccount: View {
         VStack(alignment:.leading,spacing:15) {
             HStack {
                 PlatformIcon(outlet:outlet)
-                Text(outlet.title + " · 登录账号").font(.title3.bold())
+                Text(outlet.title + " · 登录账号").scaledFont(.title3.bold())
                 Spacer()
                 Button("完成") { dismiss() }
             }
@@ -140,7 +140,7 @@ struct DailyEditor:View {
     @State private var error = ""
     var body:some View {
         VStack(alignment:.leading,spacing:15) {
-            Text(record.outlet.title + " · " + StudioDay.key(day)).font(.title2.bold())
+            Text(record.outlet.title + " · " + StudioDay.key(day)).scaledFont(.title2.bold())
             Text("只填当天增量，不填作品累计。未知留空，同日重复保存会更新原记录。").foregroundStyle(Palette.fine)
             Form {
                 TextField("播放",text:$views)

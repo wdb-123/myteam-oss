@@ -4,12 +4,15 @@ extension Workspace {
     /// Preferred tool first, then the stand-ins that are able and allowed to do this task.
     public func lineup(for task: Assignment) -> [Engine] {
         guard let state = roles[task.role] else { return [] }
-        // Explicit chat choices stay on that provider, even when another one has spare quota.
-        if let choice = task.modelChoice { return [choice.engine] }
+        // A branch continues one tool's own conversation.
+        if let branch = task.branch { return [branch.choice.engine] }
         let images = task.attachments?.contains(where: \.visual) == true
-        let all = [state.engine] + state.backups.filter {
-            $0.engine != state.engine && state.allows($0, readOnlyTask: task.readOnly == true) && (!images || $0.engine.supportsImages)
-        }.map(\.engine)
+        // The chosen or usual tool, the order the owner set, then whatever else is there: a failure never ends the task
+        // while another tool can do it.
+        let first = task.modelChoice?.engine ?? state.engine
+        var all = [first]
+        for engine in [state.engine] + state.backups.map(\.engine) + [.claude, .codex, .cursor]
+        where !all.contains(engine) && (!images || engine.supportsImages) { all.append(engine) }
         guard task.web == true else { return all }
         // Cursor refuses web search while it is read-only. The form tells the user who steps in.
         let able = all.filter(\.searchesWeb)
@@ -82,6 +85,8 @@ extension Workspace {
     private mutating func store(_ notes: [MemoryNotes.Note], from run: Run, as state: RoleState) {
         let role = run.assignment.role
         guard let directory = state.directory else { return }
+        // A daily task files its notes under its own name, not in the project the member happens to sit in.
+        let shelf = Routine.shelf(for: run.assignment), place = shelf ?? directory
         let concerned = concerns(role)
         for note in notes {
             // A member's own lesson waits for the user and never becomes team memory.
@@ -91,15 +96,15 @@ extension Workspace {
                 continue
             }
             // A member can only close what their own job sees.
-            for i in memories.indices where note.replaces.contains(memories[i].seq) && memories[i].project == directory && concerned(memories[i]) { memories[i].retired = true }
-            guard !memories.contains(where: { !$0.hidden && !$0.retired && $0.project == directory && $0.kind == note.kind && $0.text == note.text }) else { continue }
-            memories.append(ProjectMemory(seq: (memories.last?.seq ?? 0) + 1, project: directory, kind: note.kind, text: note.text,
+            for i in memories.indices where note.replaces.contains(memories[i].seq) && (memories[i].project == directory || memories[i].project == shelf) && concerned(memories[i]) { memories[i].retired = true }
+            guard !memories.contains(where: { !$0.hidden && !$0.retired && $0.project == place && $0.kind == note.kind && ProjectMemory.same($0.text, note.text) }) else { continue }
+            memories.append(ProjectMemory(seq: (memories.last?.seq ?? 0) + 1, project: place, kind: note.kind, text: note.text,
                                           employeeID: role.id, employee: role.title, engine: state.engine, thread: state.thread,
                                           run: run.id, created: Date(), readers: note.readers))
         }
         // Progress goes stale. Each member keeps its latest few per project; older ones are archived, not deleted.
         let open = memories.indices.filter { memories[$0].kind == .progress && memories[$0].employeeID == role.id
-            && memories[$0].project == directory && !memories[$0].hidden && !memories[$0].retired }
+            && memories[$0].project == place && !memories[$0].hidden && !memories[$0].retired }
         for i in open.dropLast(ProjectMemory.progressKept) { memories[i].retired = true }
     }
 
@@ -201,7 +206,7 @@ extension Workspace {
             record(run, .completed, as: seat, started: started, files: files)
             let editing = isolated || edit != nil || run.assignment.transfers != nil
             let notes = editing ? nil : parts.notes
-            if !isolated { store(notes ?? MemoryNotes.fallback(task: run.assignment.instruction, reply: text), from: run, as: seat) }
+            if !isolated { store(notes ?? (Routine.shelf(for: run.assignment) == nil ? MemoryNotes.fallback(task: run.assignment.instruction, reply: text) : []), from: run, as: seat) }
             if !isolated && !editing { hold(proposals, from: run, as: seat) }
             // A daily task has its own conversation, so web pages never enter the one that may change files.
             roles[role] = isolated || run.assignment.readOnly == true ? member : seat.seat(on: member.engine)

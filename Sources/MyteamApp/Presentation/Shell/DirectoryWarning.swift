@@ -9,7 +9,7 @@ struct DirectoryWarning: View {
         VStack(alignment: .leading) {
             if let warning {
                 Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(Palette.ink)
+                    .scaledFont(.callout).foregroundStyle(Palette.ink)
             }
         }.task(id: path) {
             let directory = path

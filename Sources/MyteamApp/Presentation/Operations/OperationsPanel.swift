@@ -53,7 +53,7 @@ struct OperationsPanel: View {
         let month = store.operatingMonth(period)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                if titled { Text("运营中心").font(.system(size: 18, weight: .bold)) }
+                if titled { Text("运营中心").scaledFont(.system(size: 18, weight: .bold)) }
                 Picker("板块", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                     .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 550)
                 Spacer(minLength: 0)
@@ -97,7 +97,7 @@ struct OperationsPanel: View {
         let people = CustomerFigures(store.customers)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Text("财务").font(.system(size: 15, weight: .semibold))
+                Text("财务").scaledFont(.system(size: 15, weight: .semibold))
                 Spacer()
                 monthButton(-1)
                 Button(period) { date = Date() }.buttonStyle(.plain).monospacedDigit().help("回到本月")
@@ -137,7 +137,7 @@ struct OperationsPanel: View {
     private func area(_ title: String, _ target: Section, _ items: [(String, String?)]) -> some View {
         Button { section = target } label: {
             VStack(alignment: .leading, spacing: 10) {
-                HStack { Text(title).font(.system(size: 15, weight: .semibold)); Spacer(); Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Palette.fine) }
+                HStack { Text(title).scaledFont(.system(size: 15, weight: .semibold)); Spacer(); Image(systemName: "chevron.right").scaledFont(.system(size: 11)).foregroundStyle(Palette.fine) }
                 HStack(alignment: .top) { ForEach(items, id: \.0) { figure($0.0, $0.1, size: 18) } }
             }.card().contentShape(Rectangle())
         }.buttonStyle(.plain).help("查看\(title)")
@@ -150,8 +150,8 @@ struct OperationsPanel: View {
 
     private func figure(_ label: String, _ value: String?, color: Color? = nil, size: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.system(size: 12)).foregroundStyle(Palette.fine)
-            Text(value ?? "暂无").font(.system(size: value == nil ? 14 : size, weight: .semibold)).monospacedDigit()
+            Text(label).scaledFont(.system(size: 12)).foregroundStyle(Palette.fine)
+            Text(value ?? "暂无").scaledFont(.system(size: value == nil ? 14 : size, weight: .semibold)).monospacedDigit()
                 .foregroundStyle(value == nil ? Palette.fine : color ?? Palette.ink).lineLimit(1).minimumScaleFactor(0.6).frame(height: size + 6)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -160,7 +160,7 @@ struct OperationsPanel: View {
 
     private func title(_ text: String, _ note: String = "", add: String? = nil, action: @escaping () -> Void = {}) -> some View {
         HStack {
-            Text(text).font(.system(size: 15, weight: .semibold))
+            Text(text).scaledFont(.system(size: 15, weight: .semibold))
             Text(note).foregroundStyle(Palette.fine).lineLimit(1)
             Spacer()
             if let add { Button("＋ \(add)", action: action).buttonStyle(SoftButton()) }
@@ -174,7 +174,7 @@ struct OperationsPanel: View {
             } else {
                 ScrollView(.horizontal) {
                     VStack(spacing: 0) {
-                        cells(head.map(Optional.some)).font(.caption).foregroundStyle(Palette.fine).padding(.bottom, 6)
+                        cells(head.map(Optional.some)).scaledFont(.caption).foregroundStyle(Palette.fine).padding(.bottom, 6)
                         ForEach(rows, id: \.id) { row in
                             Divider()
                             if let open = row.open { Button(action: open) { cells(row.cells).frame(height: 36).contentShape(Rectangle()) }.buttonStyle(.plain).help("编辑") }
@@ -201,7 +201,7 @@ struct OperationsPanel: View {
         table(["渠道", "客户", "付费", "收款", "获客成本", "渠道回报率"], figures.channels.map { item in
             (item.id, [item.id, "\(item.customers)", "\(item.paying)", money(item.received), item.cost.map(money), percent(item.returnRate)], { store.navigate(to: .customers) })
         }, empty: "还没有客户。在「客户」里填写来源后，这里会比较每个渠道。")
-        Text("回报率 =（收款 − 获客成本）÷ 获客成本，未扣除交付成本。渠道里有客户没填成本时显示「暂无」。").font(.callout).foregroundStyle(Palette.fine)
+        Text("回报率 =（收款 − 获客成本）÷ 获客成本，未扣除交付成本。渠道里有客户没填成本时显示「暂无」。").scaledFont(.callout).foregroundStyle(Palette.fine)
     }
 
     @ViewBuilder private func products(_ book: Business, _ figures: BusinessFigures) -> some View {
@@ -210,7 +210,7 @@ struct OperationsPanel: View {
         table(["产品", "阶段", "累计收入", "累计投入", "收益率", "单件成本", "单件毛利率"], book.products.map { item in
             (item.id.uuidString, [item.name, item.stage.rawValue, item.revenue.map(money), item.spent.map(money), percent(item.returnRate), item.unitCost.map(money), percent(item.unitMargin)], { sheet = .product(item) })
         }, empty: "还没有产品。添加后可以记录收入、投入和 BOM 表。")
-        Text("收益率 =（累计收入 − 累计投入）÷ 累计投入。单件成本来自 BOM 表，物料缺数量或单价时不计算。").font(.callout).foregroundStyle(Palette.fine)
+        Text("收益率 =（累计收入 − 累计投入）÷ 累计投入。单件成本来自 BOM 表，物料缺数量或单价时不计算。").scaledFont(.callout).foregroundStyle(Palette.fine)
     }
 
     @ViewBuilder private func supply(_ book: Business, _ figures: BusinessFigures) -> some View {
@@ -252,10 +252,10 @@ struct OperationsPanel: View {
         let product = book.products.first { $0.id == item.product }?.name
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(item.kind.rawValue).font(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 2).background(Palette.tan, in: Capsule())
+                Text(item.kind.rawValue).scaledFont(.caption.weight(.semibold)).padding(.horizontal, 7).padding(.vertical, 2).background(Palette.tan, in: Capsule())
                 Text(item.text).fontWeight(.medium).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Text([item.customer, product ?? "", dayText(item.created)].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Palette.fine).lineLimit(1)
+                Text([item.customer, product ?? "", dayText(item.created)].filter { !$0.isEmpty }.joined(separator: " · ")).scaledFont(.caption).foregroundStyle(Palette.fine).lineLimit(1)
             }
             if !item.reply.isEmpty { Text("话术：\(item.reply)").foregroundStyle(Palette.fine).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {

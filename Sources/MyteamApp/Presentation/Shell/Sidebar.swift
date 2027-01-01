@@ -5,7 +5,7 @@ struct SoftButton: ButtonStyle {
     var strong = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.system(size: 13, weight: .medium)).lineLimit(1)
+        configuration.label.scaledFont(.system(size: 13, weight: .medium)).lineLimit(1)
             .padding(.horizontal, 12).padding(.vertical, 6)
             .foregroundStyle(strong ? Palette.paper : Palette.ink)
             .background(strong ? Palette.ink : Color(red: 0.90, green: 0.86, blue: 0.79), in: RoundedRectangle(cornerRadius: 7))
@@ -30,13 +30,13 @@ struct GoalBar: View {
         let month = store.thisMonth
         HStack(spacing: 10) {
             if let gap = month.gap, let target = month.target, let revenue = month.revenue, let costs = month.costs {
-                Text(gap > 0 ? "本月还差 ¥\(number(gap)) 收入" : "本月利润目标已达成").font(.system(size: 14, weight: .semibold))
+                Text(gap > 0 ? "本月还差 ¥\(number(gap)) 收入" : "本月利润目标已达成").scaledFont(.system(size: 14, weight: .semibold))
                 ProgressView(value: NSDecimalNumber(decimal: min(revenue, target + costs)).doubleValue,
                              total: NSDecimalNumber(decimal: target + costs).doubleValue)
                     .tint(moneyGreen).frame(width: 130)
                 Text("利润目标 ¥\(number(target)) · 剩 \(AppStore.daysLeft) 天").foregroundStyle(Palette.fine)
             } else {
-                Text("还没填好本月的目标、收入和成本").font(.system(size: 14, weight: .semibold)).foregroundStyle(alertOrange)
+                Text("还没填好本月的目标、收入和成本").scaledFont(.system(size: 14, weight: .semibold)).foregroundStyle(alertOrange)
             }
         }.lineLimit(1)
     }
@@ -49,7 +49,7 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text("成员").font(.caption).foregroundStyle(Palette.fine)
+                Text("成员").scaledFont(.caption).foregroundStyle(Palette.fine)
                 Spacer()
                 Button {
                     var form = EmployeeForm()
@@ -57,9 +57,9 @@ struct Sidebar: View {
                     store.employees.editing = form
                 } label: { Image(systemName: "plus").frame(width: 20, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain).help("新增成员").accessibilityLabel("新增成员")
-            }.padding(.horizontal, 10).padding(.trailing, 26).padding(.bottom, 6)
+            }.padding(.horizontal, 10).padding(.bottom, 4)
             let members = store.conversationRoster
-            TeamChatRow(store: store)
+            TeamChatRow(store: store).padding(.horizontal, -6)
             ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 2) {
@@ -71,8 +71,8 @@ struct Sidebar: View {
                     if !store.cached.isEmpty {
                         Button { showCached.toggle() } label: {
                             HStack {
-                                Text("已缓存 \(store.cached.count)").font(.caption)
-                                Image(systemName: showCached ? "chevron.down" : "chevron.right").font(.system(size: 9))
+                                Text("已缓存 \(store.cached.count)").scaledFont(.caption)
+                                Image(systemName: showCached ? "chevron.down" : "chevron.right").scaledFont(.system(size: 9))
                                 Spacer()
                             }.foregroundStyle(Palette.fine).padding(.horizontal, 10).padding(.vertical, 6).contentShape(Rectangle())
                         }.buttonStyle(.plain).help("缓存的成员保留会话，不参与派单")
@@ -83,7 +83,7 @@ struct Sidebar: View {
                 if let id { proxy.scrollTo(id, anchor: .top) }
             }
             }
-        }.padding(.horizontal, 10).padding(.vertical, 5).frame(maxHeight: .infinity, alignment: .top)
+        }.frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func row(_ role: Role, name: String, note: String, busy: Bool) -> some View {
@@ -91,7 +91,7 @@ struct Sidebar: View {
             Portrait(role: role, edge: 28, running: busy && store.animating(role))
             Text(name).lineLimit(1)
             Spacer(minLength: 2)
-            Text(note).font(.caption).foregroundStyle(busy ? Palette.blue : Palette.fine).lineLimit(1)
+            Text(note).scaledFont(.caption).foregroundStyle(busy ? Palette.blue : Palette.fine).lineLimit(1)
         }.padding(.horizontal, 8).frame(height: 38).contentShape(Rectangle())
     }
 

@@ -75,7 +75,7 @@ struct ReportPlot: View {
                         Text(verbatim:"较上期 " + change).monospacedDigit().foregroundStyle(Palette.fine)
                             .fixedSize(horizontal:false, vertical:true)
                     }
-                }.font(.callout)
+                }.scaledFont(.callout)
                 Chart(item.points, id:\.label) { point in
                     if item.isTrend {
                         LineMark(x:.value("期间",point.label), y:.value(item.name,point.value))

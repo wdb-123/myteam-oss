@@ -101,7 +101,7 @@ public struct BriefLine: Identifiable, Equatable, Sendable {
         case .queued: "排队中"
         case .retrying(let at): "\(at.formatted(date: .omitted, time: .shortened)) 自动重试"
         case .failed(let cause): "未完成：" + (cause?.what ?? routine.problem ?? "没有生成结果")
-        case .upcoming: "\(routine.time) 开始"
+        case .upcoming: "\(routine.timeLabel) 开始"
         case .starting: "即将开始"
         }
     }
@@ -123,8 +123,7 @@ public extension DailyAgenda {
             } else if let record = task?.record, record.outcome == .stopped {
                 state = .failed(record.reason)
             } else {
-                let minute = calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now)
-                state = calendar.isDate(day, inSameDayAs: now) && minute >= routine.at ? .starting : .upcoming
+                state = key == routine.today(now, calendar: calendar) && routine.passed(now, calendar: calendar) ? .starting : .upcoming
             }
             return BriefLine(routine: routine, state: state, run: task?.id)
         }

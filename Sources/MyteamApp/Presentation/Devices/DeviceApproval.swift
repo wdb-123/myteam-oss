@@ -16,7 +16,7 @@ struct DeviceApproval: View {
         VStack(alignment: .leading, spacing: 7) {
             Label("\(decision.employee) · \(request.check.rawValue)", systemImage: "lock.shield").fontWeight(.semibold)
             Text(verbatim: request.endpoint).textSelection(.enabled)
-            Text(verbatim: request.check.command).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+            Text(verbatim: request.check.command).scaledFont(.system(.caption, design: .monospaced)).textSelection(.enabled)
             if !request.allowed(decision, in: store.workspace) {
                 Text("员工已换项目、离岗或不属于技术部，无法批准。")
             } else if busy || devices.loading {
@@ -44,7 +44,7 @@ struct DeviceApproval: View {
                     .disabled(selected == nil || !store.canEditTeam || store.plan != nil || !store.usesLocalFile)
             }
             Button("拒绝") { store.dismiss(decision) }.buttonStyle(.link).disabled(busy)
-        }.font(.callout).card(0.75)
+        }.scaledFont(.callout).card(0.75)
         .task(id: decision.id) {
             if request.allowed(decision, in: store.workspace) { await store.loadDevices() }
         }

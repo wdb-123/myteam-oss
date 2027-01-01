@@ -3,7 +3,9 @@ import MyteamCore
 import Observation
 
 package enum Page: String, CaseIterable {
-    case desk, projects, research, customers, books, studio, memory, desktops
+    case desk, projects, research, customers, books, studio, memory, desktops, plugins
+    /// A page of an installed package; `packagePage` says which.
+    case package
 }
 
 package enum FileBoardRoute {
@@ -38,6 +40,8 @@ package final class WorkspaceRouter {
     /// The customers page also holds the radar of public leads.
     package var showingRadar = false
 
+    package private(set) var packagePage: String?
+
     package init() {}
 
     package var activePage: Page? { fileBoard == nil ? page : nil }
@@ -65,6 +69,11 @@ package final class WorkspaceRouter {
     package func openDevices() {
         show(.desktops)
         if !showingDevices { showingDevices = true }
+    }
+
+    package func openPackage(_ page: String) {
+        show(.package)
+        if packagePage != page { packagePage = page }
     }
 
     package func openRadar() {

@@ -26,7 +26,7 @@ struct ProjectSkillsPanel: View {
                             Text(plan.label).foregroundStyle(plan.recorded == nil && plan.methods.isEmpty ? alertOrange : Palette.ink)
                             if let record = plan.recorded {
                                 Text("已提供 · " + (record.usage.map { "\($0.total) token" } ?? "用量不完整"))
-                                    .font(.caption).foregroundStyle(Palette.fine)
+                                    .scaledFont(.caption).foregroundStyle(Palette.fine)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         if let manager, plan.member != nil {
@@ -49,7 +49,7 @@ struct ProjectSkillsPanel: View {
             }.padding(.top, 8)
         } label: {
             HStack {
-                Text("项目技能").font(.headline)
+                Text("项目技能").scaledFont(.headline)
                 Text(manager.map { "HR 负责人 · " + $0.shortName } ?? "待指定在岗 HR").foregroundStyle(Palette.fine)
                 Spacer()
                 Text("当前覆盖 \(covered)/\(plans.count) 步").foregroundStyle(covered < plans.count ? alertOrange : Palette.fine)

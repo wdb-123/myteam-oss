@@ -34,8 +34,6 @@ extension LaunchMyteam {
         let role = try! store.saveEmployee(form)
         var item = Routine()
         (item.title, item.task, item.member, item.web, item.at) = ("财报简报", "检查有没有新财报", role.id, true, 0)
-        precondition((try? store.saveRoutine(item)) == nil && store.routines.isEmpty, "a folder is required")
-        item.folder = folder.path
         try! store.saveRoutine(item)
         store.tick()
         precondition(!store.running && seen().isEmpty, "saving after the hour waits for the next day")
@@ -47,8 +45,16 @@ extension LaunchMyteam {
         store.tick(next)
         await settle()
         precondition(seen() == ["read web first"] && store.routines[0].run == nil && store.routines[0].problem == nil, "\(seen()) \(store.routines)")
-        let saved = store.routines[0].file!
-        precondition(saved.hasPrefix(folder.path) && (try! String(contentsOfFile: saved, encoding: .utf8)) == "第一份结果", "the file holds the answer without the notes")
+        precondition(store.routines[0].file == nil && !FileManager.default.fileExists(atPath: folder.path), "the result stays in the chat")
+        precondition(store.workspace.events.contains { if case .report(_, let text, _) = $0.kind { text == "第一份结果" } else { false } }, "without the notes")
+        // A file saved by an older version still opens, on the Mac and on a phone.
+        let saved = folder.appendingPathComponent("旧报告.md").path
+        try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try! Data("第一份结果".utf8).write(to: URL(fileURLWithPath: saved))
+        try! store.commit { archive in
+            archive.business?.routines?[0].file = saved
+            archive.business?.routines?[0].folder = folder.path
+        }
         let catalog = try! store.remoteCatalog(query: "财报", after: nil)
         let archived = catalog.items!.first { $0.id.hasPrefix("saved-") }!
         let loadedReport = try! await store.remoteDocument(archived.id, attachment: nil)
@@ -147,7 +153,7 @@ extension LaunchMyteam {
         let original = rails.centerWidth(1200)
         rails.focused = true
         precondition(rails.centerWidth(1200) == 920 && rails.centerWidth(2400) == 920 && rails.notificationsOpen)
-        precondition(rails.centerWidth(800) == 768)
+        precondition(rails.centerWidth(800) == 692)
         let widths: [CGFloat] = [1030, 1420, 1780, 2400]
         let focusColumns = widths.map { rails.columns($0) }
         rails.focused = false
@@ -160,9 +166,9 @@ extension LaunchMyteam {
             precondition(folded.middle == focus.middle && folded.left + folded.gap == focus.left + focus.gap)
             precondition(2 * (folded.left + folded.gap) + folded.middle == width)
         }
-        precondition(rails.centerWidth(800) == 724 && rails.columns(800).gap == 10)
+        precondition(rails.centerWidth(800) == 692 && rails.columns(800).gap == 10)
         rails.toggle(left: false)
-        precondition(rails.centerWidth(1200) == 870 && rails.columns(1200).gap == 10)
+        precondition(rails.centerWidth(1200) == 854 && rails.columns(1200).gap == 10)
         rails.toggle(left: false)
         rails.toggle(left: true)
         precondition(rails.centerWidth(1200) == original && rails.columns(1780).gap == 10)
@@ -239,8 +245,7 @@ extension LaunchMyteam {
         let before = store.workspace.events.count
         store.send()
         precondition(!store.running && store.routineForm?.member == market.id && store.routineForm?.days == [2] && store.routineForm?.at == 540 && store.routines.count == 1, "a sentence only opens the form")
-        var asked = store.routineForm!
-        asked.folder = folder.path
+        let asked = store.routineForm!
         try! store.saveRoutine(asked)
         store.routineForm = nil
         precondition(store.routines.count == 2 && store.draft.isEmpty && store.workspace.events.count == before + 2, "the chat records it")
@@ -266,6 +271,6 @@ extension LaunchMyteam {
         precondition(!again.remoteAsks().contains { $0.id == skip.id })
         print("PASS: persisted PDF notes, source unchanged, phone dismissal silent across reopen")
         precondition(again.routines == store.routines && again.todos == store.todos && again.routineNotices == store.routineNotices, "daily task lost on restart")
-        print("PASS: daily task on time, once a day, read-only with web, filed, reminder, failure shown, restart")
+        print("PASS: daily task on time, once a day, read-only with web, chat only, reminder, failure shown, restart")
     }
 }
