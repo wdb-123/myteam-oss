@@ -37,6 +37,31 @@ struct MyteamPhone: App {
         现金流量表：本月现金增减
         ```
         """)
+    /// Xcode-only reader check: MYTEAM_CHECK_READER is a PDF path; it opens in the reader without a Mac.
+    static let readerSample: SavedPaper? = {
+        guard let path = ProcessInfo.processInfo.environment["MYTEAM_CHECK_READER"],
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)) else { return nil }
+        try? PaperShelf.write(data, "check.pdf")
+        return SavedPaper(id: "paper-check", title: (path as NSString).lastPathComponent, file: "check.pdf", size: data.count, saved: Date())
+    }()
+    /// Xcode-only library check with made-up rows; nothing is sent anywhere.
+    static func fillLibrary(_ model: PhoneModel) {
+        func row(_ n: Int, _ title: String, _ topic: String, reading: Int? = nil) -> RemotePacket.Item {
+            var item = RemotePacket.Item(id: "paper-check-\(n)", r: "阅读 PDF", who: "arXiv 2612.4\(n)000", x: title)
+            item.paperTopic = topic
+            item.paperAuthor = "作者 \(n) 等"
+            item.paperReading = reading
+            return item
+        }
+        model.paperCatalog = [row(1, "World Models for Robot Manipulation", "具身智能", reading: 5200),
+                              row(2, "Vision-Language-Action Policies at Scale", "具身智能"),
+                              row(3, "Proton Exchange Membrane Stack Assembly", "燃料电池", reading: 3100),
+                              row(4, "Diffusion Policy with $\\pi_{0.5}$ Priors", "具身智能")]
+        model.readingSizes = ["paper-check-1": 5200, "paper-check-3": 3100]
+        model.savedReadings = ["paper-check-1", "paper-check-3"]
+        if let paper = readerSample { model.shelf = [paper] }
+        model.downloads["paper-check-2"] = PaperDownload(row: model.paperCatalog[1], fraction: 0.42, started: true)
+    }
     static var sampleURL: URL { FileManager.default.temporaryDirectory.appendingPathComponent("myteam-figures.png") }
     #endif
 
@@ -46,7 +71,13 @@ struct MyteamPhone: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if showFigureSample {
+            if ProcessInfo.processInfo.environment["MYTEAM_CHECK_LIBRARY"] == "1" {
+                LibraryView().environment(model).foregroundStyle(Color.ink).background(Color.paper.ignoresSafeArea())
+                    .onAppear { Self.fillLibrary(model) }
+            } else if let paper = Self.readerSample {
+                PaperReaderView(paper: paper, readingAvailable: false, close: {}, showReading: {})
+                    .environment(model).foregroundStyle(Color.ink).background(Color.paper.ignoresSafeArea())
+            } else if showFigureSample {
                 Transcript(model: model, report: Self.sample)
                     .background(Color.paper.ignoresSafeArea())
                     .task {
@@ -97,6 +128,7 @@ struct MyteamPhone: App {
             .overlay { if phase == .background { Color.paper.ignoresSafeArea() } }
             #if DEBUG
             .task { if ProcessInfo.processInfo.environment["MYTEAM_PHONE_BENCH"] == "1" { await PhoneBench.run(model) } }
+            .onAppear { if ProcessInfo.processInfo.environment["MYTEAM_DEMO"] == "1" { model.fillDemo(); Self.fillLibrary(model) } }
             #endif
     }
 }

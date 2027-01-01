@@ -21,6 +21,71 @@ extension LaunchMyteam {
         let ask = #"页面完成\n\n```myteam-ask\n问题：现在发布吗？\n选项：发布\n选项：先不发\n```"#
         let codex = script("codex",empty)
         let claude = script("claude","cat <<'END'\n{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"\(session)\",\"result\":\"\(ask)\"}\nEND\n")
+        // Retry a pinned, offline provider without replaying the draft or changing the employee.
+        do {
+            let desk = AppStore(storage: dir.appendingPathComponent("offline-retry.sqlite3"))
+            var member = EmployeeForm()
+            member.name = "产品测试"
+            member.job = "产品调研"
+            member.directory = project.path
+            member.engine = .codex
+            let owner = try! desk.saveEmployee(member)
+            desk.locate = { $0 == .claude ? claude : nil }
+            desk.signedIn = { $0 == .claude }
+            desk.status = [.codex: "未登录", .claude: "已登录"]
+            let pinned = ModelChoice(engine: .codex, id: "missing")
+            let stopped = try! desk.commit { state in
+                let run = state.projects.submit("继续离线交接测试", to: owner, choice: pinned)[0]
+                state.projects.stop(run, reason: "网络未就绪")
+                return run.id
+            }
+            desk.draft = "保持草稿"
+            desk.retryReply(stopped, role: owner)
+            guard let retry = desk.plan, let rerouted = retry.selecting(.claude) else { fatalError("offline retry is stuck") }
+            desk.leftOut = [owner.id: [79]]
+            desk.plan = rerouted
+            precondition(desk.leftOut[owner.id] == [79] && desk.availableEngine(for: rerouted.assignments[0]) == .claude)
+            desk.confirm(retry)
+            precondition(!desk.running && desk.plan != nil)
+            desk.confirm(rerouted)
+            for _ in 0..<200 where desk.running { try? await Task.sleep(for: .milliseconds(50)) }
+            precondition(desk.workspace.runs.last?.outcome == .completed && desk.workspace.runs.last?.engine == .claude)
+            precondition(desk.workspace.roles[owner]?.engine == .codex && desk.draft == "保持草稿")
+            precondition(desk.workspace.retryTask(stopped, for: owner) == nil && count("claude") == 1)
+            var form = desk.form(for: owner)
+            form.backups = [BackupEngine(engine: .claude, write: true)]
+            try! desk.saveEmployee(form)
+            desk.status[.codex] = "网络未就绪"
+            let (_, runs) = try! desk.remoteDispatch("手机离线接手", to: owner.id)
+            for _ in 0..<200 where desk.running { try? await Task.sleep(for: .milliseconds(50)) }
+            precondition(desk.workspace.outcome(of: runs[0].id)?.contains("页面完成") == true && count("claude") == 2)
+            precondition(desk.workspace.roles[owner]?.engine == .codex)
+            var peer = EmployeeForm()
+            peer.name = "CTO-测试"
+            peer.job = "研发"
+            peer.directory = project.path
+            let cto = try! desk.saveEmployee(peer)
+            try! desk.commit { state in
+                let source = state.projects.submit("国内这个市场有多少？", to: cto)[0]
+                state.projects.finish(source, summary: "光学测量市场的区分标记 market-217", on: .codex)
+                let other = state.projects.submit("团队下周安排", to: cto)[0]
+                state.projects.finish(other, summary: "unrelated-402", on: .codex)
+            }
+            let request = "看看我跟 CTO 的对话，看看光学测量市场有多大？"
+            let inquiry = Assignment(role: owner, instruction: request)
+            let excerpt = desk.workspace.namedConversation(for: inquiry, business: desk.business)
+            precondition(excerpt?.contains("market-217") == true && excerpt?.contains("unrelated-402") == false)
+            var hidden = desk.business
+            hidden.setLevel(.none, .talks, for: owner.duty)
+            precondition(desk.workspace.namedConversation(for: inquiry, business: hidden) == nil)
+            precondition(desk.workspace.namedConversation(for: Assignment(role: owner, instruction: "不要查看我跟 CTO 的对话"), business: desk.business) == nil)
+            _ = try! desk.remoteDispatch(request, to: owner.id)
+            for _ in 0..<200 where desk.running { try? await Task.sleep(for: .milliseconds(50)) }
+            precondition(prompt("claude").contains("market-217") && !prompt("claude").contains("unrelated-402"))
+            await desk.shutdown()
+            try! FileManager.default.removeItem(at: dir.appendingPathComponent("claude.count"))
+            print("PASS: offline retry, manual one-off switch, stale sheet, phone backup without primary CLI")
+        }
         let store = AppStore(storage:dir.appendingPathComponent("relay.sqlite3"))
         store.locate = { $0 == .codex ? codex : $0 == .claude ? claude : nil }
         store.signedIn = { $0 == .claude }

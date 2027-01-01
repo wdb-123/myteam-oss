@@ -23,8 +23,8 @@ private enum Destination: String, CaseIterable {
 
 struct Chat: View {
     @Environment(PhoneModel.self) private var model
-    @State private var tab = Destination.chat
-    @State private var models = false
+    @State private var tab = Destination(rawValue: ProcessInfo.processInfo.environment["MYTEAM_DEMO_TAB"] ?? "") ?? .chat
+    @State private var models = ProcessInfo.processInfo.environment["MYTEAM_DEMO_MODELS"] == "1"
     @State private var switching = false
     @State private var answering: RemotePacket.Ask?
     @State private var answer = ""
@@ -83,7 +83,7 @@ struct Chat: View {
                 .presentationDragIndicator(.visible)
         }
         .sheet(item: Binding(get: { model.preview }, set: { model.preview = $0 })) { target in
-            if target.id.hasPrefix("paper-") { PhonePaperReader(target: target).id(target.id) }
+            if target.id.hasPrefix("paper-") { PaperSheet(target: target).id(target.id) }
             else { DocumentView(target: target) }
         }
         .onChange(of: model.recipient) { dismissKeyboard() }
@@ -141,7 +141,10 @@ struct Chat: View {
         return Button { dismissKeyboard(); models = true } label: {
             HStack(spacing: 5) {
                 if model.switchingTeam { ProgressView().controlSize(.mini) }
-                else { Image(systemName: "cpu").font(.subheadline) }
+                else if let logo = ToolBrand.logo(model.teamModel?.engine) {
+                    Image(logo).resizable().interpolation(.high).frame(width: 17, height: 17)
+                        .clipShape(RoundedRectangle(cornerRadius: 4)).accessibilityHidden(true)
+                } else { Image(systemName: "cpu").font(.subheadline) }
                 Text(label.map { $0.isEmpty ? "模型" : $0 } ?? "模型").font(.subheadline.weight(.medium)).lineLimit(1)
             }
             .padding(.horizontal, 11).frame(minHeight: 32)
@@ -155,19 +158,22 @@ struct Chat: View {
         HStack(spacing: 0) {
             ForEach(Destination.allCases, id: \.self) { page in
                 Button { switchTab(page) } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: page.icon).symbolVariant(tab == page ? .fill : .none).font(.system(size: 20, weight: tab == page ? .semibold : .regular))
-                            .frame(height: 23)
+                    VStack(spacing: 2) {
+                        Image(systemName: page.icon).symbolVariant(tab == page ? .fill : .none).font(.system(size: 17, weight: tab == page ? .semibold : .regular))
+                            .frame(height: 20)
                             .overlay(alignment: .topTrailing) {
                                 if page == .devices && !model.online { Circle().fill(Color.orange).frame(width: 8, height: 8) }
                             }
-                        Text(page.rawValue).font(.caption).fontWeight(tab == page ? .semibold : .regular)
+                        Text(page.rawValue).font(.system(size: 10.5)).fontWeight(tab == page ? .semibold : .medium)
                     }
                     .foregroundStyle(tab == page ? Color.blueInk : Color.fine)
-                    .frame(maxWidth: .infinity, minHeight: 54).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(tab == page ? .isSelected : [])
             }
-        }.padding(.top, 3).background(Color.page.ignoresSafeArea(edges: .bottom))
+        }
+        // Sit a little into the home-indicator area, like the system tab bar, instead of stacking above it.
+        .padding(.top, 2).padding(.bottom, -10)
+        .background(Color.page.ignoresSafeArea(edges: .bottom))
     }
 
     private func dismissKeyboard() {
@@ -222,14 +228,14 @@ struct Chat: View {
                 if answering == nil {
                     PhotosPicker(selection: $picks, maxSelectionCount: max(1, RemotePacket.maxAttachments - media.count),
                                  matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible) {
-                        Image(systemName: "photo.badge.plus").font(.system(size: 21)).frame(width: 40, height: 44)
+                        Image(systemName: "photo.badge.plus").font(.system(size: 19)).frame(width: 38, height: 40)
                             .foregroundStyle(media.count >= RemotePacket.maxAttachments ? Color.rule : Color.fine)
                     }.accessibilityLabel("添加图片或视频").disabled(media.count >= RemotePacket.maxAttachments || preparing > 0)
                         .padding(.leading, 4)
                 }
                 TextField(placeholder, text: draft, axis: .vertical)
                     .focused($typing)
-                    .lineLimit(1...5).padding(.vertical, 11).padding(.leading, answering == nil ? 0 : 14)
+                    .lineLimit(1...5).padding(.vertical, 9).padding(.leading, answering == nil ? 0 : 14)
                 Button {
                     let text = draft.wrappedValue
                     let ask = answering
@@ -242,13 +248,13 @@ struct Chat: View {
                         model.perform { try await model.send(text, to: target, media: media) }
                     }
                 } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 31)).frame(width: 44, height: 44)
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 28)).frame(width: 40, height: 40)
                         .foregroundStyle(!model.online || empty ? Color.rule.opacity(0.5) : Color.ink)
                 }.accessibilityLabel("发送").disabled(!model.online || model.busy || model.switchingTeam || empty || preparing > 0)
             }
-        }.background(Color.page, in: RoundedRectangle(cornerRadius: 21))
-            .overlay(RoundedRectangle(cornerRadius: 21).stroke(Color.rule.opacity(typing ? 0.75 : 0.42)))
-            .padding(.horizontal, 14).padding(.vertical, 8)
+        }.background(Color.page, in: RoundedRectangle(cornerRadius: 19))
+            .overlay(RoundedRectangle(cornerRadius: 19).stroke(Color.rule.opacity(typing ? 0.75 : 0.42)))
+            .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 8)
             .onChange(of: picks) { _, chosen in
                 guard !chosen.isEmpty else { return }
                 picks = []
@@ -616,9 +622,9 @@ private struct People: View {
 
 extension View {
     func paperPanel() -> some View {
-        self.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.page, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.rule.opacity(0.24), lineWidth: 0.7))
+        self.padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.page, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.rule.opacity(0.24), lineWidth: 0.7))
     }
 }
 
@@ -630,7 +636,16 @@ private struct Devices: View {
     @State private var issue = ""
     @State private var retry = 0
     @State private var loading = false
+    @State private var longOffline = false
+    /// The Mac's main screen as a still, refreshed every 15 s while this page is in front.
+    @State private var still: (image: UIImage, at: Date)?
+    @State private var stillIssue = ""
+    @State private var stillLoading = false
+    @State private var stillRound = 0
+    @State private var stillViewer = UUID().uuidString
+    @State private var note = ""
     private var devices: [RemotePacket.Option] { model.deviceSnapshot?.desktops ?? [] }
+    private var capture: Bool { model.deviceSnapshot?.screenPermission != false }
     private var allowed: Bool { model.deviceSnapshot?.desktopAccess == true }
 
     var body: some View {
@@ -669,6 +684,13 @@ private struct Devices: View {
             }.padding(16)
         }
         .refreshable { retry += 1 }
+        .task(id: !model.online && !model.retrying) {
+            // The relay answers but the Mac stays silent: after an update it may be waiting for its keychain.
+            longOffline = false
+            guard !model.online, !model.retrying else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { longOffline = true }
+        }
         .task(id: "\(model.online)-\(retry)") {
             guard model.online else { loading = false; return }
             issue = ""
@@ -691,6 +713,28 @@ private struct Devices: View {
                 }
             }
         }
+        .task(id: "\(model.online)-\(allowed)-\(capture)-\(scene == .active)-\(selected == nil)-\(stillRound)") {
+            guard allowed, capture, model.online, selected == nil, scene == .active else {
+                stillLoading = false
+                if !allowed { still = nil }
+                return
+            }
+            while !Task.isCancelled {
+                stillLoading = true
+                do {
+                    let shot = try await model.screen("mac", viewer: stillViewer, jpeg: true)
+                    try Task.checkCancellation()
+                    guard let image = UIImage(data: shot.data) else { throw ClientError("无法解码 Mac 画面。") }
+                    still = (image, shot.at)
+                    stillIssue = ""
+                } catch {
+                    if Task.isCancelled { return }
+                    stillIssue = error.localizedDescription
+                }
+                stillLoading = false
+                try? await Task.sleep(for: .seconds(15))
+            }
+        }
         .onDisappear { thumbnails = [:] }
         .fullScreenCover(item: $selected) { device in PhoneScreen(device: device) }
     }
@@ -698,23 +742,66 @@ private struct Devices: View {
     @ViewBuilder private var status: some View {
         if !model.online {
             Text("请保持 Mac 唤醒并打开 Myteam。").font(.callout).foregroundStyle(Color.fine)
+            if longOffline && !model.retrying {
+                Text("Mac 刚更新过？在 Mac 顶栏点一次「恢复手机连接」。").font(.callout).foregroundStyle(Color.fine)
+            }
             Button("重新连接") { model.restart() }.buttonStyle(Primary())
         } else if !issue.isEmpty {
             Text(issue).font(.callout)
             Button("重新检查") { retry += 1 }
         } else if model.deviceSnapshot != nil {
             if !allowed {
-                Text("在 Mac「设置 → Myteam 账号」为这台 iPhone 开启「允许查看桌面」。")
-                    .font(.callout).foregroundStyle(Color.fine)
-            } else if model.deviceSnapshot?.screenPermission == false {
-                Text("在 Mac「设置 → Myteam 账号」点「开启屏幕录制」，允许 Myteam 共享主屏。")
-                    .font(.callout).foregroundStyle(Color.fine)
+                Text("这台 iPhone 还没有查看 Mac 画面的权限。").font(.callout)
+                Button("向 Mac 申请查看权限") { askMac() }.buttonStyle(Primary())
+                Text(note.isEmpty ? "Mac 上会弹出确认，点「允许」即可。也可以在 Mac「设置 → Myteam 账号」为这台 iPhone 打开「允许查看桌面」。" : note)
+                    .font(.footnote).foregroundStyle(Color.fine)
+            } else if !capture {
+                Text("Mac 未开启屏幕录制权限，请在 Mac 上允许。").font(.callout)
+                Button("在 Mac 上打开屏幕录制设置") { askMac() }.buttonStyle(Primary())
+                Text(note.isEmpty ? "在 Mac「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」允许 Myteam，必要时重新打开 Myteam。" : note)
+                    .font(.footnote).foregroundStyle(Color.fine)
                 Button("重新检查权限") { retry += 1 }
             } else {
+                snapshot
                 Button { selected = .init("mac", model.mac?.name ?? "我的 Mac") } label: {
                     Label("查看 Mac 桌面", systemImage: "display")
                 }.buttonStyle(Primary())
             }
+        }
+    }
+
+    @ViewBuilder private var snapshot: some View {
+        Button { selected = .init("mac", model.mac?.name ?? "我的 Mac") } label: {
+            Group {
+                if let still {
+                    Image(uiImage: still.image).resizable().scaledToFit()
+                } else {
+                    Text(stillIssue.isEmpty ? "正在读取 Mac 画面…" : stillIssue)
+                        .font(.callout).foregroundStyle(Color.fine).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: 160).padding()
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.rule.opacity(0.3), lineWidth: 0.7))
+            .privacySensitive()
+        }.buttonStyle(.plain).accessibilityLabel("Mac 主屏幕画面，点按全屏查看")
+        if still != nil, !stillIssue.isEmpty {
+            Text(stillIssue).font(.footnote).foregroundStyle(Color.fine)
+        }
+        HStack {
+            Text(stillLoading ? (still == nil ? "正在读取…" : "正在刷新…")
+                 : still.map { $0.at.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) + " 的画面 · 点图全屏" } ?? "")
+                .font(.footnote).foregroundStyle(Color.fine)
+            Spacer()
+            Button("刷新") { stillRound += 1 }.disabled(stillLoading)
+        }
+    }
+
+    private func askMac() {
+        note = ""
+        Task {
+            do { note = try await model.requestDisplay() }
+            catch { note = error.localizedDescription }
         }
     }
 
@@ -865,7 +952,7 @@ private struct PhoneScreen: View {
             var retries = 0
             while !Task.isCancelled && model.online && phase == .active && allowed {
                 do {
-                    let (bytes, preview) = try await model.screen(device.id, viewer: viewer)
+                    let (bytes, preview, _) = try await model.screen(device.id, viewer: viewer)
                     try Task.checkCancellation()
                     guard let image = UIImage(data: bytes) else { throw ClientError("无法解码桌面画面。") }
                     previewOnly = preview
@@ -1026,7 +1113,7 @@ private struct ModelList: View {
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
+            LazyVStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(selection?.label ?? (model.online ? "正在读取团队设置…" : "Mac 离线"))
@@ -1123,9 +1210,13 @@ private struct ModelList: View {
     private func card(_ provider: RemotePacket.Provider, options: [RemotePacket.Option]) -> some View {
         let active = selection?.engine == provider.id
         let open = expanded == provider.id || !query.isEmpty
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text(provider.name).font(.headline)
+                if let logo = ToolBrand.logo(provider.id) {
+                    Image(logo).resizable().interpolation(.high).frame(width: 26, height: 26)
+                        .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+                }
+                Text(ToolBrand.title(provider)).font(.headline)
                 if active { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.blueInk).accessibilityLabel("全员使用中") }
                 Spacer()
                 Text(provider.status).font(.footnote).foregroundStyle(provider.enabled ? Color.fine : .orange)
@@ -1137,7 +1228,7 @@ private struct ModelList: View {
             if let updated = provider.updated { Text(updated).font(.caption).foregroundStyle(Color.fine) }
             Divider()
             HStack(spacing: 8) {
-                pick(provider, nil, title: "\(provider.name) 默认")
+                pick(provider, nil, title: "\(ToolBrand.title(provider)) 默认")
                 if !provider.options.isEmpty && query.isEmpty {
                     Button { expanded = open ? nil : provider.id } label: {
                         HStack(spacing: 6) {
@@ -1153,7 +1244,7 @@ private struct ModelList: View {
                 }
             }
         }.paperPanel()
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(active ? Color.blueInk.opacity(0.42) : .clear, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(active ? Color.blueInk.opacity(0.42) : .clear, lineWidth: 1))
     }
 
     private func pick(_ provider: RemotePacket.Provider, _ id: String?, title: String) -> some View {
@@ -1183,7 +1274,7 @@ private struct ModelList: View {
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!enabled || current || model.switchingTeam)
             .opacity(enabled || current ? 1 : 0.55)
-            .accessibilityLabel("全员切换为 \(provider.name) \(title)")
+            .accessibilityLabel("全员切换为 \(ToolBrand.title(provider)) \(title)")
             .accessibilityAddTraits(current ? .isSelected : [])
     }
 }

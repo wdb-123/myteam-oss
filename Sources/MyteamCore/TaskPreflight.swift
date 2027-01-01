@@ -45,8 +45,13 @@ public struct TaskPreflight: Equatable, Sendable {
     public init(task: String, member: String, engine: Engine, access: EmployeeAccess, canGrant: Bool,
                 brief: DeviceBrief, deviceCheck: Bool, macSSH: Bool = false) {
         let needs = Self.needs(task, brief: brief)
-        let gaps = needs.filter { !(macSSH && $0 == .device) && !Self.can($0, engine: engine, access: access, brief: brief, deviceCheck: deviceCheck) }
-        let afterGrant = needs.filter { !(macSSH && $0 == .device) && !Self.can($0, engine: engine, access: .workspaceWrite, brief: brief, deviceCheck: deviceCheck) }
+        // Work explicitly targeting SSH does not require local project write access.
+        // A mixed request that also names the Mac still needs its local checks.
+        let remote = macSSH && needs.contains(.device) &&
+            !task.contains(#/(?i)本机|本地|\bmac\b|当前项目|/Users//#)
+        let localNeeds = remote ? [] : needs.filter { !(macSSH && $0 == .device) }
+        let gaps = localNeeds.filter { !Self.can($0, engine: engine, access: access, brief: brief, deviceCheck: deviceCheck) }
+        let afterGrant = localNeeds.filter { !Self.can($0, engine: engine, access: .workspaceWrite, brief: brief, deviceCheck: deviceCheck) }
         (self.needs, self.gaps, self.member, self.engine) = (needs, gaps, member, engine)
         grantCloses = access == .readOnly && canGrant && !gaps.isEmpty && afterGrant.count < gaps.count
     }
@@ -91,8 +96,7 @@ public extension Workspace {
     }
 
     func usesMacSSH(_ task: Assignment, seat: RoleState) -> Bool {
-        guard task.role != .secretary, task.readOnly != true, seat.access == .workspaceWrite,
-              let directory = seat.directory else { return false }
+        guard live, task.readOnly != true, let directory = seat.directory else { return false }
         return MacSSH.enabled(directory)
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import MyteamCore
+import MyteamResearch
 import MyteamSQLite
 
 @MainActor func checkResources() throws {
@@ -109,6 +110,25 @@ import MyteamSQLite
     precondition(same(saved.projects.memories, office.memories), "extracts survive a reopen with their readers and sources")
     let capabilities = try Capability.load(from: URL(fileURLWithPath: "Sources/MyteamApp/Resources/Capabilities"))
     precondition(capabilities.contains { $0.id == "team-resources" && $0.stage == .planned })
+    let filler = String(repeating:"x", count:2250)
+    let studyPages = (1...17).map { i in
+        (number:i, text:filler + (i == 8 ? "\nTable 4: Results\nunique evidence" : "") + filler)
+    }
+    for mode in PaperStudy.allCases {
+        let id = "paper-" + mode.rawValue
+        let result = mode.evidence(mode == .guide ? [studyPages[7]] : studyPages,total:17)
+        precondition(result.contains("unique evidence") && result.contains("[PDF 第 8 页]"))
+        precondition(result.contains("[PDF 第 17 页]") == (mode != .guide))
+        precondition(result.count < (mode == .triage ? 27000 : 55000))
+        precondition(mode.evidence([],total:1).contains("无可提取"))
+
+        precondition(capabilities.contains { $0.id == id && $0.stage == .ready && !$0.guide.isEmpty })
+    }
+    precondition(capabilities.contains { $0.id == "paper-translate" && $0.stage == .ready && !$0.guide.isEmpty })
+    precondition(ModelCatalog.lightTranslationModel(["default","opus","haiku"], for:.claude) == "haiku")
+    precondition(ModelCatalog.lightTranslationModel(["gpt-5","gpt-5.4-mini"], for:.codex) == "gpt-5.4-mini")
+    precondition(ModelCatalog.lightTranslationModel(["auto","gemini-3-flash"], for:.cursor) == "gemini-3-flash")
+    precondition(ModelCatalog.lightTranslationModel(["auto","default","opus","gpt-5-mini-high","haiku"], for:.codex) == nil)
     try checkMemoryMigration(found)
     print("Team resource checks passed")
 }

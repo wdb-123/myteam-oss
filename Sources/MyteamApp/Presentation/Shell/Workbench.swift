@@ -43,11 +43,23 @@ struct Workbench: View {
                     WorkspacePages(store: store, desktop: desktop, compose: compose) { recipientArea }
                 }
                 .environment(desktop)
+                .overlay {
+                    if let mode = store.remoteDesktop {
+                        RemoteDesktopPage(store: store, mode: mode)
+                    }
+                }
+                // Accessibility clients such as Feishu ask "what is under the pointer" on every move.
+                // SwiftUI answers by walking the whole window, chat history included, on the main
+                // thread, so every click in a sheet stalled. Hide the covered workbench while one is up.
+                .accessibilityHidden(store.expandedRole != nil || store.plan != nil || store.routineForm != nil || store.showHistory || store.showCapabilities)
                 .environment(\.openURL, OpenURLAction { url in
                     guard let code = PaperLink.identifier(url) else { return .systemAction }
                     store.openPaperLink(code)
                     return .handled
                 })
+                .environment(\.paperActions, PaperActions(
+                    hasPDF: { code in store.papers.contains { $0.arxiv == code && $0.pdf != nil } },
+                    download: { code in try await store.downloadPaperLink(code) }))
                 .background {
                     // Observe navigation without rebuilding the whole window and its sheets.
                     Scope {

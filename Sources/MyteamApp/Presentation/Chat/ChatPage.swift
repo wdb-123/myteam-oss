@@ -47,6 +47,7 @@ import MyteamCore
         let table: Int?
         let divider: Bool
         var code: ChatCode? = nil
+        var header = false
     }
 
     struct Layout {
@@ -75,7 +76,7 @@ import MyteamCore
                         Self.styled(cell, header: index == 0, alignment: col.alignment)
                     }
                     rows.append(Row(cells: cells, inset: inset, quote: block.quote, gap: index == 0 ? gap : 0,
-                                    table: i, divider: index + 1 < data.count))
+                                    table: i, divider: index + 1 < data.count, header: index == 0))
                 }
             case .rule:
                 rows.append(Row(cells: [], inset: inset, quote: block.quote, gap: gap, table: nil, divider: true))
@@ -153,7 +154,7 @@ import MyteamCore
                 let size = field.cell!.cellSize(forBounds: CGRect(x: 0, y: 0, width: contentWidth, height: 1000000))
                 height = max(height, ceil(size.height))
             }
-            if row.table != nil { height += row.divider ? 15 : 14 }
+            if row.table != nil { height += 2 * Self.cellPadding + (row.divider ? 1 : 0) }
             frames.append(CGRect(x: row.inset, y: y, width: row.table != nil ? widths.reduce(0, +) : available, height: height))
             y += height
         }
@@ -163,9 +164,13 @@ import MyteamCore
         return layout
     }
 
-    /// Size table columns by their content, as Claude Code does: the table is only as wide as it
-    /// needs, short columns stay tight and only long text wraps. Free space is never spread out.
-    /// Below the minimum widths the table scrolls horizontally.
+    /// Space above and below the text of a table row.
+    static let cellPadding: CGFloat = 11
+
+    /// A table spans the reading width, like the text around it, so a reply reads as one column.
+    /// Each column gets its content width plus an equal share of the spare room; numbers aligned
+    /// right then line up at the column's right edge. Long text wraps once the width runs out, and
+    /// below the minimum widths the table scrolls horizontally.
     static func columns(_ table: [[NSAttributedString]], available: CGFloat) -> [CGFloat] {
         let count = table.map(\.count).max() ?? 0
         guard count > 0 else { return [] }
@@ -179,7 +184,10 @@ import MyteamCore
         }
         let minimum = ideal.map { min($0, 108) }
         let floor = minimum.reduce(0, +), preferred = ideal.reduce(0, +)
-        if available >= preferred { return ideal }
+        if available >= preferred {
+            let extra = (available - preferred) / CGFloat(count)
+            return ideal.map { ($0 + extra).rounded(.down) }
+        }
         if available <= floor { return minimum }
         let ratio = (available - floor) / (preferred - floor)
         return zip(minimum, ideal).map { ($0 + ($1 - $0) * ratio).rounded(.down) }

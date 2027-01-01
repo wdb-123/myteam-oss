@@ -73,7 +73,9 @@ struct MemberCard: View {
             line("定时任务") {
                 RoutineSummary(store: store, role: role, editing: $routine)
             } action: {
-                Button("新增") { var item = Routine(); item.member = role.id; routine = item }
+                Button { var item = Routine(); item.member = role.id; routine = item } label: {
+                    Image(systemName: "plus.circle").font(.system(size: 15)).foregroundStyle(Palette.fine)
+                }.buttonStyle(.plain).help("新增定时任务").accessibilityLabel("新增定时任务")
             }
             Divider()
             line("会话") { Text(conversation(state)) } action: {
@@ -105,9 +107,11 @@ struct MemberCard: View {
         }.frame(minHeight: 44)
     }
 
+    /// Rare actions: one quiet ⋯ per row instead of a labelled button.
     private func menu<Items: View>(_ name: String, @ViewBuilder items: () -> Items) -> some View {
-        Menu(content: items) { Text("\(name) \(Image(systemName: "chevron.down"))") }
-            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(SoftButton()).fixedSize()
+        Menu(content: items) { Image(systemName: "ellipsis.circle").font(.system(size: 15)).foregroundStyle(Palette.fine) }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help(name).accessibilityLabel(name)
     }
 
     private func conversation(_ state: RoleState) -> String {
@@ -138,6 +142,8 @@ struct MemberCard: View {
 
     // MARK: Conversation
 
+    static let recentLines = 6
+
     private func talk(_ state: RoleState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -150,15 +156,22 @@ struct MemberCard: View {
                         if role == store.workspace.deviceKeeper { Button("设备运维") { store.employees.expandedRole = nil; store.showDevices() } }
                     }
                 } else { Button("文件") { store.selectFiles(role); store.employees.expandedRole = nil } }
-                Button("全部对话") { store.openChat(role) }.help("在群聊里只看与 TA 的消息")
+                Button("全部对话") { store.openChat(role) }.buttonStyle(.link).help("在群聊里只看与 TA 的消息")
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if state.history.isEmpty && state.current == nil { Text("还没有任务记录。").foregroundStyle(Palette.fine) }
-                    ForEach(Array(state.history.enumerated()), id: \.offset) { _, line in
-                        if line.hasPrefix("收到：") { OutgoingMessage(text: String(line.dropFirst(3))) }
+                    // Only the latest exchanges, each folded: a member with hundreds of long reports
+                    // laid out every table and formula here and froze the window. 全部对话 has the rest.
+                    let recent = state.history.suffix(Self.recentLines)
+                    if state.history.count > recent.count {
+                        Button("更早的 \(state.history.count - recent.count) 条在「全部对话」") { store.openChat(role) }
+                            .buttonStyle(.link).font(.caption)
+                    }
+                    ForEach(Array(recent.enumerated()), id: \.offset) { _, line in
+                        if line.hasPrefix("收到：") { OutgoingMessage(text: String(line.dropFirst(3)), previewLimit: 300) }
                         else if line.hasPrefix("项目设置：") { Text(verbatim: line).font(.caption).foregroundStyle(Palette.fine) }
-                        else { MarkdownReply(line, directory: state.directory) }
+                        else { MarkdownReply(ChatReply.preview(line) ?? line, directory: state.directory) }
                     }
                     if let active = state.current { LiveSteps(task: String(active.assignment.instruction.prefix(80)), steps: store.steps[role] ?? []) }
                 }.padding(14).frame(maxWidth: .infinity, minHeight: state.history.isEmpty ? 90 : 252, alignment: .topLeading)

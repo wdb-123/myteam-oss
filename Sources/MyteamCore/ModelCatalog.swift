@@ -34,6 +34,22 @@ public struct AgentModel: Identifiable, Equatable, Sendable {
 }
 
 public enum ModelCatalog {
+    /// Only concrete lightweight IDs. A display name or "default" alias can change underneath a job.
+    package static func lightTranslationModel(_ ids: [String], for engine: Engine) -> String? {
+        let patterns: [String]
+        let mini = #"^gpt-[0-9.]+(-codex)?-(mini|nano)(-[0-9-]+)?$"#
+        let haiku = #"^(claude-)?haiku(-[0-9.]+)*$"#
+        switch engine {
+        case .codex: patterns = [mini]
+        case .claude: patterns = [haiku]
+        case .cursor: patterns = [#"^gemini-[0-9.]+-flash(-lite)?$"#, haiku, mini]
+        }
+        for pattern in patterns {
+            if let id = ids.first(where: { $0.range(of: pattern, options: .regularExpression) != nil }) { return id }
+        }
+        return nil
+    }
+
     /// Ask only for model metadata. No user message, project path, thread or generation.
     public static func load(_ engine: Engine, executable: URL) async throws -> [AgentModel] {
         // Never share a directory just to enumerate models.

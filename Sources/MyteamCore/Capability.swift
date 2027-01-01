@@ -58,7 +58,7 @@ public struct Capability: Identifiable, Codable, Equatable, Sendable {
         for entry in entries where (try? entry.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
             do {
                 var item = try JSONDecoder().decode(Capability.self, from: Data(contentsOf: entry.appendingPathComponent("capability.json")))
-                let guide = entry.appendingPathComponent(["team-resources","local-projects"].contains(item.id) ? "SKILL.md" : "GUIDE.md")
+                let guide = entry.appendingPathComponent(["team-resources","local-projects","paper-translate","paper-triage","paper-guide","paper-reproduce","paper-reading"].contains(item.id) ? "SKILL.md" : "GUIDE.md")
                 if FileManager.default.fileExists(atPath: guide.path) {
                     item.guide = try String(contentsOf: guide, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
                 }

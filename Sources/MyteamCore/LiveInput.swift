@@ -70,9 +70,28 @@ public final class LiveInput: @unchecked Sendable {
 
     func noteThread(_ id: UUID) { lock.withLock { if sessionID == nil { sessionID = id } } }
 
-    /// How the owner's words reach the member mid-task.
+    /// How the owner's words reach the member mid-task. As in Claude Code, the member answers them first,
+    /// in a short message of its own, then goes on with the task; the marker lets the app show that answer
+    /// as a reply under the owner's words instead of a line in the progress.
     static func wrap(_ text: String) -> String {
-        "【老板在你工作时补充，以此为准】\n" + text + "\n请把这条补充纳入当前任务继续做，已完成的部分不用重做。"
+        "【老板在你工作时插话，以此为准】\n" + text + "\n"
+            + "先单独发一条简短的消息回应这句话，开头写「\(answerMark)」：是问题就直接回答，是补充或纠正就说明你接下来怎么调整。"
+            + "然后接着做原来的任务，不要停下，也不要把这段回应写进最终结果；已完成的部分不用重做。"
+    }
+
+    /// Starts the member's answer to words added mid-task.
+    public static let answerMark = "【回复插话】"
+
+    /// Splits a message that opens with the answer marker: the answer is its first paragraph, the rest is
+    /// whatever the member went on to write. Nil when the message does not open with the marker.
+    public static func answer(in message: String) -> (answer: String, rest: String)? {
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix(answerMark) else { return nil }
+        let body = text.dropFirst(answerMark.count).drop { $0 == "：" || $0 == ":" || $0.isWhitespace }
+        let parts = body.components(separatedBy: "\n\n")
+        let answer = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !answer.isEmpty else { return nil }
+        return (answer, parts.dropFirst().joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 

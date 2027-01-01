@@ -1,5 +1,12 @@
 # Cage 独立窗口接入 Myteam
 
+## 推荐用自动接入
+Myteam 0.27.59 起，在「工作桌面 → SSH 主机」开启「自动接入独立 Cage Claude」。保持 Myteam 和 Cage 运行。每个已初始化账号使用同一份用户级工具配置，新增账号登录后约一分钟内自动接入。新项目只需在 Cage 共享，再从该目录新开会话。输入 `/mcp` 检查 myteam。使用 SSH 还需开启全员共享或已有项目授权。
+
+桥接宿主跟随 Mac 应用运行。每次调用按 Cage 当前挂载列表选择最深层的共享目录。不会自动共享其他 Mac 文件夹。关闭时停止托管服务，若虚拟机在线会移除自动注册项。手动配置和同名第三方配置保留，可能优先于托管配置。
+
+## 单项目手动安装（可选）
+
 用于 Mac 上已加入 Myteam、也已共享给 Cage 的同一 Git 项目。安装仅绑定一个项目和一个 Cage Claude 账号。请在独立窗口的目标项目中确认账号使用的 Linux 环境变量 `CLAUDE_CONFIG_DIR`。Mac 上无需安装 Claude Code。
 
 [图解连接](https://myteam.sale/guide.html#memory) · [Agent 下载和验收清单](https://myteam.sale/agent.txt)
@@ -7,7 +14,7 @@
 在 Mac 终端运行以下命令。替换源码目录、项目根目录和目标账号的配置目录。安装、更新和移除时都需要 Cage 正在运行。
 
 ```sh
-src='/path/to/myteam-oss-0.27.31'
+src='/path/to/myteam-oss-0.27.59'
 project='/path/to/your-git-project'
 config='/home/<用户>/.local/share/workbench/claude-accounts/<账号目录>/config'
 /usr/bin/python3 -I "$src/scripts/cage-memory/install.py" "$project" "$config"
@@ -17,7 +24,12 @@ config='/home/<用户>/.local/share/workbench/claude-accounts/<账号目录>/con
 
 ## 共用 Mac SSH
 
-打开「工作桌面 → SSH 主机 → 所有项目的员工共用 Mac SSH」后，绑定了项目的读写任务和该项目的 Cage 桥接可使用 Mac 账号的 SSH 登录能力。密钥保留在 Mac，远端命令可访问 SSH 账号在工程以外的文件。只在信任这些项目和工具时启用。未开启时沿用下方项目配置。
+在独立 Claude Code 窗口中，打开已配对的共享项目。可直接指定「使用 myteam_ssh，先 inspect 核对 user@host，再 exec 执行 whoami 和 hostname」。远程桌面配对密钥只用于桌面服务，请使用 Mac 上已经能执行命令的 SSH 账号。无需将私钥复制到虚拟机。
+
+若 macOS 拒绝后台服务打开桌面项目中的通知目录，桥接会在已运行的 Cage 内监听同一共享项目的签名通知。Mac 仍逐条验证配对并使用本机 SSH。若从旧版升级，按上方命令为原项目、原账号更新桥接，再连续执行两次 inspect 核对连接。只看到工具列表不能证明请求已送达。
+
+
+打开「工作桌面 → SSH 主机 → 全员共用 Mac SSH（含秘书和新项目）」后，Myteam 中的秘书和员工可在新旧项目使用 Mac SSH，本地只读也能按远端账号权限写入。独立 Cage 窗口可选自动接入或手动项目桥接。密钥保留在 Mac，远端命令可访问 SSH 账号在工程以外的文件。只在信任这些项目和工具时启用。未开启时沿用下方项目配置。
 
 - 先用 `myteam_ssh` 的 `list` 查看本机 SSH 别名。别名列表来自主配置中的具体 Host，未枚举 Include 文件和通配符，实际连接由 OpenSSH 解析。可直接传别名或 `user@host:port` 作为 `id`。用 `inspect` 核对账号、主机名和 NVIDIA 显卡。主机指纹和非交互密钥登录仍由 Mac 校验。
 - 用 `exec` 在远端登录目录执行命令，无需 Git 工程。终端使用远端 /usr/bin/python3 和 POSIX shell。交接时保留相同的 id 和 job。已安装的 Cage 工具清单若缺少 `myteam_ssh`，按上文更新桥接。
@@ -26,7 +38,7 @@ config='/home/<用户>/.local/share/workbench/claude-accounts/<账号目录>/con
 ## 按项目固定 SSH 工程
 
 1. 在 Mac 上先确认目标主机及跳板机指纹，确认能用密钥登录。打开 Myteam 的「工作桌面 → SSH 主机 → 添加主机」。选择员工绑定的项目，填写名称、SSH 地址、预期主机名。可填写 Mac 的跳板别名、远端工程目录和需要核对的 TCP 端口。使用跳板时请明确填写，端口检查发生在目标机上。
-2. 仅填写主机信息会授权此项目的工具调用固定检查。Codex 和 Cursor 复用 Myteam 本机接口，Cursor 需已授权 Myteam 工具。Cage 需要将同一 Git 项目共享到虚拟机。首次添加主机时，按上文运行或更新这个项目的桥接，重新打开独立对话以刷新工具清单。
+2. 仅填写主机信息会授权此项目的工具调用固定检查。Codex 和 Cursor 复用 Myteam 本机接口，Cursor 需已授权 Myteam 工具。独立 Cage 窗口需要将同一 Git 项目共享到虚拟机。首次添加主机时，按上文运行或更新这个项目的桥接，重新打开独立对话以刷新工具清单。
 3. 需要接手旧任务时，在 Myteam 输入 `/find` 加会话标题，按项目与轮数选用原会话。可以要求员工「请核对上次对话的工程和现有版本，列出已确认与待核实的事项，不操作设备」。Cage 员工接收所选历史的有限摘录。新任务使用单独的 SSH 工具清单，不因 SSH 授权开放 Bash 或独立窗口的记忆写入。
 4. `myteam_ssh` 的 `list` 在关闭共用时只列出当前项目的主机。传入 `inspect` 和返回的 ID 可通过 SSH 核对连接。开发操作也逐次登录并验证身份。目标主机名及用户不符会停止。工程 HEAD 只说明当前提交，不能确认工作树干净或部署版本。TCP 监听不能证明服务健康。inspect 不连接被检查的端口。命令执行使用单独的 exec 操作。最近一次 Agent 检查结果保存在 Mac 本机。
 5. 在「SSH 主机」点「撤销」后，使用该配置 ID 的后续请求会被拒绝。已开始的检查可能继续到结束或超时。撤销不移除 Mac 的 SSH 配置、独立的其他工具权限或已经保存的对话。

@@ -13,9 +13,22 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{res/drawable,assets,classes,dex}
 cp -R res/. "$work/res/"
 cp ../iPhone/MyteamPhone/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$work/res/drawable/icon.png"
-cp "$work/res/drawable/icon.png" "$work/assets/icon.png"
+cp ../iPhone/MyteamPhone/Assets.xcassets/Brand.imageset/Brand.png "$work/assets/icon.png"
+java -Djava.awt.headless=true tools/Portraits.java ../Sources/MyteamApp/Resources > "$work/assets/portraits.js"
 cp ../iPhone/MyteamPhone/Transcript.{js,html} ../website/remote-{math,markdown}.js assets/* "$work/assets/"
 cp ../LICENSE* "$work/assets/"
+if [[ "${MYTEAM_OFFLINE_MT:-1}" == 1 ]];then
+  if [[ "${MYTEAM_MT_REUSE:-0}" != 1 ]];then bash mt/build.sh; fi
+  bash mt/snapdragon.sh
+  mkdir -p "$work/dex/lib/arm64-v8a" "$work/assets/mt"
+  cp ../.build/mt/{pdf/lib/libpdfium.so,out/libpapermt.so} "$work/dex/lib/arm64-v8a/"
+  snap=../.build/mt/llama-b13793/lib
+  cp ../.build/mt/libhyjni.so "$snap"/lib{llama,ggml,ggml-base,ggml-cpu,ggml-hexagon,ggml-opencl,ggml-rpc,adreno-opencl-kernels,ggml-htp-v75}.so "$work/dex/lib/arm64-v8a/"
+  cp "$snap/LICENSE-adreno-opencl-kernels.txt" "$work/assets/mt/"
+  cp ../.build/mt/src/LICENSE "$work/assets/mt/llama.txt"
+  cp ../.build/mt/pdf/LICENSE "$work/assets/mt/pdfium.txt"
+  cp -R ../.build/mt/pdf/licenses "$work/assets/mt/"
+fi
 cp "${ZXING_LICENSE:-/dev/null}" "$work/assets/ZXing-LICENSE.txt"
 if [[ ! -s "$work/assets/ZXing-LICENSE.txt" ]]; then
   curl -fsSL https://www.apache.org/licenses/LICENSE-2.0.txt -o "$work/assets/ZXing-LICENSE.txt"
@@ -30,7 +43,7 @@ echo "8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82  $zxing" 
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -classpath "$zxing" -d "$work/classes" src/*.java
 jar cf "$work/app.jar" -C "$work/classes" .
 "$tools/d8" --min-api 28 --lib "$platform" --output "$work/dex" "$work/app.jar" "$zxing"
-(cd "$work/dex" && zip -q ../base.apk classes*.dex)
+(cd "$work/dex" && zip -q ../base.apk classes*.dex && if [[ -d lib ]];then zip -qr ../base.apk lib;fi)
 "$tools/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
 # Use the same developer key for local upgrades. Never check the key into source control.
 key="${MYTEAM_ANDROID_KEY:-$HOME/.android/myteam-local.jks}"

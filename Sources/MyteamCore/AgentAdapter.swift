@@ -21,7 +21,6 @@ struct AgentRequest: Sendable {
     var referenceCommand: URL? = nil
     var referenceArguments: [String] = []
     var referenceConfig: URL? = nil
-    var sshConfig: String? = nil
     var memberConfig: String? = nil
     /// The member may look up shared memory and suggest new memories through the same interface.
     var recall = false
@@ -56,6 +55,8 @@ public struct AgentStep: Equatable, Sendable {
     /// One short line: paths relative to the project, anything that looks like a password or key hidden.
     func shown(in directory: String) -> AgentStep? {
         if kind == .draft { return self }
+        // An answer to the owner's mid-task words becomes a reply of its own, so it keeps its paragraphs.
+        if kind == .say, text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(LiveInput.answerMark) { return self }
         var line = text.replacingOccurrences(of: directory + "/", with: "")
         if kind == .say { line = line.replacingOccurrences(of: "**", with: "") }
         line = SessionCatalog.clean(line).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -214,11 +215,16 @@ struct CodexAdapter: AgentAdapter {
                request.referenceArguments.contains(FreefallPort.flag) {
                 args += ["-c", #"mcp_servers.myteam.tools.myteam_desktop.approval_mode="approve""#]
             }
+            // A member's own scheduled tasks: the run was given them, and exec cannot ask.
+            if request.access == .workspaceWrite, !request.ephemeral, command == MemoryInterface.installed,
+               request.referenceArguments.contains("--routines") {
+                args += ["-c", #"mcp_servers.myteam.tools.myteam_routines.approval_mode="approve""#]
+            }
             // exec (including resume) cannot display an interactive MCP approval.
             // Apply the project's existing SSH grant only to this bundled tool for this run.
-            if request.access == .workspaceWrite, !request.ephemeral,
-               command == MemoryInterface.installed,
-               request.referenceArguments.starts(with: ["--tool", "codex", "--ssh-project", request.directory]) {
+            if command == MemoryInterface.installed,
+               request.referenceArguments.starts(with: ["--tool", "codex", "--ssh-project", request.directory]),
+               (request.access == .workspaceWrite && !request.ephemeral) || MacSSH.enabled(request.directory) {
                 args += ["-c", #"mcp_servers.myteam.tools.myteam_ssh.approval_mode="approve""#]
             }
         }
@@ -377,9 +383,9 @@ struct ClaudeAdapter: AgentAdapter {
         if request.ephemeral {
             args.append("--no-session-persistence")
         }
-        if let config = request.memberConfig ?? request.sshConfig {
+        if let config = request.memberConfig {
             args += ["--mcp-config", config]
-            if request.sshConfig != nil { allowed.append("mcp__myteam__myteam_ssh") }
+            if request.referenceArguments.contains("--ssh-project") { allowed.append("mcp__myteam_context__myteam_ssh") }
         } else if let config = request.referenceConfig {
             args += ["--mcp-config", config.path]
             allowed.append("mcp__myteam__myteam_conversation")
@@ -390,6 +396,8 @@ struct ClaudeAdapter: AgentAdapter {
             if request.referenceArguments.contains("--mac-projects") { allowed.append("mcp__myteam_context__myteam_projects") }
             if request.recall { allowed += ["mcp__myteam_context__myteam_recall", "mcp__myteam_context__myteam_propose"] }
             if request.referenceArguments.contains("--references") { allowed.append("mcp__myteam_context__myteam_conversation") }
+            // Without this the CLI refused the call (「权限未授予」) and members could not change their own tasks.
+            if request.referenceArguments.contains("--routines") { allowed.append("mcp__myteam_context__myteam_routines") }
         }
         if !allowed.isEmpty { args += ["--allowedTools", allowed.joined(separator: ",")] }
         if let thread = request.thread { args += ["--resume", thread.uuidString.lowercased()] }

@@ -120,6 +120,29 @@ import SQLite3
     chatState.projects.stop(sendOne,reason:"retry")
     try chatStore.save(chatState)
     let chatRecovered = try chatStore.load()
+    var replayTeam = chatRecovered.projects
+    var switchedTeam = replayTeam
+    let switchedTask = sendOne.assignment.selecting(.claude)!
+    expect(!switchedTeam.matchesRetry(sendOne.id, task: Assignment(role: sendOne.assignment.role, instruction: "different")), "retry rejects different payload")
+    let switchedRun = try switchedTeam.retryStopped(sendOne.id, task: switchedTask, skipping: [17])
+    expect(switchedRun.assignment.attachments == refs && switchedRun.assignment.skipped == [17] &&
+           switchedRun.assignment.modelChoice?.engine == .claude, "manual takeover preserves files and exclusions")
+    let replayedRun = try replayTeam.retryStopped(sendOne.id, task: sendOne.assignment, skipping: [])
+    expect(replayedRun.id != sendOne.id && replayedRun.assignment == sendOne.assignment, "retry restores original assignment and files")
+    expect(replayTeam.retryTask(sendOne.id, for: sendOne.assignment.role) == nil, "double retry is unavailable")
+    replayTeam.stop(replayedRun, reason: "失败")
+    expect(replayTeam.retryTask(sendOne.id, for: sendOne.assignment.role) == nil, "stale retry cannot dispatch a newer failure")
+    expect(replayTeam.retryTask(replayedRun.id, for: sendOne.assignment.role) != nil, "new failure can retry")
+    do {
+        // A phone sends its picture straight into a message, never through the composer's draft.
+        let phoneStore = try TeamDatabase(url:temp.appendingPathComponent("phone-picture.sqlite3"))
+        var phoneState = try phoneStore.load()
+        phoneState.projects = office
+        let phonePicture = try ChatFile(name:"phone.txt",data:Data("手机截图".utf8))
+        _ = phoneState.projects.submit("@小陈 看这张图",attachments:[phonePicture.ref])
+        do { try phoneStore.save(phoneState, adding:[phonePicture]) } catch { fatalError("a phone picture is saved with its message: \(error)") }
+        expect((try? phoneStore.file(phonePicture.ref)) != nil, "the phone picture is kept")
+    }
     var trial = chatRecovered
     var accounts = OperatingMonth()
     expect(accounts.balance == nil && accounts.gap == nil, "unknowns are not zeros")
@@ -323,7 +346,10 @@ import SQLite3
     expect(!archive.projects.bind(vision, to: "/"), "no rebinding during a task")
     archive.projects.configure(vision, engine: .cursor)
     expect(archive.projects.roles[vision]?.engine == .codex, "no engine switch during a task")
-    let client = AgentClient(engine: .codex, executable: URL(fileURLWithPath: args[0]).standardizedFileURL)
+    // CLI doubles must never discover the owner's SSH grant or change live Cursor settings.
+    let offlineHelper = temp.appendingPathComponent("no-installed-member-tools")
+    let client = AgentClient(engine: .codex, executable: URL(fileURLWithPath: args[0]).standardizedFileURL,
+                             memoryProgram: offlineHelper, memoryHome: temp)
     do {
         let folder = temp.appendingPathComponent("word")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -418,7 +444,8 @@ import SQLite3
     let heard = Heard()
     _ = try await client.run(Assignment(role: vision, instruction: "probe-only follow-up"), directory: temp.path, thread: reply.thread, progress: heard.add)
     expect(heard.take() == [AgentStep(.run, "swift build")], "Codex shows the command without its shell, and not the final answer twice")
-    let cursor = AgentClient(engine: .cursor, executable: URL(fileURLWithPath: args[0]).standardizedFileURL)
+    let cursor = AgentClient(engine: .cursor, executable: URL(fileURLWithPath: args[0]).standardizedFileURL,
+                             memoryProgram: offlineHelper, memoryHome: temp)
     // Cursor resumes read-only through a copy of the chat, and writes only into a chat last run in Agent mode.
     func cursorChat(_ id: UUID) throws {
         try FileManager.default.createDirectory(at: CursorChats.root.appendingPathComponent("project/\(id.uuidString.lowercased())"), withIntermediateDirectories: true)
@@ -1704,7 +1731,7 @@ import SQLite3
         do { try await setup.install(.cursor,script:Data(bad.utf8)); fatalError("accepted a bad installer") } catch { checks += 1 }
     }
     try FileManager.default.createDirectory(at: CursorChats.root.appendingPathComponent("project/ad258ad6-0e91-4155-92b8-c0daa7463cb6"), withIntermediateDirectories: true)
-    let allowedReply = try await AgentClient(engine:.cursor,executable:cli,trusted:true).run(Assignment(role:vision,instruction:"probe-only allowed-folder"),directory:temp.path,thread:UUID(uuidString:"ad258ad6-0e91-4155-92b8-c0daa7463cb6"))
+    let allowedReply = try await AgentClient(engine:.cursor,executable:cli,trusted:true,memoryProgram:offlineHelper,memoryHome:temp).run(Assignment(role:vision,instruction:"probe-only allowed-folder"),directory:temp.path,thread:UUID(uuidString:"ad258ad6-0e91-4155-92b8-c0daa7463cb6"))
     expect(allowedReply.text == "verified", "only a folder the user allowed is trusted")
     // Company information: each job gets its own part, leads go into the customer system, shared knowledge needs approval.
     let firmURL = temp.appendingPathComponent("firm.sqlite3")

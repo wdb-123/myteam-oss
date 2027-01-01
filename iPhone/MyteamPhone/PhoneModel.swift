@@ -155,8 +155,47 @@ final class PhoneModel {
         recent(packet.map { Date(timeIntervalSince1970: $0.ts / 1000) })
     }
     var preview: Preview?
-    @ObservationIgnored private var pending: [String: AsyncThrowingStream<RemotePacket, Error>.Continuation] = [:]
-    @ObservationIgnored private var deadlines: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var pending: [String: AsyncThrowingStream<RemotePacket, Error>.Continuation] = [:]
+    @ObservationIgnored var deadlines: [String: Task<Void, Never>] = [:]
+
+    // Papers on this phone and the reader's AI work. Papers.swift holds the logic.
+    var shelf: [SavedPaper] = []
+    var paperCatalog: [RemotePacket.Item] = []
+    /// Characters in each paper's 解读 on the Mac, by record.
+    var readingSizes: [String: Int] = [:]
+    /// 解读 already on this phone, so they open offline.
+    var savedReadings: Set<String> = []
+    var downloads: [String: PaperDownload] = [:]
+    var downloadErrors: [String: String] = [:]
+    @ObservationIgnored var downloadQueue: [String] = []
+    @ObservationIgnored var activeDownload: (id: String, task: Task<Void, Never>)?
+    /// 解读 and questions in progress, by task id.
+    var studies: [String: PhoneStudy] = [:]
+    var studyErrors: [String: String] = [:]
+    var paperAsks: [String: [PaperAsk]] = [:]
+    var translationNotes: [String: String] = [:]
+    @ObservationIgnored var translationWatch: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var paragraphs: [String: String] = [:]
+    /// The iPhone's own offline translation, set by the reader. Tried before the Mac.
+    @ObservationIgnored var paragraphSave: Task<Void, Never>?
+    @ObservationIgnored var offlineTranslate: ((String) async throws -> String)?
+    /// The paper whose new 解读 just arrived, for a short notice; the version bumps once its text is here.
+    var readingNotice: String?
+    var readingVersion = 0
+    @ObservationIgnored private var slotTail: Task<Void, Never>?
+
+    /// The Mac keeps one document transfer per phone and drops the older one when another starts.
+    /// Everything that uses it runs here, one after another.
+    func exclusive<T: Sendable>(_ body: @escaping @MainActor () async throws -> T) async throws -> T {
+        let previous = slotTail
+        let job = Task { @MainActor () async throws -> T in
+            _ = await previous?.value
+            try Task.checkCancellation()
+            return try await body()
+        }
+        slotTail = Task { _ = try? await job.value }
+        return try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
+    }
     var recipient = ""
     var drafts: [String:String] = [:]
     var items: [RemotePacket.Item] = []
@@ -181,6 +220,7 @@ final class PhoneModel {
         self.save = save
         do { session = try load() }
         catch { notice = error.localizedDescription }
+        loadPaperShelf()
     }
 
     private func api(_ value: PhoneSession) -> RemoteAPI {
@@ -238,6 +278,7 @@ final class PhoneModel {
     }
 
     private func reset() {
+        clearPapers()
         session = nil
         macs = []
         cursor = 0
@@ -338,12 +379,48 @@ final class PhoneModel {
         try save(value)
         session = value
         clearChat()
+        clearPapers()
         restart()
     }
 
     // Only the active scene owns a poll. The cursor advances after authenticated
     // packets have been handled. Resume requests fresh state, never repeats tasks.
+    #if DEBUG
+    /// Xcode-only: MYTEAM_DEMO=1 fills the app with sample people, messages and models so the
+    /// simulator shows the real screens without a Mac. Nothing is sent anywhere.
+    var demo = false
+    func fillDemo() {
+        demo = true
+        notice = ""
+        session = PhoneSession(token: "demo", key: Data(repeating: 7, count: 32), pin: nil)
+        mac = RemoteDevice(["id": "demo-mac", "kind": "mac", "name": "MacBook Pro", "publicKey": "demo", "online": true, "link": "approved"])
+        online = true
+        members = [.init(id: "researcher", name: "研究员", job: "文献与资料", busy: true),
+                   .init(id: "engineer", name: "工程师", job: "机器人应用", busy: false),
+                   .init(id: "finance", name: "财务", job: "账目与报价", busy: false)]
+        recipient = ""
+        let now = Date().timeIntervalSince1970
+        items = [
+            .init(id: "d1", r: "u", x: "帮我看下这周燃料电池方向有什么新论文，挑三篇最值得读的。", ts: now - 3600),
+            .init(id: "d2", r: "m", who: "研究员", x: "挑了三篇：\n\n1. **PEM 电堆自动装配的视觉对位**：用双目相机把膜电极对位误差压到 0.1 mm。\n2. **气体扩散层的在线缺陷检测**：产线上 30 ms 一张。\n3. **低铂催化剂的寿命测试**：给出 5000 小时数据。\n\n| 论文 | 方向 | 值得读的原因 |\n|---|---|---|\n| PEM 装配 | 自动化 | 和你的工装方向最近 |\n| GDL 检测 | 视觉 | 可直接用在产线 |\n| 低铂寿命 | 材料 | 数据完整 |", ts: now - 3500),
+            .init(id: "d3", r: "u", x: "第一篇帮我写个中文解读。", ts: now - 600),
+            .init(id: "d4", r: "m", who: "研究员", x: "好的，正在通读原文，写好后放进「资料」。", ts: now - 590)]
+        loaded = true
+        var claude = RemotePacket.Provider(id: "Claude Code", name: "Claude · Cage", status: "已登录", enabled: true)
+        claude.balances = ["5 小时额度  剩 72%", "本周额度  剩 41%"]
+        claude.options = [.init("opus", "Opus 5.5"), .init("sonnet", "Sonnet 5.5")]
+        var codex = RemotePacket.Provider(id: "Codex", name: "Codex", status: "已登录", enabled: true)
+        codex.balances = ["5 小时额度  剩 90%"]
+        let cursor = RemotePacket.Provider(id: "Cursor", name: "Cursor", status: "未登录", enabled: false)
+        providers = ToolBrand.sorted([codex, cursor, claude])
+        teamModel = .init(count: 3, engine: "Claude Code", modelID: nil, label: "Claude Code · 默认", pending: 0, revision: "demo")
+    }
+    #endif
+
     func listen() async {
+        #if DEBUG
+        if demo { return }
+        #endif
         guard let value = session else { return }
         let run = generation
         var delay = 1
@@ -375,7 +452,11 @@ final class PhoneModel {
                             channel = conn
                             for item in result.messages where item.from == peer.id {
                                 do { receive(try conn.receive(item)) }
-                                catch { notice = "有消息无法解密，请刷新对话。" }
+                                catch {
+                                    // A paper arrives as raw encrypted frames, not packets.
+                                    if let frame = conn.frame(item) { receive(frame) }
+                                    else { notice = "有消息无法解密，请刷新对话。" }
+                                }
                             }
                             let reconnect = !online || Date().timeIntervalSince(lastSync) > 90
                             online = peer.online
@@ -420,8 +501,17 @@ final class PhoneModel {
             switchError = ""
         }
         if p.t == "devices", p.ts >= (deviceSnapshot?.ts ?? 0) { deviceSnapshot = p }
+        if let id = p.id, studies[id] != nil, ["accepted", "steps", "reply", "error", "sendFailed"].contains(p.t) {
+            studyPacket(p)
+            return
+        }
+        if p.t == "error", let id = p.id, let request = pending[id] {
+            request.finish(throwing: ClientError(p.text ?? "Mac 未完成请求。"))
+            return
+        }
         switch p.t {
-        case "dismissedAsk", "tokenUsage", "teamModel", "catalog", "chunk", "documentError", "providers", "devices", "screen", "video", "thumbnail", "uploaded":
+        case "dismissedAsk", "tokenUsage", "teamModel", "catalog", "chunk", "documentError", "providers", "devices", "screen", "video", "thumbnail", "uploaded",
+             "paperStart", "paperBlock", "reading", "translation", "translatedText":
             // The fresh readings that follow the Mac's quick answer.
             if p.t == "providers", let id = p.id, pending[id] == nil, id == providerRequest { applyProviders(p); return }
             guard let id = p.id, let request = pending[id] else { return }
@@ -564,12 +654,12 @@ final class PhoneModel {
         }
     }
 
-    private func transmit(_ packet: RemotePacket) async throws {
+    func transmit(_ packet: RemotePacket) async throws {
         guard online, let session, let channel else { throw ClientError("Mac 尚未连接。") }
         try await channel.send(packet, via: api(session))
     }
 
-    private func resetDeadline(_ id: String, seconds: Int = 25) {
+    func resetDeadline(_ id: String, seconds: Int = 25) {
         deadlines[id]?.cancel()
         deadlines[id] = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
@@ -627,22 +717,28 @@ final class PhoneModel {
         return page
     }
 
+    /// Asks the Mac to show its 「允许查看桌面」 sheet, or its Screen Recording settings once granted.
+    func requestDisplay() async throws -> String {
+        try await request(.init("requestDisplay"), expecting: "devices").text ?? ""
+    }
+
     func closeScreen(_ viewer: String? = nil) async {
         var packet = RemotePacket("closeScreen", id: UUID().uuidString)
         packet.viewerID = viewer
         try? await transmit(packet)
     }
 
-    func screen(_ device: String, viewer: String) async throws -> (data: Data, preview: Bool) {
+    func screen(_ device: String, viewer: String, jpeg: Bool = false) async throws -> (data: Data, preview: Bool, at: Date) {
         guard deviceSnapshot?.desktopAccess == true else { throw ClientError("这台 iPhone 暂无查看权限。") }
         var packet = RemotePacket("screen", ev: device)
         packet.viewerID = viewer
         packet.highResolution = true
+        if jpeg { packet.jpeg = true }
         let frame = try await request(packet, expecting: "screen")
         guard let data = frame.bytes, deviceSnapshot?.desktopAccess == true else {
             throw ClientError("已停止共享。")
         }
-        return (data, frame.previewOnly == true)
+        return (data, frame.previewOnly == true, Date(timeIntervalSince1970: frame.ts / 1000))
     }
 
     func switchTeam(engine: String, modelID: String?) async {
@@ -700,7 +796,7 @@ final class PhoneModel {
     }
 
     private func applyProviders(_ reply: RemotePacket) {
-        providers = reply.providers ?? []
+        providers = ToolBrand.sorted(reply.providers ?? [])
         providerStamp = Date()
         providersRefreshing = reply.more == true
         if reply.more != true { providerRequest = nil }
@@ -740,7 +836,12 @@ final class PhoneModel {
         throw CancellationError()
     }
 
-    func document(_ record: String, attachment: Int? = nil, kind: String = "document", page: Int? = nil, progress: (Double) -> Void = { _ in }) async throws -> Content {
+    func document(_ record: String, attachment: Int? = nil, kind: String = "document", page: Int? = nil, progress: @escaping (Double) -> Void = { _ in }) async throws -> Content {
+        if kind == "media" { return try await transfer(record, attachment: attachment, kind: kind, page: page, progress: progress) }
+        return try await exclusive { try await self.transfer(record, attachment: attachment, kind: kind, page: page, progress: progress) }
+    }
+
+    private func transfer(_ record: String, attachment: Int?, kind: String, page: Int?, progress: (Double) -> Void) async throws -> Content {
         let id = UUID().uuidString
         let (stream, sink) = AsyncThrowingStream<RemotePacket, Error>.makeStream()
         pending[id] = sink
@@ -865,7 +966,7 @@ final class PhoneModel {
     }
 
     /// Send one picture or video in relay-sized chunks and wait until the Mac has checked it whole.
-    private func upload(_ item: PhoneMedia, progress: (Int) -> Void) async throws -> String {
+    func upload(_ item: PhoneMedia, progress: (Int) -> Void) async throws -> String {
         let id = UUID().uuidString
         let (stream, sink) = AsyncThrowingStream<RemotePacket, Error>.makeStream()
         pending[id] = sink
@@ -916,5 +1017,31 @@ final class PhoneModel {
         failed.removeAll { $0.id == item.id }
         failed.append(item)
         if failed.count > 20 { failed.removeFirst(failed.count - 20) }
+    }
+}
+
+/// The three coding tools, shown with their logos in a fixed order: Claude Code, Codex, Cursor.
+enum ToolBrand {
+    static let order = ["Claude Code", "Codex", "Cursor"]
+
+    static func logo(_ engine: String?) -> String? {
+        switch engine {
+        case "Claude Code": "ToolClaude"
+        case "Codex": "ToolCodex"
+        case "Cursor": "ToolCursor"
+        default: nil
+        }
+    }
+
+    /// The tool's own name ("Claude Code"), not the Mac's runtime label ("Claude · Cage").
+    static func title(_ provider: RemotePacket.Provider) -> String {
+        order.contains(provider.id) ? provider.id : provider.name
+    }
+
+    static func sorted(_ providers: [RemotePacket.Provider]) -> [RemotePacket.Provider] {
+        providers.enumerated().sorted { a, b in
+            let x = order.firstIndex(of: a.element.id) ?? order.count, y = order.firstIndex(of: b.element.id) ?? order.count
+            return x == y ? a.offset < b.offset : x < y
+        }.map(\.element)
     }
 }

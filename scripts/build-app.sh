@@ -41,6 +41,8 @@ install -m 644 "$root/website/guide.html" "$app/Contents/Resources/guide.html"
 install -m 644 "$root/website/agent.txt" "$app/Contents/Resources/agent.txt"
 mkdir -p "$app/Contents/Resources/guide-assets"
 install -m 644 "$root"/website/guide-assets/* "$app/Contents/Resources/guide-assets/"
+mkdir -p "$app/Contents/Resources/cage-memory"
+install -m 644 "$root"/scripts/cage-memory/{runtime,managed,bridge}.py "$app/Contents/Resources/cage-memory/"
 if [[ "$configuration" == release ]]; then
   # Keep dSYMs and the unstripped executables in .build, never in a download.
   for executable in Myteam myteam-memory; do
@@ -60,13 +62,25 @@ for entry in "$root"/Sources/MyteamApp/Resources/*; do
   name=${entry##*/}
   ditto "$bin/Myteam_MyteamApp.bundle/$name" "$resources/$name"
 done
-# An ad-hoc signature changes with every build, so macOS treats each build as a new app and asks for
-# the keychain password again. Sign with a stable local certificate when this Mac has one; CI and
-# other Macs fall back to ad-hoc. Create it with scripts/signing-identity.sh, or set MYTEAM_SIGN_IDENTITY.
+# The login keychain ties each item to its creator's partition: teamid:<Team ID> for code signed by an
+# Apple-issued certificate, but cdhash:<hash> for ad-hoc or self-signed code, and that hash changes with
+# every build. Then the account and phone pairing can't be read silently after an update, and phones
+# stay offline until someone clicks 恢复手机连接. So prefer a valid Developer ID or Apple Development
+# identity (any free Apple account in Xcode has one). Next comes the local certificate from
+# scripts/signing-identity.sh, which keeps privacy permissions but not keychain access. CI and other
+# Macs fall back to ad-hoc. MYTEAM_SIGN_IDENTITY overrides all of this.
 identity=${MYTEAM_SIGN_IDENTITY:-}
+if [[ -z "$identity" ]]; then
+  identities=$(security find-identity -v -p codesigning 2>/dev/null || true)
+  for kind in "Developer ID Application" "Apple Development"; do
+    identity=$(awk -v kind="\"$kind: " 'index($0, kind) { print $2; exit }' <<< "$identities")
+    [[ -n "$identity" ]] && break
+  done
+fi
 if [[ -z "$identity" ]] && security find-certificate -c "Myteam Local Signing" >/dev/null 2>&1; then
   identity="Myteam Local Signing"
 fi
+echo "签名：${identity:-ad-hoc}" >&2
 codesign --force --sign "${identity:--}" "$app/Contents/MacOS/myteam-memory"
 codesign --force --sign "${identity:--}" "$app"
 codesign --verify --deep --strict "$app"

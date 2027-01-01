@@ -85,6 +85,16 @@ final class Channel {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,key,new GCMParameterSpec(128,raw,0,12));
         c.updateAAD((mac + ">" + phone).getBytes(UTF_8));
-        return new String(c.doFinal(raw,12,raw.length-12),UTF_8);
+        byte[] plain=c.doFinal(raw,12,raw.length-12);
+        // Binary frame: marker, canonical 36-byte request UUID, big-endian offset, payload.
+        if(plain.length>0&&plain[0]==1){
+            if(plain.length<=41||plain.length>48041)throw new InvalidAlgorithmParameterException();
+            String id=new String(plain,1,36,UTF_8);
+            if(!UUID.fromString(id).toString().equalsIgnoreCase(id))throw new InvalidAlgorithmParameterException();
+            int n=ByteBuffer.wrap(plain,37,4).getInt();
+            return String.format(Locale.ROOT,"{\"v\":1,\"t\":\"paperBlock\",\"id\":\"%s\",\"n\":%d,\"bytes\":\"%s\"}",
+                id,n,encode(Arrays.copyOfRange(plain,41,plain.length)));
+        }
+        return new String(plain,UTF_8);
     }
 }

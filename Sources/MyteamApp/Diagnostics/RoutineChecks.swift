@@ -1,6 +1,7 @@
 import SwiftUI
 import PDFKit
 import MyteamCore
+import MyteamResearch
 
 extension LaunchMyteam {
     @MainActor static func verifyRoutine(_ dir: URL) async {
@@ -63,7 +64,30 @@ extension LaunchMyteam {
         let one = try! await store.remoteDocument(paperEntry.id, attachment: nil, page: 0)
         precondition(one.paperPages == 1 && PDFDocument(data: one.data)?.pageCount == 1)
         let missingPage = try? await store.remoteDocument(paperEntry.id, attachment: nil, page: 1)
-        precondition(missingPage == nil && paperEntry.paperTopic != nil)
+        precondition(missingPage == nil && paperEntry.paperTopic != nil && paperEntry.paperReading == nil)
+        let noReading = try? await store.remoteDocument("paper-reading-" + paperEntry.id.dropFirst(6), attachment: nil)
+        precondition(noReading == nil, "a paper without 解读 has no reading document")
+        try! store.commit { archive in
+            if let i = archive.papers?.firstIndex(where: { "paper-" + $0.id.uuidString == paperEntry.id }) { archive.papers?[i].reading = "## 解读\n\n| 方法 | 成功率 |\n|---|---:|\n| A | 31% |" }
+        }
+        let withReading = try! store.remoteCatalog(query: "PaperSample", after: nil, literature: true).items!.first { $0.id == paperEntry.id }!
+        precondition(withReading.paperReading == 42, "catalog marks the 解读 length: \(String(describing: withReading.paperReading))")
+        let reading = try! await store.remoteDocument("paper-reading-" + paperEntry.id.dropFirst(6), attachment: nil)
+        precondition(String(decoding: reading.data, as: UTF8.self).hasPrefix("## 解读") && reading.filename == nil)
+        // A phone's AI 解读 replaces the reading only with a real write-up, and names who wrote it.
+        let paperID = UUID(uuidString: String(paperEntry.id.dropFirst(6)))!
+        let writer = Role.secretary
+        precondition(!store.savePaperReading(paperID, text: "我需要先确认是哪一篇。", by: writer), "a short reply is not a 解读")
+        precondition(!store.savePaperReading(UUID(), text: String(repeating: "解", count: 400), by: writer), "an unknown paper is not written")
+        let written = "# 解读\n\n## 结论\n" + String(repeating: "方法有效。", count: 80)
+        precondition(store.savePaperReading(paperID, text: "  " + written + "\n", by: writer))
+        let rewritten = store.papers.first { $0.id == paperID }!
+        precondition(rewritten.reading == written && rewritten.employee == writer.title && rewritten.employeeID == writer.id)
+        precondition(PaperStudy.reader == [.triage, .guide, .reproduce] && PaperStudy(rawValue: "reading") == .reading)
+        // Tap-to-translate on the phone falls back to system translation: empty or overlong text never reaches it.
+        let blankParagraph = try? await SystemTranslation.chinese("  \n")
+        let longParagraph = try? await SystemTranslation.chinese(String(repeating: "a", count: SystemTranslation.limit + 1))
+        precondition(blankParagraph == nil && longParagraph == nil, "system translation refuses empty and overlong paragraphs")
         let testNotes = home.appendingPathComponent("paper-notes.json")
         let reader = PaperSession(), pdfView = PDFView()
         pdfView.document = PDFDocument(url:sample)
@@ -80,6 +104,12 @@ extension LaunchMyteam {
         store.removePaper(store.papers.first { $0.pdf == sample.path }!.id)
         let removed = try? await store.remoteDocument(paperEntry.id, attachment: nil)
         precondition(removed == nil)
+        // Whole papers for paper-v3 phones may exceed the 16 MB document limit; everything else may not.
+        let big = home.appendingPathComponent("big.pdf")
+        precondition(FileManager.default.createFile(atPath: big.path, contents: Data("%PDF-".utf8) + Data(count: RemotePacket.documentLimit)))
+        precondition((try? RemoteDocument.read(big, root: home.path)) == nil)
+        precondition((try? RemoteDocument.read(big, root: home.path, largePaper: true))?.count == RemotePacket.documentLimit + 5)
+        try? FileManager.default.removeItem(at: big)
         let linked = "[原件](\(URL(fileURLWithPath: saved).absoluteString))"
         let originalDocument = try! RemoteDocument.render(linked, root: home.path, attachment: 0)
         precondition(originalDocument.data == loadedReport.data && originalDocument.filename != nil)
@@ -97,7 +127,22 @@ extension LaunchMyteam {
                      month.leading == 4 && month.count == 31 && Routine.day(month.first, calendar: monday) == "2027-01-01")
         let rails = store.classicRails
         rails.rightCollapsed = true
-        precondition(OutgoingColumn.limit(920) == 660 && OutgoingColumn.limit(600) == 450)
+        precondition(OutgoingColumn.limit(920) == 552 && OutgoingColumn.limit(600) == 360)
+        // A line of only paper links becomes buttons; prose that mentions a link stays text.
+        func md(_ s: String) -> AttributedString { try! AttributedString(markdown: s) }
+        precondition(PaperLinkLine.code(md("[摘要页](https://arxiv.org/abs/2612.40741) · [PDF](https://arxiv.org/pdf/2612.40741)")) == "2612.40741")
+        precondition(PaperLinkLine.code(md("详见 [PDF](https://arxiv.org/pdf/2612.40741)")) == nil)
+        precondition(PaperLinkLine.code(md("[A](https://arxiv.org/abs/2612.40741) · [B](https://arxiv.org/abs/2612.40742)")) == nil)
+        precondition(PaperLinkLine.code(md("[主页](https://example.com)")) == nil)
+        // Phone and reader paper requests fold into a card; ordinary messages with 《》 stay bubbles.
+        let phone = PaperRequest.parse("【逆向复现】《R3M-WAM: Memory》\n只出计划，禁止执行。")
+        precondition(phone == PaperRequest(kind: "逆向复现", title: "R3M-WAM: Memory", page: nil, question: "只出计划，禁止执行。"))
+        precondition(PaperRequest.parse("《A》【速读】这篇值得读吗？")?.question == "这篇值得读吗？")
+        precondition(PaperRequest.parse("带读论文《B》第 3 页。\n讲清公式")?.page == 3)
+        precondition(PaperRequest.parse("重新解读论文《C》：通读原文，写成中文解读。")?.kind == "重新解读")
+        precondition(PaperRequest.parse("帮我看看《三体》这本书") == nil)
+        let days = ChatHistory.dayDividers([nil, Date(timeIntervalSince1970: 0), Date(timeIntervalSince1970: 60), Date()])
+        precondition(days[0] == nil && days[1] != nil && days[2] == nil && days[3] == "今天")
         precondition(OutgoingColumn.limit(320) > 260 && OutgoingColumn.limit(320) < 300)
         let original = rails.centerWidth(1200)
         rails.focused = true

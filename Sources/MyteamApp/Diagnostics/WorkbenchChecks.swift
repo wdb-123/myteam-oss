@@ -1,6 +1,7 @@
 import SwiftUI
 import MyteamCore
 import MyteamNavigation
+import MyteamDesktop
 
 extension LaunchMyteam {
     @MainActor static func verifyPaste(_ reopened: AppStore) async {
@@ -204,6 +205,24 @@ extension LaunchMyteam {
         precondition(store.groupFilter == employee && store.draft == "保留对话" && !store.running)
         store.filterGroup(nil)
         print("PASS: desktop navigation preserves the selected employee and draft")
+        // `/desktop` opens and closes the remote mode without touching any real computer or model.
+        let savedFixture = DesktopPanel.fixture
+        var linux = DesktopProfile()
+        linux.name = "4090 测试"
+        linux.host = "192.0.2.9"
+        linux.user = "gpu"
+        linux.os = .linux
+        DesktopPanel.fixture = [linux]
+        RemoteDesktopMode.stand = { ScriptedOperatorModel([]) }
+        store.draft = "/desktop 4090"
+        store.send()
+        precondition(store.remoteDesktop?.profile?.id == linux.id && store.remoteDesktop?.agent != nil && store.draft.isEmpty)
+        store.draft = "/desktop"
+        store.send()
+        precondition(store.remoteDesktop == nil && store.draft.isEmpty)
+        RemoteDesktopMode.stand = nil
+        DesktopPanel.fixture = savedFixture
+        print("PASS: /desktop opens a paired computer with the stand-in model and closes again")
         await verifyDesktopPresentation()
         store.toggleCache(employee)
         precondition(store.active.isEmpty && store.cached == [employee])

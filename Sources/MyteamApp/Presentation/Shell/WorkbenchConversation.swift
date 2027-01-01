@@ -122,6 +122,10 @@ extension Workbench {
                 let privatePage = turns.suffix(page)
                 let cards = waitingCards(visible)
                 let assigned = visible.last { if case .dispatch = $0.kind { $0.automatic != true } else { false } }?.id
+                let rows = ChatHistory.rows(visible)
+                // Only the newest reply (and an unread one jumped to) opens in full; older long replies fold.
+                let newestReply = visible.last { if case .report = $0.kind { true } else { false } }?.id
+                let dividers = ChatHistory.dayDividers(rows.map { store.chatDate($0.event) })
                 return ScrollViewReader { reader in
                     ScrollView {
                         // Not lazy: estimated heights of long replies made SwiftUI re-layout forever.
@@ -169,8 +173,10 @@ extension Workbench {
                                         .buttonStyle(.plain).foregroundStyle(Palette.ink).disabled(!store.draft.isEmpty)
                                 }
                             }
-                            ForEach(ChatHistory.rows(visible)) { row in VStack(alignment: .leading, spacing: 8) {
-                                eventRow(row, latest: row.id == assigned)
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in VStack(alignment: .leading, spacing: 8) {
+                                if let day = dividers[index] { DayDivider(title: day) }
+                                eventRow(row, latest: row.id == assigned,
+                                         expandReply: row.id == newestReply || row.id == target)
                                 ForEach(cards[row.id] ?? []) { item in
                                     Group {
                                         if let hire = HireRequest(question: item.question) { HireCard(store: store, decision: item, hire: hire) }

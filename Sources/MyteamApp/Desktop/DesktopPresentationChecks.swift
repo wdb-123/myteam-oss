@@ -179,6 +179,11 @@ private func verifyDesktopCredentials() {
     let large = CIImage(data: after)!.extent.width
     print("Phone desktop: \(small) px / \(before.count) bytes -> \(large) px / \(after.count) bytes")
     precondition(large >= 1600 && large > small && before.count <= 34000 && after.count <= RemotePacket.screenLimit)
+    // Android still: JPEG only (its WebView has no HEIF), about 1280 px, sent in sealed parts.
+    let still = try PhoneDesktop.compress(image, hd: true, jpeg: true)
+    let stillWidth = CIImage(data: still)!.extent.width
+    print("Phone still: \(stillWidth) px / \(still.count) bytes JPEG")
+    precondition(still.starts(with: [0xFF, 0xD8]) && stillWidth >= 960 && stillWidth <= 1280 && still.count <= RemotePacket.screenLimit)
 }
 
 @MainActor private func verifyDesktopSetup() throws {

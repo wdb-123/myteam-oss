@@ -57,6 +57,7 @@
   }
   function closeMenu() { menu.hidden = true; menu.replaceChildren(); document.querySelector('article.pressed')?.classList.remove('pressed'); }
   function openMenu(node, x, y) {
+    hideTools();
     closeMenu();
     node.classList.add('pressed');
     const one = el('button', '复制');
@@ -75,10 +76,82 @@
     menu.style.left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2)) + 'px';
     menu.style.top = Math.max(8, y - height - 14 < 8 ? y + 18 : y - height - 14) + 'px';
   }
+  // A single floating toolbar keeps actions out of the transcript and clipboard.
+  const tools = el('div');
+  tools.id = 'message-tools';
+  tools.setAttribute('role','toolbar');
+  tools.setAttribute('aria-label','消息操作');
+  document.body.appendChild(tools);
+  let selected, selectedY;
+  function hideTools() {
+    selected?.classList.remove('show-actions');
+    selected = null;
+    tools.hidden = true;
+    tools.replaceChildren();
+  }
+  hideTools();
+  window.dismissMessageTools = () => {
+    if (!menu.hidden) { closeMenu(); return true; }
+    if (tools.hidden) return false;
+    hideTools(); return true;
+  };
+  function tool(name, label, path, action) {
+    const b = el('button');
+    b.className = 'message-' + name;
+    b.title = label;
+    b.setAttribute('aria-label',label);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    const shape = document.createElementNS(svg.namespaceURI,'path');
+    shape.setAttribute('d',path);
+    svg.append(shape); b.append(svg);
+    if (name === 'retry') b.append('重试');
+    b.onclick = () => { hideTools(); action(); };
+    tools.append(b);
+  }
+  function selectMessage(node,item) {
+    const same = selected === node;
+    hideTools();closeMenu();
+    if (same) return;
+    selected = node;
+    node.classList.add('show-actions');
+    tool('copy','复制这条消息','M10 8H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2ZM8 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2',
+      () => copy(item.x,'已复制这条消息'));
+    if (window.canRetryMessage?.(item)) {
+      tool('retry','重试','M3 4v6h6M3.5 10A9 9 0 1 1 5 18',()=>window.retryMessage(item));
+    }
+    tool('more','更多操作','M5 12h.1M12 12h.1M19 12h.1',
+      () => openMenu(node,parseFloat(tools.style.left)+60,parseFloat(tools.style.top)));
+    if (item.ts) {
+      const time = new Date(item.ts);
+      if (Number.isFinite(time.getTime())) tools.append(el('time',time.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})));
+    }
+    tools.hidden = false;
+    // Keep the tool strip below the message, even beside a fixed composer.
+    const bottom = (document.querySelector('footer')?.getBoundingClientRect().top || innerHeight)-tools.offsetHeight-6;
+    const before = node.getBoundingClientRect();
+    if (before.bottom+5>bottom && before.height<bottom) {
+      window.scrollBy(0,Math.ceil(before.bottom+5-bottom));
+    }
+    selectedY = window.scrollY;
+    const rect = node.getBoundingClientRect();
+    tools.style.top = Math.min(bottom,rect.bottom+5)+'px';
+    tools.style.left = Math.max(6,Math.min(innerWidth-tools.offsetWidth-6,rect.left))+'px';
+  }
+  document.addEventListener('click',e=>{
+    if (!tools.contains(e.target) && !menu.contains(e.target)) {
+      if (!menu.hidden) closeMenu();
+      if (selected && (!selected.contains(e.target)||e.target.closest('button,a'))) hideTools();
+    }
+  },true);
+  window.addEventListener('scroll',()=>{if(selected&&Math.abs(window.scrollY-selectedY)>1)hideTools();},{passive:true});
+  window.addEventListener('resize',hideTools);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')window.dismissMessageTools();});
   let press;
   main.addEventListener('touchstart', event => {
     const node = event.target.closest('article');
-    if (!node || event.target.closest('.flow button') || event.touches.length !== 1) return;
+    if (!node || event.target.closest('button') || event.touches.length !== 1) return;
     const t = event.touches[0];
     press = {node, x: t.clientX, y: t.clientY, timer: setTimeout(() => {
       press.fired = true;
@@ -220,6 +293,18 @@
     try { node.appendChild(markdown(item.x, false, relation)); }
     catch { node.appendChild(el('p', item.x)); }
     if (item.media?.length) node.appendChild(gallery(item));
+    if (item.x) {
+      node.tabIndex = 0;
+      node.setAttribute('aria-haspopup','true');
+      node.onclick = e => {
+        if (!e.target.closest('a,button,input,video')) selectMessage(node,item);
+      };
+      node.onkeydown = e => {
+        if (e.target===node && (e.key==='Enter'||e.key===' ')) {
+          e.preventDefault();selectMessage(node,item);
+        }
+      };
+    }
     if (item.document) {
       const button = el('button', '查看全文与资料  ›');
       button.className = 'open-document';
@@ -266,6 +351,8 @@
     });
     return box;
   }
+  // Android's paper notes reuse the same diagram reading as the transcript.
+  window.MTRelation = relation;
   const cached = {};
   window.showMedia = (key, uri) => {
     if (typeof uri !== 'string' || !uri.startsWith('data:image/jpeg;base64,')) return;
@@ -393,8 +480,8 @@
       const old = nodes.get(item.id);
       const avatar = portraits[item.m];
       const media = (item.media || []).map(m => m.k + m.name).join('|');
-      const node = old && old.avatar === avatar && old.document === item.document && old.x === item.x && old.who === item.who && old.r === item.r && old.media === media ? old.node : message(item, avatar);
-      next.set(item.id, {node, avatar, document:item.document, x:item.x, who:item.who, r:item.r, media});
+      const node = old && old.avatar === avatar && old.retryRun === item.retryRun && old.ts === item.ts && old.document === item.document && old.x === item.x && old.who === item.who && old.r === item.r && old.media === media ? old.node : message(item, avatar);
+      next.set(item.id, {node, avatar, retryRun:item.retryRun, ts:item.ts, document:item.document, x:item.x, who:item.who, r:item.r, media});
       if (node !== position) main.insertBefore(node, position);
       position = node.nextElementSibling;
     }
@@ -417,6 +504,7 @@
     }
     while (position) { const extra = position; position = position.nextElementSibling; extra.remove(); }
     if (!data.items.some(item => item.id === mark)) { mark = null; divider.remove(); }
+    if (selected && (!selected.isConnected || switched || !active)) hideTools();
     nodes = next;
     shown = data.items;
     window.updateDrafts(list, false);

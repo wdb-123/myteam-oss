@@ -211,6 +211,18 @@ private final class NavigationBenchmarkWindow: NSWindow {
                 await measure("desktop-after-devices") { store.openDesktop() }
                 precondition(store.activePage == .desktops && !store.navigation.showingDevices)
                 await measure("return-desktop-after-devices", returning: true) { store.returnToChat() }
+                // Remote desktop mode: the picker, one Linux computer split beside the operator chat, then back.
+                // A scripted stand-in model, no SSH connection.
+                RemoteDesktopMode.stand = { ScriptedOperatorModel([]) }
+                await measure("remote-desktop-picker") { store.toggleRemoteDesktop("") }
+                precondition(store.remoteDesktop != nil && store.remoteDesktop?.profile == nil)
+                await measure("remote-desktop") {
+                    if let card = DesktopPanel.fixture?.first(where: { $0.os == .linux }) { store.remoteDesktop?.open(card) }
+                }
+                precondition(store.remoteDesktop?.profile?.os == .linux && store.remoteDesktop?.agent != nil)
+                await measure("return-remote-desktop", returning: true) { store.toggleRemoteDesktop("") }
+                precondition(store.remoteDesktop == nil)
+                RemoteDesktopMode.stand = nil
                 // The radar is a switch inside the customers page.
                 await measure("radar") { store.showRadar() }
                 precondition(store.activePage == .customers && store.navigation.showingRadar)

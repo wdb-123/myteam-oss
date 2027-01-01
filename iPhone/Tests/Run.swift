@@ -182,6 +182,104 @@ struct PhoneTest {
         let paperFile = try await pdfTask.value
         precondition(paperFile.name == "paper.pdf" && paperFile.data == pdfChunk.bytes)
         print("PASS: paired library PDF request, response and separate report catalog")
+        // paper-v2: a header packet, then sealed 48 KB frames in any order, checked by SHA-256.
+        var pdfBytes = Data("%PDF-1.7\n".utf8)
+        pdfBytes.append(Data(repeating: 7, count: 100_000))
+        let paperWhole = Task { try await phone.paperFile("paper-test", progress: { _ in }) }
+        let wholeRequest = try await read("document")
+        precondition(wholeRequest.name == "paper-v3" && wholeRequest.ev == "paper-test" && wholeRequest.paperPage == nil)
+        var header = RemotePacket("paperStart", id: wholeRequest.id, text: "", name: "paper.pdf")
+        header.total = pdfBytes.count
+        header.before = Data(SHA256.hash(data: pdfBytes)).base64EncodedString()
+        try await write(header)
+        for offset in [96_000, 0, 48_000, 0] {
+            var frame = Data([1])
+            frame.append(contentsOf: wholeRequest.id!.utf8)
+            withUnsafeBytes(of: UInt32(offset).bigEndian) { frame.append(contentsOf: $0) }
+            frame.append(pdfBytes.subdata(in: offset..<min(offset + 48_000, pdfBytes.count)))
+            let sealed = try AES.GCM.seal(frame, using: shared, authenticating: Data("\(desktop)>\(peer.id)".utf8))
+            try await mac.send(sealed.combined!.base64EncodedString(), to: peer.id)
+        }
+        let wholeFile = try await paperWhole.value
+        precondition(wholeFile.data == pdfBytes && wholeFile.name == "paper.pdf")
+        // An older Mac answers paper-v2 with ordinary chunks; the download lands on the phone.
+        phone.download(.init(id: "paper-test", r: "阅读 PDF", x: "论文"))
+        let saveRequest = try await read("document")
+        precondition(saveRequest.name == "paper-v3")
+        var legacy = RemotePacket("chunk", id: saveRequest.id, name: "paper.pdf", n: 0)
+        legacy.bytes = Data("%PDF-1.7 saved".utf8)
+        legacy.total = legacy.bytes?.count
+        try await write(legacy)
+        try await until { phone.saved("paper-test") != nil && phone.downloads.isEmpty }
+        let keptPaper = phone.saved("paper-test")!
+        let keptBytes = try Data(contentsOf: PaperShelf.url(keptPaper.file))
+        precondition(keptBytes == legacy.bytes)
+        var eta = PaperDownload(row: .init(id: "p", r: "阅读 PDF", x: "t"), fraction: 0.25, started: true)
+        eta.since = Date().addingTimeInterval(-120)
+        precondition(eta.remaining() == "约 6 分钟")
+        eta.fraction = 0.9
+        precondition(eta.remaining() == "不到 1 分钟")
+        eta.since = nil
+        precondition(eta.remaining() == nil && RemotePacket.paperLimit == 200 * 1024 * 1024)
+        print("PASS: paper-v3 frames out of order with SHA-256 check, legacy chunks, download kept on the phone, time left")
+        try await write(.init("roster", members: [.init(id: "r", name: "员工", job: "测试", busy: false, avatar: 12),
+                                                  .init(id: "y", name: "阿研", job: "研究员", busy: false)]))
+        try await until { phone.researcher?.id == "y" }
+        phone.startReading(.init(id: "paper-test", r: "阅读 PDF", x: "论文"))
+        let studyTask = try await read("task")
+        precondition(studyTask.name == "study-reading" && studyTask.ev == "paper-test" && studyTask.member == "y")
+        try await write(.init("accepted", id: studyTask.id, member: "y", text: "阿研"))
+        var step = RemotePacket("steps", id: studyTask.id, member: "y", n: 1)
+        step.draft = "## 解读"
+        step.draftAt = 0
+        try await write(step)
+        try await until { phone.study(for: "paper-test")?.study.draft == "## 解读" }
+        precondition(phone.progress[studyTask.id!] == nil && phone.activities.isEmpty, "reader work stays out of the chat")
+        var studyDone = RemotePacket("reply", id: studyTask.id, member: "y", text: "## 解读", n: 0)
+        studyDone.ev = "paper-test"
+        try await write(studyDone)
+        let readingRequest = try await read("library")
+        precondition(readingRequest.name == "reading" && readingRequest.ev == "paper-test")
+        try await write(.init("reading", id: readingRequest.id, text: "## 解读全文", ev: "paper-test"))
+        try await until { phone.cachedReading("paper-test") == "## 解读全文" }
+        precondition(phone.hasReading("paper-test") && phone.study(for: "paper-test") == nil)
+        let zh = Task { try await phone.translate("Hello world") }
+        let ask = try await read("translateText")
+        precondition(ask.text == "Hello world")
+        try await write(.init("translatedText", id: ask.id, text: "你好"))
+        let zhText = try await zh.value
+        let cachedZh = try await phone.translate("Hello world")
+        precondition(zhText == "你好" && cachedZh == "你好")
+        // The iPhone's own translation comes first and never touches the relay.
+        phone.offlineTranslate = { "离线：" + $0 }
+        let local = try await phone.translation("Offline paragraph")
+        precondition(local.text == "离线：Offline paragraph" && local.source.hasPrefix("iPhone 离线翻译"))
+        let chineseAlready = try await phone.translation("这一段已经是中文了")
+        precondition(chineseAlready.text == "这一段已经是中文了")
+        // Without a language pack it falls back to the Mac.
+        phone.offlineTranslate = { _ in throw ClientError("未下载") }
+        let failing = Task { try await phone.translate("Second") }
+        let secondAsk = try await read("translateText")
+        try await write(.init("error", id: secondAsk.id, text: "系统翻译不可用"))
+        do { _ = try await failing.value; preconditionFailure("error reply must fail") }
+        catch { precondition(error.localizedDescription == "系统翻译不可用") }
+        phone.offlineTranslate = nil
+        let askID = phone.ask(paper: keptPaper, page: 2, question: "讲讲这段", instruction: "讲清这段", quote: "A paragraph",
+                              excerpt: "", picture: nil, box: nil)!
+        let guide = try await read("task")
+        precondition(guide.name == "study-guide" && guide.paperPage == 3 && guide.ev == "paper-test"
+                     && guide.text?.contains("A paragraph") == true)
+        var partial = RemotePacket("steps", id: guide.id, member: "y", n: 1)
+        partial.draft = "回"
+        partial.draftAt = 0
+        try await write(partial)
+        try await until { phone.asks(for: "paper-test").first { $0.id == askID }?.draft == "回" }
+        try await write(.init("reply", id: guide.id, member: "y", text: "回答", n: 0))
+        try await until { phone.asks(for: "paper-test").first { $0.id == askID }?.answer == "回答" }
+        precondition(phone.readingSizes["paper-test"] != nil, "an answer never replaces the 解读")
+        try await write(.init("roster", members: [.init(id: "r", name: "员工", job: "测试", busy: false, avatar: 12)]))
+        try await until { phone.members.count == 1 }
+        print("PASS: one-tap 解读 with live draft, paragraph translation cached, 问 AI on a paragraph with live answer")
         let readReport = Task { try await phone.document("run-test") }
         let reportRequest = try await read("document")
         let raw = Data(String(repeating: "财报", count: 6000).utf8)
@@ -300,6 +398,11 @@ struct PhoneTest {
         try await write(models)
         let reply = try await modelsTask.value
         precondition(reply.providers?.first == provider)
+        let mixed = ["Cursor", "test", "Codex", "Claude Code"].map { RemotePacket.Provider(id: $0, name: $0 == "Claude Code" ? "Claude · Cage" : $0, status: "", enabled: true) }
+        precondition(ToolBrand.sorted(mixed).map(\.id) == ["Claude Code", "Codex", "Cursor", "test"])
+        precondition(ToolBrand.title(mixed[3]) == "Claude Code" && ToolBrand.title(mixed[1]) == "test")
+        precondition(ToolBrand.logo("Codex") == "ToolCodex" && ToolBrand.logo("test") == nil)
+        print("PASS: model cards list Claude Code, Codex, Cursor with their own names")
         let switching = Task { await phone.switchTeam(engine: "test", modelID: "custom") }
         let change = try await read("switchTeam")
         precondition(change.teamModel == models.teamModel && change.engine == "test" && change.modelID == "custom")

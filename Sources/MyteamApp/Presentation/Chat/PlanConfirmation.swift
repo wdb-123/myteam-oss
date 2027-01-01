@@ -42,7 +42,7 @@ struct PlanConfirmation: View {
                 }
             }.padding(20).frame(width: 430).background(Palette.paper)
         } else {
-            assignmentConfirmation(plan)
+            assignmentConfirmation(store.plan?.id == plan.id ? (store.plan ?? plan) : plan)
         }
     }
 
@@ -62,20 +62,41 @@ struct PlanConfirmation: View {
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12).RPGFrame(Palette.page)
     }
 
+    @ViewBuilder private func handoffControls(_ plan: Plan, blocked: Bool) -> some View {
+        if let task = plan.assignments.first {
+            let alternatives = Engine.allCases.filter { engine in
+                engine != store.chatState(for: task)?.engine && plan.selecting(engine) != nil &&
+                    store.canTakeOver(engine, task: task)
+            }
+            HStack {
+                Text(blocked ? (alternatives.isEmpty ? "暂无可用工具，任务已保留" : "本次改用") : "换工具接手")
+                    .foregroundStyle(Palette.fine)
+                ForEach(alternatives, id: \.self) { engine in
+                    Button(engine.displayName) {
+                        if store.plan?.id == plan.id, let updated = plan.selecting(engine) {
+                            store.plan = updated
+                        }
+                    }
+                }
+                Spacer()
+                Button(store.checking ? "检查中…" : "重新检查") {
+                    Task { await store.checkLogin(includePlans: true, force: true) }
+                }.disabled(store.checking)
+            }.controlSize(.small)
+        }
+    }
+
     private func assignmentConfirmation(_ plan: Plan) -> some View {
         let missingContext = plan.assignments.contains { item in
             guard let state = store.chatState(for: item) else { return true }
             return (try? store.context(for: state)) == nil
         }
-        let blocked = plan.assignments.contains { item in
-            let engine = store.chatState(for: item)?.engine ?? .codex
-            return store.status[engine] != "已登录"
-        }
+        let blocked = plan.assignments.contains { store.availableEngine(for: $0) == nil }
         let prompts = store.preflightPrompts(plan)
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Portrait(role:plan.recipient ?? store.groupFilter ?? store.workspace.secretary,edge:36)
-                Text((plan.recipient ?? store.groupFilter).map { "确认直发给 \($0.title)" } ?? (store.workspace.secretary.title + " · 确认分派")).font(.title2.bold())
+                Text((plan.recipient ?? store.groupFilter).map { plan.retryID == nil ? "确认直发给 \($0.title)" : "确认重发给 \($0.title)" } ?? (store.workspace.secretary.title + " · 确认分派")).font(.title2.bold())
             }
             if let item = plan.personal { personalPreview(item) }
             Text("以下任务会使用本机 CLI 和账号额度。请核对每位员工的权限和工作目录。")
@@ -84,7 +105,11 @@ struct PlanConfirmation: View {
                     ForEach(Array(plan.assignments.enumerated()), id: \.offset) { _, item in
                         let state = store.chatState(for: item) ?? RoleState()
                         VStack(alignment: .leading, spacing: 5) {
-                            Text("\(item.role.title)  →  \(item.modelChoice?.label ?? state.engine.rawValue) · \(store.status[state.engine] ?? "检测中") · \(state.needsFork ? "基于历史开分支" : state.thread == nil ? "新会话" : "续聊")").bold()
+                            Text("\(item.role.title)  →  \(item.modelChoice?.label ?? state.engine.displayName) · \(store.status[state.engine] ?? "检测中") · \(state.needsFork ? "基于历史开分支" : state.thread == nil ? "新会话" : "续聊")").bold()
+                            if item.modelChoice == nil, let primary = store.workspace.roles[item.role]?.engine, primary != state.engine {
+                                Text("\(primary.displayName) · \(store.health(primary).label)，由备用工具 \(state.engine.displayName) 接手。")
+                                    .foregroundStyle(Palette.fine)
+                            }
                             Label(state.access == .workspaceWrite ? (state.engine.runsCommands ? "工作区读写 · 可修改文件、编译和测试" : "工作区读写 · 仅编辑文件，不执行命令") : "只读 · 不修改文件",
                                   systemImage: state.access == .workspaceWrite ? "pencil" : "lock")
                                 .fontWeight(.semibold)
@@ -120,7 +145,9 @@ struct PlanConfirmation: View {
                     }
                 }.padding(2)
             }.frame(height: 220)
-            if blocked { Text("有工具未确认登录，未发送。可返回更换工具或刷新状态。").foregroundStyle(Palette.fine) }
+            if blocked || plan.retryID != nil || (plan.assignments.count == 1 && plan.assignments.first?.modelChoice != nil) {
+                handoffControls(plan, blocked: blocked)
+            }
             ForEach(Array(prompts.enumerated()), id: \.offset) { _, item in
                 Label(item.text, systemImage: "checklist").fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
             }

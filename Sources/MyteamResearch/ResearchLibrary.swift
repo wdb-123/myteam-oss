@@ -218,8 +218,12 @@ public enum ResearchLibrary {
         let lines = text.components(separatedBy: "\n")
         var found: [Paper] = []
         var claimed: [Range<Int>] = []
+        // An answer about one page, figure or passage (带读论文…) names its paper but is not the paper's 解读:
+        // it would replace the real one, being longer. The paper is still filed, without a reading.
+        let pageAnswer = origin.task?.hasPrefix("带读论文") == true
         func make(_ id: String?, doi: String?, title: String, reading: String) -> Paper {
-            Paper(title: title, authors: authors(in: reading), year: id.flatMap(year(arxiv:)), arxiv: id, doi: id == nil ? doi : nil,
+            let reading = pageAnswer ? "" : reading
+            return Paper(title: title, authors: authors(in: reading), year: id.flatMap(year(arxiv:)), arxiv: id, doi: id == nil ? doi : nil,
                   link: id.map { "https://arxiv.org/abs/\($0)" } ?? doi.map { "https://doi.org/\($0)" },
                   tags: tags(for: title + "\n" + reading + "\n" + (origin.task ?? "")), reading: reading, added: origin.date,
                   task: origin.task, employeeID: origin.employeeID, employee: origin.employee)

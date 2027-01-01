@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.27.42</string>
+	<string>0.27.61</string>
 	<key>CFBundleVersion</key>
-	<string>244</string>
+	<string>263</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>NSAppTransportSecurity</key>
@@ -26,7 +26,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>向已配对并获准查看的手机加密传输实时桌面。</string>
+	<string>向已配对的手机加密传输文献，并在单独授权后共享桌面。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>点击听写后使用麦克风，将语音转成可编辑的草稿。</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

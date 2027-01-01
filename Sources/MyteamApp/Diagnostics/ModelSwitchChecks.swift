@@ -124,6 +124,8 @@ import MyteamCore
         store.status[.claude] = "未登录"
         send(.claude, "C")
         precondition(!store.running && !store.draft.isEmpty && store.workspace.runs.count == 4)
+        precondition(store.plan?.selecting(.codex) != nil, "offline selection must offer a one-time alternative")
+        store.plan = nil // Return to the composer without sending.
         store.chooseModel(nil)
         store.send()
         await settle(.codex)

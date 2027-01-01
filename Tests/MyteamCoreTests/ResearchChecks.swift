@@ -1,4 +1,6 @@
 import Foundation
+import PDFKit
+import AppKit
 import MyteamCore
 import MyteamResearch
 
@@ -53,6 +55,31 @@ let researchReport = """
 """
 
 @MainActor func checkResearchLibrary() throws {
+    let sample = NSMutableData()
+    var pageRect = CGRect(x:0,y:0,width:600,height:800)
+    let sink = CGDataConsumer(data:sample)!
+    let context = CGContext(consumer:sink,mediaBox:&pageRect,nil)!
+    context.beginPDFPage(nil)
+    for x in [45,315] {
+        context.textPosition = CGPoint(x:x,y:530)
+        let line = NSAttributedString(string:"The quick brown fox jumps over the lazy dog.",attributes:[.font:NSFont.systemFont(ofSize:10)])
+        CTLineDraw(CTLineCreateWithAttributedString(line),context)
+    }
+    context.endPDFPage(); context.closePDF()
+    let data = sample as Data
+    let layout = try PaperLayout.extract(data)
+    expect(layout.count == 1 && layout[0].count == 2,"translation keeps adjacent columns separate")
+    let paragraphs = layout[0].map(\.text)
+    let chinese = try PaperLayout.decode(#"["左栏正文","右栏文字"]"#,for:paragraphs)
+    expect((try? PaperLayout.decode("[]",for:paragraphs)) == nil,"translation rejects missing paragraphs")
+    for facing in [false,true] {
+        let result = try PaperLayout.render(data,blocks:layout,translations:[chinese],facing:facing)
+        let page = PDFDocument(data:result)?.page(at:0)
+        expect(page?.bounds(for:.mediaBox).width == (facing ? 1200 : 600),"translation sheet width")
+        expect(page?.string?.contains("左栏正文") == true,"translated text is embedded")
+    }
+    expect(sample as Data == data,"translation leaves original untouched")
+
     for path in ["abs/2601.12345","pdf/2601.12345v2.pdf","html/2601.12345v1#S2"] {
         expect(PaperLink.identifier(URL(string:"https://arxiv.org/" + path)!) == "2601.12345","canonical paper link " + path)
     }
@@ -97,6 +124,15 @@ let researchReport = """
     let linked = ResearchLibrary.extract(fromReply: "| 论文 | 方向 |\n|---|---|\n| [GRAM](https://arxiv.org/abs/2612.40603) · [PDF](https://arxiv.org/pdf/2612.40603) | 抓取 |\n| DyQ-VLA [2603.07904](https://export.arxiv.org/abs/2603.07904) | 量化 |", origin: origin)
     expect(linked.map(\.title) == ["GRAM", "DyQ-VLA"], "link markup is dropped from table titles: \(linked.map(\.title))")
     expect(ResearchLibrary.tags(for: "reinforcement learning for VLA") == ["VLA", "强化学习"], "reinforcement is not force control")
+
+    // An answer about one page or figure of a paper is filed, but never as the paper's 解读.
+    let pageOrigin = ResearchLibrary.Origin(task: ResearchLibrary.taskName("带读论文《Auriga-Atom》第 2 页。\n讲清这张图"), employeeID: "r", employee: "算法研究-阿研", date: day)
+    let figureAnswer = "# Auriga-Atom 第 2 页图 1 带读\n\n结论：(a) 讲结构。[论文](https://arxiv.org/abs/2612.40608) 图 1 有四层控制。\n\n" + String(repeating: "详细解释。", count: 200)
+    let paged = ResearchLibrary.extract(fromReply: figureAnswer, origin: pageOrigin)
+    expect(paged.count == 1 && paged.first?.arxiv == "2612.40608" && paged.first?.reading.isEmpty == true, "a page answer is not the paper's reading: \(paged.map(\.reading.count))")
+    var ownReading = paged[0]; ownReading.reading = "## 解读\n\n原来的整篇解读。"
+    expect(ResearchLibrary.merge(paged, into: [ownReading]).papers.first?.reading == ownReading.reading, "the paper keeps its own 解读")
+    expect(ResearchLibrary.extract(fromReply: figureAnswer, origin: origin).first?.reading.isEmpty == false, "the same text from another task is still a reading")
 
     // A reply about one paper is its reading; a reply with no paper files nothing.
     let single = "# Coordi-π 精读：方法与改造思路\n\n## 结论\n\n改动很小。[论文](https://arxiv.org/html/2610.19753v1) 第 5 页，[PDF](https://arxiv.org/pdf/2610.19753#page=5)。"

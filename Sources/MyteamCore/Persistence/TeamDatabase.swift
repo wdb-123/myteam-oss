@@ -337,8 +337,10 @@ public final class TeamDatabase: @unchecked Sendable {
             }
             if !files.isEmpty || draft != (prior.projectAttachments ?? []) {
                 try ChatAttachment.validate(draft)
-                for file in files where draft.contains(file.ref) {
-                    try sql("INSERT INTO chat_files VALUES(?,?,0)", [file.ref.id.uuidString, file.bytes.base64EncodedString()])
+                // Every file handed in is stored, not only the composer's: a phone's picture goes straight
+                // into the message it sends, and the message below must find its bytes.
+                for file in files {
+                    try sql("INSERT OR IGNORE INTO chat_files VALUES(?,?,0)", [file.ref.id.uuidString, file.bytes.base64EncodedString()])
                 }
                 for item in draft where !(prior.projectAttachments ?? []).contains(item) {
                     _ = try file(item)

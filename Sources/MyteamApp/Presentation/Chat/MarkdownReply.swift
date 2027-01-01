@@ -23,11 +23,13 @@ struct MarkdownReply: View, Equatable {
     static func spacing(_ previous: ReplyDocument.Block, _ current: ReplyDocument.Block, size bodySize: CGFloat) -> CGFloat {
         if case .rule = current.content { return bodySize * 1.5 }
         if case .rule = previous.content { return bodySize * 1.5 }
-        if case .text(_, let level) = current.content, level > 0 { return bodySize * 1.25 }
-        if current.depth > 0 && previous.depth > 0 { return 5 }
+        // A heading opens a section, so it keeps more room above than a paragraph; what follows hugs it.
+        if case .text(_, let level) = current.content, level > 0 { return bodySize * 1.7 }
+        if current.depth > 0 && previous.depth > 0 { return 6 }
         if current.quote && previous.quote { return 6 }
-        if case .text(_, let level) = previous.content, level > 0 || current.depth > 0 { return 7 }
-        return bodySize
+        if case .text(_, let level) = previous.content, level > 0 { return 6 }
+        if current.depth > 0 { return 8 }
+        return bodySize * 1.3
     }
 
     private func textFont(_ level: Int) -> Font {
@@ -61,6 +63,11 @@ struct MarkdownReply: View, Equatable {
                         ReplyPicture(url: url, directory: directory, alt: alt, report: report)
                     }
                 }.id([directory ?? "", url.absoluteString])
+            case .text(let value, let level) where level == 0 && PaperLinkLine.code(value) != nil:
+                PaperLinkSlot(code: PaperLinkLine.code(value)!) {
+                    MathFormula.text(value, size: bodySize).font(textFont(0)).lineSpacing(bodySize * 0.36)
+                        .fixedSize(horizontal:false, vertical:true)
+                }
             case .text(let value, let level):
                 MathFormula.text(value, size: bodySize * Self.headingScale(level)).font(textFont(level)).lineSpacing(bodySize * 0.36)
                     .fixedSize(horizontal:false, vertical:true)
@@ -127,12 +134,10 @@ struct ReplyTable: View {
         }
     }
 
-    /// Size columns by their content, the way Claude Code lays out tables: a table is only as
-    /// wide as it needs, short columns stay tight, and long prose grows the table up to the
-    /// reading width before it wraps. Free space is
-    /// never spread across columns, on a report page either: spreading pushed short and
-    /// right-aligned columns far apart. The table scrolls horizontally only when even the
-    /// minimum column widths cannot fit.
+    /// The table spans the reading width like the text around it. Each column gets its content
+    /// width plus an equal share of the spare room, so right-aligned numbers line up at their
+    /// column's edge. Long prose wraps once the width runs out, and the table scrolls horizontally
+    /// only when even the minimum column widths cannot fit.
     static func sizes(_ rows: [[AttributedString]], available: CGFloat, fontSize: CGFloat) -> [CGFloat] {
         guard let header = rows.first, !header.isEmpty else { return [] }
         let font = NSFont.monospacedDigitSystemFont(ofSize:fontSize,weight:.medium)
@@ -149,7 +154,10 @@ struct ReplyTable: View {
         let floorWidth = minimum.reduce(0,+)
         let preferred = ideal.reduce(0,+)
         if available <= floorWidth { return minimum }
-        if available >= preferred { return ideal }
+        if available >= preferred {
+            let extra = (available - preferred) / CGFloat(ideal.count)
+            return ideal.map { $0 + extra }
+        }
         // Short columns keep their full width; long ones give up room in proportion to their excess.
         let ratio = (available - floorWidth) / (preferred - floorWidth)
         return zip(minimum,ideal).map { $0 + ($1 - $0) * ratio }
@@ -169,15 +177,16 @@ struct ReplyTable: View {
                                 .lineSpacing(4).monospacedDigit()
                                 .multilineTextAlignment(align == .trailing ? .trailing : align == .center ? .center : .leading)
                                 .fixedSize(horizontal:false,vertical:true)
-                                .padding(.horizontal,10).padding(.vertical,report ? 10 : 7)
+                                .padding(.horizontal,10).padding(.vertical,report ? 12 : 11)
                                 .frame(width:sizes[col],alignment:align)
                         }
                     }
                     if row+1 < rows.count {
-                        Palette.ink.opacity(row == 0 ? 0.24 : 0.12).frame(height:1)
+                        Palette.ink.opacity(row == 0 ? 0.3 : 0.12).frame(height:1)
                     }
                 }
-            }.frame(width:sizes.reduce(0,+)).frame(minWidth:width,alignment:.leading)
+            }.frame(width:sizes.reduce(0,+))
+                .frame(minWidth:width,alignment:.leading)
         }
         .onGeometryChange(for:CGFloat.self) { $0.size.width } action: { width = $0 }
     }

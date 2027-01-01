@@ -19,7 +19,7 @@ extension AppStore {
 
     /// "允许并开始": the project write grant for the members that need it, then the task goes out as planned.
     func allowAndStart(_ proposed: Plan) {
-        guard canEditTeam, proposed.id == plan?.id else { return }
+        guard canEditTeam, proposed.id == plan?.id, proposed.assignments == plan?.assignments else { return }
         let roles = proposed.assignments.filter { preflight(for: $0)?.check.grantCloses == true }.map(\.role)
         var granted: [Role] = []
         do {

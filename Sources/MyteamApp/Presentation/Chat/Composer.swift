@@ -23,6 +23,7 @@ enum SlashCommandRegistry {
         SlashCommand(id: "find", label: "/find", detail: "查找项目和原始会话上下文", insert: "/find ", symbol: "magnifyingglass", section: "上下文"),
         SlashCommand(id: "branch", label: "/branch", detail: "选一轮历史对话，换 Agent 开新分支", insert: "/branch ", symbol: "arrow.triangle.branch", section: "上下文"),
         SlashCommand(id: "projects", label: "/projects", detail: "查找本地项目，可加名称或物料关键词", insert: "/projects ", symbol: "folder", section: "上下文"),
+        SlashCommand(id: "desktop", label: "/desktop", detail: "远程桌面模式：看着远程电脑，让本地 AI 帮你操作", insert: "/desktop", symbol: "desktopcomputer", section: "电脑"),
         SlashCommand(id: "summary", label: "/summary today", detail: "让今天活跃的每个 Agent 写日报和待办", insert: "/summary today", symbol: "list.bullet.clipboard", section: "上下文"),
         SlashCommand(id: "summaryyesterday", label: "/summary yesterday", detail: "让昨天活跃的每个 Agent 写日报和待办", insert: "/summary yesterday", symbol: "clock.arrow.circlepath", section: "上下文")
     ]
@@ -33,6 +34,7 @@ extension AppStore {
         SlashCommandRegistry.all.filter {
             switch $0.id {
             case "branch": live && !personalOnly
+            case "desktop": live && attachments.isEmpty && draftReferences.isEmpty
             case "projects": live && chat.activeBranch == nil && attachments.isEmpty && draftReferences.isEmpty
             case "summary", "summaryyesterday": live && chat.activeBranch == nil && attachments.isEmpty && draftReferences.isEmpty && (groupFilter == nil || personalOnly)
             default: true

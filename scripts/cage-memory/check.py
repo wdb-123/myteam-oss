@@ -1,6 +1,7 @@
 """Offline contract check with the real Myteam helper and a disposable database."""
 import json
 import io
+import select
 import sys
 from unittest.mock import patch
 from pathlib import Path
@@ -30,6 +31,101 @@ with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as sign:
     assert sign.call_count == 7
 
 bridge = runpy.run_path(str(Path(__file__).with_name('bridge.py')))
+managed = runpy.run_path(str(Path(__file__).with_name('managed.py')))
+choose = managed['choose_project']
+mounts = [Path('/work/a'), Path('/work/a/child'), managed['CHAT']]
+assert choose('/work/a/child/src', mounts) == mounts[1]
+for bad in ('/work/ab', '/work/a/../else', 'relative', str(managed['CHAT'])):
+    try:
+        choose(bad, mounts)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('invalid managed project')
+
+# Execute the guest registration code in a fake HOME with a local Claude CLI double.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp).resolve()
+    registry = home / '.local/share/workbench/claude-accounts'
+    cli = home / '.local/bin/claude'
+    cli.parent.mkdir(parents=True)
+    cli.write_text("""#!/usr/bin/python3
+import os,json,sys
+from pathlib import Path
+file=Path(os.environ['CLAUDE_CONFIG_DIR'])/'.claude.json'
+config=json.loads(file.read_text())
+assert sys.argv[3:6]==['--scope','user','myteam']
+servers=config.setdefault('mcpServers',{})
+if sys.argv[2]=='add':
+    assert 'myteam' not in servers
+    servers['myteam']={'command':sys.argv[7],'args':sys.argv[8:]}
+else:
+    del servers['myteam']
+file.write_text(json.dumps(config))
+""")
+    cli.chmod(0o700)
+    def account(name, entries):
+        path = registry / name / 'config/.claude.json'
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({'mcpServers': entries, 'projects': {'keep': {}}}))
+        return path
+
+    def sync(remove=False):
+        config = {k: 'YQ==' for k in ('config.json','bridge.py','notice.key')}
+        result = subprocess.check_output([sys.executable, '-I', '-c', managed['REGISTER']],
+                    input=json.dumps(dict(config,remove=remove)).encode(),env={'HOME':str(home),'PATH':'/usr/bin:/bin'})
+        return json.loads(result)[1:]
+
+    existing = account('other', {'myteam': {'command':'keep'}})
+    original = existing.read_bytes()
+    first = account('first', {'computer': {'command':'stay'}})
+    assert sync() == [1,1,0]
+    stamp = first.stat().st_mtime_ns
+    second = account('second', {})
+    assert sync() == [2,1,0] and first.stat().st_mtime_ns == stamp
+    assert sync(True) == [2,1,0] and existing.read_bytes() == original
+    assert json.loads(first.read_text()) == {'mcpServers':{'computer':{'command':'stay'}},'projects':{'keep':{}}}
+    assert not json.loads(second.read_text())['mcpServers']
+    print('PASS: Cage account discovery, idempotent registration, conflicts and removal')
+
+# Simulate a Desktop-denied launch agent and signed notices from the VM.
+with tempfile.TemporaryDirectory() as tmp:
+    project = Path(tmp).resolve()
+    key = secrets.token_bytes(32)
+    mod = bridge["host"].__globals__
+    with patch.object(Path, "mkdir", side_effect=PermissionError), patch.dict(mod, {"watch_shared": lambda c,k,f: k}):
+        assert bridge["host"]({"project": str(project)}, key) == key
+    box = project / bridge["BOX"]
+    box.mkdir()
+    nonce = secrets.token_hex(16)
+    mac = bridge["signature"](key, nonce)
+    notice = box / (nonce + ".wake")
+    notice.write_text(mac)
+    (box / ("a" * 32 + ".wake")).symlink_to(notice)
+    with subprocess.Popen([sys.executable, "-I", "-c", bridge["WATCH"], str(project), box.name],
+                          cwd=project, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        try:
+            assert select.select([proc.stdout], [], [], 4)[0]
+            line = proc.stdout.readline(128)
+            assert bridge["paired_nonce"](line, key) == nonce
+            assert bridge["paired_nonce"](line, secrets.token_bytes(32)) is None
+            assert bridge["paired_nonce"](b"../" + line, key) is None
+            notice.unlink()
+            # Model Cage's stale directory snapshot: a retained descriptor still
+            # points at the first listing. The watcher must reopen for round two.
+            box.rename(project / "old-listing")
+            box.mkdir()
+            second = secrets.token_hex(16)
+            (box / (second + ".wake")).write_text(bridge["signature"](key, second))
+            assert select.select([proc.stdout], [], [], 4)[0]
+            assert bridge["paired_nonce"](proc.stdout.readline(128), key) == second
+            proc.stdin.close()
+            assert proc.wait(timeout=4) == 0 and not notice.exists()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    print("PASS: restricted Desktop fallback, paired notice, symlink refusal, clean shutdown")
+
 helper = (Path(__file__).resolve().parents[2] / '.build/debug/myteam-memory').resolve(strict=True)
 
 with tempfile.TemporaryDirectory(dir=helper.parents[2]) as work:
@@ -40,9 +136,9 @@ with tempfile.TemporaryDirectory(dir=helper.parents[2]) as work:
     conn.executescript("""
         CREATE TABLE employees(directory);
         CREATE TABLE project_memories(seq,project,hidden,pending,kind,body,employee,tool,created,detail);
-        CREATE TABLE outside_memories(seq,project,hidden DEFAULT 0,kind,body,tool,created);
+        CREATE TABLE outside_memories(id INTEGER PRIMARY KEY,seq,project,hidden DEFAULT 0,kind,body,tool,created);
         CREATE TABLE business_records(id,data);
-        CREATE TABLE memory_marks(seq,retired);
+        CREATE TABLE memory_marks(seq,retired,readers);
         CREATE TABLE tool_sessions(id,data,owner);
         CREATE TABLE tool_turns(session,key,date,reply,user,seq);
     """)
@@ -88,9 +184,56 @@ with tempfile.TemporaryDirectory(dir=helper.parents[2]) as work:
     for writer, reader in [('codex', 'claude'), ('claude', 'cursor'), ('cursor', 'codex')]:
         marker = '交接' + secrets.token_hex(4)
         call(writer, 'myteam_remember', kind='进度', text=marker)
-        assert marker in call(reader, 'myteam_recall', query=marker)
+        assert marker in call(reader, 'myteam_recall')
         print(writer, '->', reader, 'OK')
     print('PASS: project isolation, tool scope and memory handoffs')
+    # A member already working when an independent client leaves a note.
+    snapshot = Path(project) / "snapshot.json"
+    with sqlite3.connect(db) as test:
+        after = test.execute('SELECT max(id) FROM outside_memories').fetchone()[0]
+    snapshot.write_text(json.dumps(dict(member="CTO", items=[], directProject=project, directAfter=after)))
+    def member_lookup():
+        message = dict(id=1,method="tools/call",params=dict(name="myteam_recall",arguments={}))
+        return subprocess.check_output([helper, "--tool", "claude", "--database", db, "--recall", snapshot],
+            input=bridge["encode"](message), timeout=8).decode()
+    assert marker not in member_lookup()
+    live = "hot-" + secrets.token_hex(8)
+    call("codex", "myteam_remember", kind="进度", text=live)
+    with sqlite3.connect(db) as test:
+        for seq, name, folder, hidden in [(71,"withdrawn",project,0), (72,"hidden",project,1),
+                                          (73,"elsewhere",project+"/other",0), (74,"reserved",project,0)]:
+            test.execute("INSERT INTO outside_memories(seq,project,hidden,kind,body,tool,created) VALUES(?,?,?,'进度',?,'Codex',1)",
+                         (seq,folder,hidden,name))
+        test.execute("INSERT INTO memory_marks VALUES(71,1,'[]'),(74,0,'[1]')")
+    data = member_lookup()
+    assert live in data and not any(k in data for k in [marker, "withdrawn","hidden","elsewhere","reserved"]), data
+    main = project
+    linked = Path(project) / "checkout"
+    admin = Path(project) / ".git/worktrees/test"
+    admin.mkdir(parents=True)
+    linked.mkdir()
+    (linked/".git").write_text("gitdir: " + str(admin))
+    (admin/"commondir").write_text("../..")
+    (admin/"gitdir").write_text(str(linked/".git"))
+    with sqlite3.connect(db) as test:
+        test.execute("INSERT INTO tool_sessions(data) VALUES(?)", (json.dumps({"folder":str(linked)}),))
+    project = str(linked)
+    assert live in call("cursor", "myteam_recall")
+    (admin/"gitdir").write_text(str(linked/"wrong"))
+    assert live not in call("cursor", "myteam_recall")
+    project = main
+    print("PASS: live direct notes, withheld and retired notes, verified worktree routing")
+    # A newly shared directory starts its own memory even under a known parent.
+    new = Path(project) / 'new'
+    new.mkdir()
+    config.update(project=str(new), guest=True, managed=True)
+    marker = '新项目交接' + secrets.token_hex(4)
+    call('claude', 'myteam_remember', kind='进度', text=marker)
+    assert marker in call('claude', 'myteam_recall')
+    assert marker not in call('codex', 'myteam_recall')
+    project = str(new)
+    assert marker in call('codex', 'myteam_recall')
+    print('PASS: new Cage project notes, nearest shared root and parent isolation')
 
 # Exercise the very same worker with a disposable HOME. No SSH or model invocation.
 worker = (Path(__file__).resolve().parents[2] / "Sources/MyteamCore/RemoteDevelopment.swift").read_text().split('static let remoteWorker = #"""')[1].split('"""#')[0]

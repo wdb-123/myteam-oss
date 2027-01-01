@@ -1,0 +1,11 @@
+{
+  "id": "paper-translate",
+  "name": "论文全文翻译",
+  "duty": "算法研究",
+  "purpose": "按段翻译英文论文，保留公式、编号和引用，供文献库按原版面排版。",
+  "stage": "ready",
+  "effects": ["analyse"],
+  "triggers": ["论文全文翻译", "翻译论文段落"],
+  "needs": [],
+  "example": "翻译论文段落，请保留公式与文献引用。"
+}

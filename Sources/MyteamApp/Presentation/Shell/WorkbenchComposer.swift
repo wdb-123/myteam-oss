@@ -55,7 +55,7 @@ extension Workbench {
             }
             ZStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Composer(store:store, text:store.draft, focus:$inputFocused, enabled:!voice.active && (!store.live || store.showingChat))
+                    Composer(store:store, text:store.draft, focus:$inputFocused, enabled:!voice.active && store.remoteDesktop == nil && (!store.live || store.showingChat))
                         .frame(maxWidth:.infinity)
                         .overlay(alignment:.topLeading) {
                             if store.draft.isEmpty {

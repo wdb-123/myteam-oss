@@ -83,13 +83,24 @@ package final class RunCoordinator {
             Task { @MainActor in
                 guard let self, host?.workspace.roles[role]?.current?.id == id else { return }
                 var draft = self.drafts[role] ?? ""
-                for step in found where step.kind == .draft {
-                    if step.text.isEmpty { draft = "" }
-                    else if draft.isEmpty { draft = String(step.text.drop(while: \.isNewline)) }
-                    else if draft.utf16.count < Self.draftLimit { draft += step.text }
+                var shown = [AgentStep]()
+                for step in found {
+                    switch step.kind {
+                    case .draft:
+                        if step.text.isEmpty { draft = "" }
+                        else if draft.isEmpty { draft = String(step.text.drop(while: \.isNewline)) }
+                        else if draft.utf16.count < Self.draftLimit { draft += step.text }
+                    case .say:
+                        // The progress line is cut short; the message written so far has the whole answer.
+                        let whole = LiveInput.answer(in: draft) != nil ? draft : step.text
+                        if let host, let split = LiveInput.answer(in: whole) {
+                            host.answerInterjection(split.answer, by: role)
+                            if !split.rest.isEmpty { shown.append(AgentStep(.say, String(split.rest.prefix(240)))) }
+                        } else { shown.append(step) }
+                    default: shown.append(step)
+                    }
                 }
                 if found.contains(where: { $0.kind == .draft }) { self.drafts[role] = draft }
-                let shown = found.filter { $0.kind != .draft }
                 guard !shown.isEmpty else { return }
                 self.steps[role] = Array(((self.steps[role] ?? []) + shown).suffix(200))
             }

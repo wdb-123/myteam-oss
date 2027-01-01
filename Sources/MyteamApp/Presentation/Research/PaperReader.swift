@@ -15,9 +15,22 @@ struct PaperReader: View {
     @State private var pane: Pane?
     @State private var mark: ReadingMark?
     @State private var prompt = ""
+    @State private var study = PaperStudy.guide
+    @State private var preparing = false
     @State private var problem: String?
     @State private var detail = false
     @State private var confirmRemoval = false
+    @State private var version = "原文"
+    @State private var awaiting: String?
+    @State private var translationError: String?
+    private var translation: PaperTranslations.State { store.paperTranslations.states[paper.id] ?? .init() }
+    private var displayed: URL? {
+        switch version {
+        case "中文": return translation.chinese ?? file
+        case "对照": return translation.facing ?? file
+        default: return file
+        }
+    }
     @State private var jump = false
     @State private var target = ""
     @Binding var discussion: [Turn]
@@ -44,14 +57,24 @@ struct PaperReader: View {
                 if file != nil {
                     controls.fixedSize()
                     Divider().frame(height: 18)
+                    translationMenu
                     action(.marks, "批注", "highlighter")
                 } else if paper.arxiv != nil && !paper.reading.isEmpty {
                     Button(downloading == paper.id ? "正在下载…" : "下载 PDF", action: download)
                         .buttonStyle(SoftButton(strong: true)).disabled(downloading != nil)
                 }
-                action(.guide, "带读", "text.bubble")
                 Menu {
-                    if let file { Button("在预览中打开") { NSWorkspace.shared.open(file) } }
+                    ForEach(PaperStudy.reader, id: \.self) { mode in
+                        Button(mode.title) { study = mode; pane = .guide; problem = nil }
+                    }
+                    if pane == .guide {
+                        Divider()
+                        Button("收起带读") { pane = nil }
+                    }
+                } label: { Label(pane == .guide ? study.title : "AI 阅读",systemImage:"book") }
+                .fixedSize()
+                Menu {
+                    if let file = displayed { Button("在预览中打开") { NSWorkspace.shared.open(file) } }
                     if let link = paper.link, let url = URL(string:link) { Button("在浏览器查看原文") { NSWorkspace.shared.open(url) } }
                     Button("文献信息") { detail = true }
                     Divider()
@@ -61,9 +84,18 @@ struct PaperReader: View {
             }
             .buttonStyle(.plain).padding(.horizontal, 16).frame(height: 48)
             Divider()
+            if let message = translationError ?? (translation.message.isEmpty ? nil : translation.message) {
+                HStack {
+                    if translation.running { ProgressView().controlSize(.small) }
+                    Text(message).lineLimit(2).textSelection(.enabled)
+                    Spacer()
+                    if translation.running { Button("停止") { store.paperTranslations.cancel(paper.id) } }
+                    else { Button("关闭") { translationError = nil; store.paperTranslations.clearMessage(paper.id) } }
+                }.font(.callout).padding(.horizontal,16).padding(.vertical,6)
+            }
             HStack(spacing: 0) {
-                if let file {
-                    let notes = store.referenceDatabase.deletingLastPathComponent().appendingPathComponent("PaperNotes/\(paper.id).json")
+                if let file = displayed {
+                    let notes = store.referenceDatabase.deletingLastPathComponent().appendingPathComponent("PaperNotes/\(paper.id)\(version == "原文" ? "" : "-" + version).json")
                     ReadingPDF(url: file, notes: notes, session: reader).id(file)
                         .frame(maxWidth: 1080)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -96,10 +128,64 @@ struct PaperReader: View {
                 }
             }
             if let error = reader.error { Text(error).foregroundStyle(.red).padding(8) }
-        }.alert("从文献库移除这篇论文？", isPresented: $confirmRemoval) {
+        }
+        .task(id:file) { await store.paperTranslations.inspect(paper,host:store) }
+        .onChange(of:translation.running) { _,running in
+            if !running, let target = awaiting {
+                if target == "对照" ? translation.facing != nil : translation.chinese != nil { version = target }
+                awaiting = nil
+            }
+        }
+        .alert("从文献库移除这篇论文？", isPresented: $confirmRemoval) {
             Button("取消", role:.cancel) {}
             Button("移出文献库", role:.destructive, action:remove)
         } message: { Text("原始文件将保留。") }
+    }
+
+    private var translationMenu: some View {
+        Menu {
+            Button("原文") { version = "原文"; awaiting = nil }
+            if translation.chinese != nil {
+                Button("中文译本") { version = "中文"; awaiting = nil }
+                Button("左右对照") {
+                    if translation.facing != nil { version = "对照" }
+                    else { translate(.codex, facing:true) }
+                }.disabled(translation.running)
+                if version != "原文", let url = displayed {
+                    Button("导出" + version + " PDF…") { export(url) }
+                }
+            } else if !translation.running {
+                Text("轻量翻译 · 找不到匹配模型时停止")
+                Button("Codex · Mini / Nano") { translate(.codex, light:true) }
+                Button("Claude · Cage · Haiku") { translate(.claude, light:true) }
+                Button("Cursor · Flash / Haiku / Mini") { translate(.cursor, light:true) }
+                Divider()
+                Text("默认模型 · 使用所选工具额度")
+                ForEach(Engine.allCases, id:\.self) { engine in
+                    Button("用 " + engine.displayName + " 翻译全文") { translate(engine) }
+                }
+            }
+        } label: {
+            Label(translation.running ? "翻译中" : version == "原文" ? "全文翻译" : version, systemImage:"character.book.closed")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    }
+    private func translate(_ engine:Engine, light:Bool = false, facing:Bool = false) {
+        translationError = nil
+        do {
+            try store.paperTranslations.start(paper,host:store,engine:engine,light:light,first:max(0,reader.page-1),facing:facing)
+            awaiting = facing ? "对照" : "中文"
+        } catch { translationError = error.localizedDescription }
+    }
+    private func export(_ url:URL) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.nameFieldStringValue = (file?.deletingPathExtension().lastPathComponent ?? "论文") + "-" + version + ".pdf"
+        guard panel.runModal() == .OK, let target = panel.url else { return }
+        guard target.resolvingSymlinksInPath() != file?.resolvingSymlinksInPath() else {
+            translationError = "请选择其他文件名，保留原始论文。";return
+        }
+        do { try Data(contentsOf:url).write(to:target,options:.atomic) }
+        catch { translationError = error.localizedDescription }
     }
 
     private var metadata: some View {
@@ -185,9 +271,13 @@ struct PaperReader: View {
 
     private var guide: some View {
         VStack(alignment:.leading, spacing:10) {
+            Picker("阅读方式",selection:$study) {
+                ForEach(PaperStudy.reader,id:\.self) { Text($0.title).tag($0) }
+            }.labelsHidden().pickerStyle(.segmented).disabled(preparing)
+            .onChange(of:study) { _,_ in problem = nil }
             ScrollView {
                 VStack(alignment:.leading, spacing:12) {
-                    if paper.reading.isEmpty && discussion.isEmpty {
+                    if study == .guide && paper.reading.isEmpty && discussion.isEmpty {
                         Text("选中一段文字，或直接问当前页。").foregroundStyle(Palette.fine)
                         ForEach(["用通俗的话解释这段", "这项方法解决了什么问题？", "实验结论有哪些局限？"], id:\.self) { q in
                             Button(q) { prompt = q }.buttonStyle(.link)
@@ -204,21 +294,45 @@ struct PaperReader: View {
                 }.frame(maxWidth:.infinity,alignment:.leading)
             }
             if let problem { Text(problem).foregroundStyle(.red).font(.caption) }
-            if file != nil {
-                Text(reader.selection.isEmpty ? "引用第 \(reader.page) 页" : "选文 · \(reader.selection.prefix(100))")
+            if study == .guide {
+                Text(file == nil ? "依据现有解读" : reader.selection.isEmpty ? "引用原文第 \(reader.page) 页" : "选文 · \(reader.selection.prefix(100))")
                     .font(.caption).foregroundStyle(Palette.fine).lineLimit(3)
+            } else {
+                Text(study == .triage ? "原文速读 · 贡献、证据与精读建议" : "从实验结果倒推复现步骤，仅生成方案")
+                    .font(.caption).foregroundStyle(Palette.fine)
             }
-            TextField("问这篇论文…",text:$prompt,axis:.vertical).lineLimit(2...5).textFieldStyle(.roundedBorder)
+            TextField(study.question,text:$prompt,axis:.vertical).lineLimit(2...5).textFieldStyle(.roundedBorder)
             HStack {
                 Spacer()
-                Button("发送给\(store.researchMember?.shortName ?? "研究成员")") {
-                    do {
-                        let (member,id) = try store.askLibrary(prompt, tag:nil, paper:paper, excerpt:file == nil ? "" : reader.excerpt)
-                        discussion.append(Turn(id:id,name:member.shortName,question:prompt,page:file == nil ? nil : reader.capture().page))
-                        prompt = ""; problem = nil
-                    } catch { problem = error.localizedDescription }
-                }.buttonStyle(SoftButton(strong:true)).disabled(prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || store.researchMember == nil)
+                if file == nil && study != .guide {
+                    Button(downloading == paper.id ? "正在下载…" : "下载原文",action:download)
+                        .disabled(downloading != nil || paper.arxiv == nil)
+                } else {
+                    Button(preparing ? "准备原文…" : "请\(store.researchMember?.shortName ?? "研究成员")\(study.title)") {
+                        sendStudy()
+                    }.buttonStyle(SoftButton(strong:true)).disabled(preparing || store.researchMember == nil)
+                }
             }
+        }
+    }
+
+    private func sendStudy() {
+        let mode = study
+        let page = mode == .guide && file != nil ? reader.capture().page : nil
+        let selection = reader.selection
+        let draft = prompt
+        let question = draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ? mode.question : draft
+        let label = "【\(mode.title)】" + question
+        preparing = true
+        Task { @MainActor in
+            defer { preparing = false }
+            do {
+                let material = try await mode.material(for:paper,page:page,selection:selection)
+                let (member,id) = try store.askLibrary("《\(paper.title)》" + label,tag:nil,paper:paper,studyContext:material)
+                discussion.append(Turn(id:id,name:member.shortName,question:label,page:page))
+                if prompt == draft { prompt = "" }
+                problem = nil
+            } catch { problem = error.localizedDescription }
         }
     }
 }

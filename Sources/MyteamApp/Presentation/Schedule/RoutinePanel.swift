@@ -43,14 +43,13 @@ struct RoutineSummary: View {
                     HStack(spacing: 6) {
                         Image(systemName: item.run != nil ? "play.circle" : item.paused ? "pause.circle" : item.problem != nil ? "exclamationmark.circle" : "clock")
                             .foregroundStyle(item.paused ? Palette.fine : item.problem != nil && item.run == nil ? alertOrange : Palette.blue)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(item.title).lineLimit(1).help(item.title)
-                            Text("\(item.rhythm) · \(item.time)" + (item.run != nil ? " · 正在做" : item.paused ? " · 已暂停" : "")).font(.caption).foregroundStyle(Palette.fine)
-                        }
+                        Button { editing = item } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title).lineLimit(1)
+                                Text("\(item.rhythm) · \(item.time)" + (item.run != nil ? " · 正在做" : item.paused ? " · 已暂停" : "")).font(.caption).foregroundStyle(Palette.fine)
+                            }.contentShape(Rectangle())
+                        }.buttonStyle(.plain).help("修改「\(item.title)」")
                         Spacer()
-                        if let day = item.savedDay {
-                            Button("查看结果") { store.openBoard(.result(.routine(item.id, day))) }.buttonStyle(.link)
-                        }
                         RoutineActionsMenu(store: store, item: item, editing: $editing)
                     }
                 }

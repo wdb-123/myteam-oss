@@ -44,6 +44,7 @@ public struct ToolSetup: Sendable {
     public func connect(_ engine: Engine, tool: URL) async throws {
         if !isConnected(engine) { try await add(engine, tool) }
         try allow(engine, true)
+        if engine == .cursor { try prepareCursorMember() }
     }
 
     private func add(_ engine: Engine, _ tool: URL) async throws {
@@ -100,6 +101,34 @@ public struct ToolSetup: Sendable {
         }
     }
 
+    // Cursor filters the parent environment. Store placeholders only. Each CLI
+    // resolves its own task, even when two projects run at the same time.
+    private static let cursorVariables = [
+        MemoryInterface.memberFlag, "MYTEAM_SSH_PROJECT", MemoryInterface.referenceFlag,
+        "MYTEAM_REFERENCE_DATABASE", MemoryUsage.variable, MemberRecall.variable,
+        MemberRecall.proposalVariable, MemberRoutines.variable, MemberRoutines.changeVariable,
+        MacProjectFiles.variable, FreefallPort.variable, "MYTEAM_IMAGE_SSH"
+    ]
+
+    package func prepareCursorMember() throws {
+        guard isAllowed(.cursor), isConnected(.cursor) else { return }
+        try edit(cursorFile, of: .cursor) { all in
+            guard var servers = all["mcpServers"] as? [String: Any],
+                  var own = servers[Self.name] as? [String: Any],
+                  own["command"] as? String == program.path,
+                  own["args"] as? [String] == ["--tool", "cursor"],
+                  own["env"] == nil || own["env"] is [String: Any] else { return false }
+            var env = own["env"] as? [String: Any] ?? [:]
+            for key in Self.cursorVariables {
+                env[key] = "${env:\(key)}"
+            }
+            own["env"] = env
+            servers[Self.name] = own
+            all["mcpServers"] = servers
+            return true
+        }
+    }
+
     private func editCursor(_ change: (inout [String: Any]) -> Void) throws {
         try edit(cursorFile, of: .cursor) { all in
             guard all["mcpServers"] == nil || all["mcpServers"] is [String: Any] else { return false }
@@ -122,7 +151,9 @@ public struct ToolSetup: Sendable {
             all = found
             mode = try fm.attributesOfItem(atPath: file.path)[.posixPermissions]
         }
+        let original = all as NSDictionary
         guard change(&all) else { throw refused }
+        if original.isEqual(to: all) { return }
         try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: all, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]).write(to: file, options: .atomic)
         if let mode { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: file.path) }

@@ -87,8 +87,13 @@ public struct RemotePacket: Codable, Sendable, Equatable {
         public var ts: Double?
         public var avatar: Int?
         public var document: String?
+        /// nil means an older Mac. Empty means the run is no longer retryable.
+        public var retryRun: String?
         public var paperTopic: String?
         public var paperAuthor: String?
+        /// Characters in the Mac's Chinese 解读 of this paper. nil when there is none or the Mac is older.
+        /// The phone fetches it with document(ev: "paper-reading-" + paper id).
+        public var paperReading: Int?
         /// Pictures and videos in this message, in order. The phone fetches one with media(ev: id, n: index).
         public var media: [Media]?
         public init(id: String, r: String, m: String? = nil, who: String? = nil, x: String, ts: Double? = nil, avatar: Int? = nil, document: String? = nil, media: [Media]? = nil) {
@@ -135,6 +140,8 @@ public struct RemotePacket: Codable, Sendable, Equatable {
     public var paperPages: Int?
     public static let chunkSize = 28_000
     public static let documentLimit = 16 * 1024 * 1024
+    /// Whole library papers for phones that ask with `paper-v3`. Reports, videos and older phones keep `documentLimit`.
+    public static let paperLimit = 200 * 1024 * 1024
     // upload → uploaded: the phone sends a picture or video in chunks before the task that uses it.
     public static let imageUploadLimit = 8 * 1024 * 1024
     public static let videoUploadLimit = 32 * 1024 * 1024
@@ -203,6 +210,9 @@ public struct RemotePacket: Codable, Sendable, Equatable {
     public var viewerID: String?
     // Opt in per frame. Older phones expect a single JPEG without offset or total.
     public var highResolution: Bool?
+    /// With highResolution: the phone can only show JPEG (Android WebView has no HEIF), so the Mac sends
+    /// a still of about 1280 px at quality 0.7 in the same sealed parts.
+    public var jpeg: Bool?
     public var supportsVideo: Bool?
     /// One short-lived offer, delivered only in a sealed reply to an approved viewer.
     public struct VideoOffer: Codable, Sendable, Equatable {

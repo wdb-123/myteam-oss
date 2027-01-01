@@ -10,6 +10,7 @@ import MyteamCore
     func archiveTokens(_ receipt: TokenReceipt)
     var business: Business { get }
     var status: [Engine: String] { get }
+    func availableEngine(for task: Assignment) -> Engine?
     var usesLocalFile: Bool { get }
     var referenceDatabase: URL { get }
     var guideFacts: [String: String] { get }
@@ -28,6 +29,8 @@ import MyteamCore
     func complete(_ run: Run, started: Date, result: RunResult)
     /// The running task read these owner messages itself.
     func absorb(_ ids: [UUID], into run: Run)
+    /// The member answered the owner's mid-task words; shown as a reply of its own.
+    func answerInterjection(_ text: String, by role: Role)
     /// The owner may still be talking to this member, so a task that has not started waits for the rest.
     func holdsLaunch(_ run: Run) -> Bool
 }

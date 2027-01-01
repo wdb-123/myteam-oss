@@ -22,7 +22,7 @@ extension AppStore {
         }
         return !assignments.isEmpty && assignments.allSatisfy { task in
             guard phoneMessage != nil || task.attachments == nil, let state = chatState(for: task),
-                  !state.needsFork, !state.isCached, status[state.engine] == "已登录" else { return false }
+                  !state.needsFork, !state.isCached, availableEngine(for: task) != nil else { return false }
             // A missing permission is settled in one prompt before the start.
             guard preflight(for: task)?.check.prompt == nil else { return false }
             return (try? context(for: state)) != nil
@@ -120,6 +120,11 @@ extension AppStore {
     func send() {
         chat.unreadTarget = nil
         guard !locked, plan == nil, routingJob == nil else { return }
+        if attachments.isEmpty, draftReferences.isEmpty, let query = RemoteDesktopMode.command(draft) {
+            draft = ""
+            toggleRemoteDesktop(query)
+            return
+        }
         if branchCommand != nil {
             warning = "请在 /branch 下选择一段对话和接手工具。"
             return
@@ -217,6 +222,12 @@ extension AppStore {
             }
         }
         let choice = chatModel
+        if let choice, !health(choice.engine).usable, live,
+           case .dispatch(let tasks) = workspace.plan(text, attachments: attachments, to: groupFilter, choice: choice),
+           tasks.count == 1 {
+            plan = Plan(text: text, assignments: tasks, references: references)
+            return
+        }
         guard canUse(choice) else { return }
         switch workspace.plan(text, attachments: attachments, to: groupFilter, choice: choice) {
             case .dispatch(let assignments) where live:

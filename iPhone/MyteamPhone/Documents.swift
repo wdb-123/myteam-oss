@@ -47,133 +47,202 @@ struct Avatar: View {
 }
 
 struct LibraryView: View {
-    @Environment(PhoneModel.self) private var model
-    @State private var literature = false
     @State private var search = ""
-    @State private var entries: [RemotePacket.Item] = []
-    @State private var after: String?
-    @State private var more = false
-    @State private var loading = false
-    @State private var failure = ""
-    @State private var retry = 0
-    @State private var refreshed = 0
-    @State private var folded: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("资料类型", selection: $literature) {
-                Text("报告与文件").tag(false)
-                Text("文献").tag(true)
-            }.pickerStyle(.segmented).padding(.horizontal).padding(.top, 10)
             HStack {
                 Image(systemName: "magnifyingglass").foregroundStyle(Color.fine)
-                TextField(literature ? "搜索论文、作者或 arXiv 编号" : "搜索报告、员工或日期", text: $search).submitLabel(.search)
+                TextField("搜索标题、作者或 arXiv 编号", text: $search).submitLabel(.search)
                     .onSubmit { UIApplication.shared.endTyping() }
                 if !search.isEmpty {
                     Button("清空", systemImage: "xmark.circle.fill") { search = "" }.labelStyle(.iconOnly)
                 }
             }.padding(11).background(Color.tan.opacity(0.30), in: RoundedRectangle(cornerRadius: 13))
-                .padding(.horizontal).padding(.top, 12)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        Text(search.isEmpty ? (literature ? "文献库" : "最近资料") : "搜索结果").font(.headline)
-                        Spacer()
-                        if !entries.isEmpty {
-                            Text("\(entries.count)\(more ? "+" : "") 份").font(.footnote).foregroundStyle(Color.fine)
-                        }
-                    }.padding(.top, 21).padding(.bottom, 5)
-                    if literature {
-                        ForEach(PhoneModel.paperGroups(entries)) { group in
-                            Section {
-                                if !folded.contains(group.id) {
-                                    rows(group.papers)
-                                }
-                            } header: {
-                                Button {
-                                    if !folded.insert(group.id).inserted { folded.remove(group.id) }
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: folded.contains(group.id) ? "chevron.right" : "chevron.down")
-                                            .font(.caption.bold()).frame(width: 15)
-                                        Text(group.id).font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        Text(String(group.papers.count)).monospacedDigit().font(.footnote)
-                                    }.foregroundStyle(Color.fine).frame(minHeight: 44).contentShape(Rectangle())
-                                }.buttonStyle(.plain)
-                            }
-                        }
-                    } else { rows(entries) }
-                    Group {
-                        if !model.online { Text("Mac 离线，只显示上次读取的资料。") }
-                        else if loading { ProgressView("正在读取资料…") }
-                        else if !failure.isEmpty {
-                            VStack { Text(failure); Button("重试") { retry += 1 } }
-                        } else if entries.isEmpty { Text(search.isEmpty ? (literature ? "暂无 PDF 或可下载的 arXiv 论文" : "暂无报告或文件") : "没有匹配的资料") }
-                        else if more { Button("查看更多") { after = entries.last?.id } }
-                    }.frame(maxWidth: .infinity).padding(.vertical, 28)
-                }.padding(.horizontal)
-            }.scrollDismissesKeyboard(.immediately).refreshable { after = nil; retry += 1 }
+                .padding(.horizontal).padding(.top, 10)
+            PaperLibrary(search: search)
         }
-        .onChange(of: literature) { search = ""; after = nil; entries = []; more = false; failure = "" }
-        .onChange(of: search) { after = nil; entries = []; folded.removeAll(); more = false }
-        .onChange(of: model.preview?.id) { old, current in
-            if literature, current == nil, old?.hasPrefix("paper-") == true { after = nil; retry += 1 }
-        }
-        .onChange(of: model.online) { after = nil }
-        .task(id: "\(literature)-\(model.online)-\(retry)-\(after ?? "")-\(search)") {
-            let force = refreshed != retry
-            refreshed = retry
-            if !literature, let cached = model.firstPage, after == nil, search.isEmpty || !model.online {
-                entries = (cached.items ?? []).filter { search.isEmpty || ($0.x + ($0.who ?? "") + $0.r).localizedCaseInsensitiveContains(search) }
-                more = cached.more == true
-                if !force && model.recent(cached) { loading = false; return }
-            }
-            guard model.online else { loading = false; return }
-            loading = true
-            failure = ""
-            do {
-                if !search.isEmpty && after == nil { try await Task.sleep(for: .milliseconds(350)) }
-                let initial = after == nil
-                if literature {
-                    let page = try await model.paperList(search, after: after)
-                    try Task.checkCancellation()
-                    var seen = Set(initial ? [] : entries.map(\.id))
-                    entries = (initial ? [] : entries) + page.items.filter { seen.insert($0.id).inserted }
-                    more = page.more
-                } else {
-                    let page = try await model.catalog(search, after: after)
-                    try Task.checkCancellation()
-                    entries = (initial ? [] : entries) + (page.items ?? [])
-                    more = page.more == true
+    }
+}
+
+/// One search box, then the papers on this iPhone and the Mac library grouped by topic.
+/// Tapping a row opens its Chinese 解读, else the PDF, else downloads it. The rest sits behind a long press.
+struct PaperLibrary: View {
+    @Environment(PhoneModel.self) private var model
+    let search: String
+    @State private var folded: Set<String> = []
+    @State private var syncing = false
+    @State private var failure = ""
+    @State private var retry = 0
+    @State private var removing: SavedPaper?
+
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private func matches(_ row: RemotePacket.Item) -> Bool {
+        query.isEmpty || [row.x, PhoneModel.plainTitle(row.x), row.paperAuthor ?? "", row.who ?? "", row.paperTopic ?? "",
+                          model.hasReading(row.id) ? "解读" : ""].joined(separator: " ").lowercased().contains(query)
+    }
+    private func row(for paper: SavedPaper) -> RemotePacket.Item {
+        if let known = model.catalogRow(paper.id) { return known }
+        var row = RemotePacket.Item(id: paper.id, r: paper.chinese ? "中文译本" : "阅读 PDF", who: paper.who, x: paper.title)
+        row.paperAuthor = paper.author
+        row.paperTopic = paper.topic
+        return row
+    }
+
+    var body: some View {
+        let saved = model.shelf.sorted { $0.saved > $1.saved }.map { (row(for: $0), $0) }.filter { matches($0.0) }
+        let local = Set(model.shelf.map(\.id))
+        let rest = model.paperCatalog.filter { !local.contains($0.id) && matches($0) && (model.online || model.savedReadings.contains($0.id)) }
+        let groups = Dictionary(grouping: rest) { $0.paperTopic ?? "未分类" }.sorted { $0.value.count > $1.value.count }
+        let shown = saved.count + rest.count
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if syncing {
+                    Text(model.paperCatalog.isEmpty ? "正在读取文献目录…" : "正在与 Mac 同步…").font(.footnote).foregroundStyle(Color.fine).padding(.top, 10)
                 }
-            } catch {
-                guard !Task.isCancelled else { return }
-                failure = error.localizedDescription
-            }
-            loading = false
+                section("已下载", count: saved.count) {
+                    ForEach(saved, id: \.0.id) { item in paperRow(item.0, local: item.1) }
+                }
+                ForEach(groups, id: \.key) { group in
+                    section(group.key, count: group.value.count) {
+                        ForEach(group.value, id: \.id) { paperRow($0, local: nil) }
+                    }
+                }
+                Group {
+                    if !failure.isEmpty && !syncing { VStack { Text(failure); Button("重试") { retry += 1 } } }
+                    else if !model.online { Text(shown > 0 ? "Mac 离线，只显示已下载的论文和读过的解读。" : "Mac 离线，还没有下载的论文。") }
+                    else if shown == 0 && !syncing { Text(query.isEmpty ? "Mac 文献库暂无可阅读的论文" : "没有匹配的论文") }
+                }.foregroundStyle(Color.fine).frame(maxWidth: .infinity).padding(.vertical, 28)
+                if shown > 0 {
+                    Text("点论文先看中文解读，没有解读时打开 PDF。长按可 AI 解读、下载、另存或移除。")
+                        .font(.footnote).foregroundStyle(Color.fine).padding(.bottom, 30)
+                }
+            }.padding(.horizontal)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .refreshable { retry += 1 }
+        .confirmationDialog("移除本地下载？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("移除", role: .destructive) { if let removing { model.removeSaved(removing.id) } }
+        } message: { Text("仅移除 iPhone 里这份文件，Mac 原件保留。") }
+        .task(id: "\(model.online)-\(retry)") {
+            guard model.online else { syncing = false; return }
+            syncing = true
+            failure = ""
+            do { try await model.refreshPaperCatalog() }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            syncing = false
         }
     }
 
-    private func rows(_ items: [RemotePacket.Item]) -> some View {
-        ForEach(items, id: \.id) { entry in
+    @ViewBuilder private func section<Rows: View>(_ name: String, count: Int, @ViewBuilder rows: () -> Rows) -> some View {
+        if count > 0 {
+            let open = !folded.contains(name) || !query.isEmpty
             Button {
-                UIApplication.shared.endTyping()
-                model.preview = .init(id: entry.id, title: entry.x)
+                if !folded.insert(name).inserted { folded.remove(name) }
             } label: {
-                HStack(spacing: 12) {
-                    if !literature { Avatar(id: entry.m ?? "", edge: 36, fallback: entry.avatar) }
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(entry.x).font(.body.weight(.medium)).lineSpacing(3).lineLimit(literature ? 3 : 2).multilineTextAlignment(.leading)
-                        Text([entry.paperAuthor ?? "", entry.who ?? "", literature ? (entry.r == "下载并阅读" ? "存到 Mac 并阅读" : "已存 Mac") : entry.r].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(Color.fine).multilineTextAlignment(.leading)
-                    }
+                HStack(spacing: 8) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption.bold()).frame(width: 15)
+                    Text(name).font(.subheadline.weight(.semibold))
                     Spacer()
-                    Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Color.fine)
-                }.padding(.vertical, 15).contentShape(Rectangle())
-            }.buttonStyle(.plain)
-            Divider().opacity(0.55).padding(.leading, literature ? 0 : 48)
+                    Text(String(count)).monospacedDigit().font(.footnote)
+                }.foregroundStyle(Color.fine).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).padding(.top, 8)
+            if open { rows() }
         }
+    }
+
+    private func open(_ row: RemotePacket.Item, local: SavedPaper?) {
+        UIApplication.shared.endTyping()
+        let ev = PhoneModel.paperEv(row.id)
+        if model.hasReading(row.id) || model.study(for: ev) != nil || local != nil {
+            model.preview = .init(id: row.id, title: row.x)
+        } else if model.downloading(row.id) == nil {
+            model.download(row)
+        }
+    }
+
+    private func meta(_ row: RemotePacket.Item, local: SavedPaper?) -> String {
+        if let error = model.downloadErrors[row.id], local == nil, !model.hasReading(row.id) {
+            return error.trimmingCharacters(in: CharacterSet(charactersIn: "。.")) + "，点按重试"
+        }
+        if let local {
+            return [local.chinese ? "中文译本" : row.paperAuthor, ByteCountFormatter.string(fromByteCount: Int64(local.size), countStyle: .file)]
+                .compactMap { $0 }.joined(separator: " · ")
+        }
+        return [row.paperAuthor, row.who == "Mac 文献库" ? nil : row.who].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func paperRow(_ row: RemotePacket.Item, local: SavedPaper?) -> some View {
+        let ev = PhoneModel.paperEv(row.id)
+        let reading = model.hasReading(row.id)
+        let writing = !row.id.hasPrefix("paper-zh-") && model.study(for: ev) != nil
+        let job = model.downloading(row.id)
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button { open(row, local: local) } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(PhoneModel.plainTitle(row.x)).font(.body.weight(.medium)).lineSpacing(3).lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                        HStack(spacing: 6) {
+                            if reading || writing {
+                                Text(writing ? "解读中" : "解读").font(.caption2.bold()).padding(.horizontal, 5).padding(.vertical, 1)
+                                    .foregroundStyle(writing ? Color.fine : Color.paper)
+                                    .background(writing ? Color.tan : Color.ink, in: RoundedRectangle(cornerRadius: 4))
+                            }
+                            Text(meta(row, local: local)).font(.footnote).foregroundStyle(Color.fine).lineLimit(1)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if let job {
+                    Button { model.cancelDownload(row.id) } label: { Ring(fraction: job.fraction, waiting: !job.started) }
+                        .buttonStyle(.plain).accessibilityLabel(job.started ? "下载中，点按取消" : "排队中，点按取消")
+                } else {
+                    Text(reading ? "阅读" : local != nil ? "打开" : model.downloadErrors[row.id] != nil ? "重试" : "下载")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.fine)
+                }
+            }.padding(.vertical, 13)
+            .contextMenu { menu(row, local: local, reading: reading, writing: writing) }
+            Divider().opacity(0.55)
+        }
+    }
+
+    @ViewBuilder private func menu(_ row: RemotePacket.Item, local: SavedPaper?, reading: Bool, writing: Bool) -> some View {
+        let chinese = row.id.hasPrefix("paper-zh-")
+        if reading { Button("看中文解读", systemImage: "doc.text") { model.preview = .init(id: row.id, title: row.x) } }
+        if writing { Button("看解读进度", systemImage: "hourglass") { model.preview = .init(id: row.id, title: row.x) } }
+        else if !chinese && model.online {
+            Button(reading ? "重新解读" : "AI 解读", systemImage: "sparkles") {
+                model.startReading(row, again: reading)
+                model.preview = .init(id: row.id, title: row.x)
+            }
+        }
+        if let local {
+            Button(reading ? "打开 PDF 原文" : "打开", systemImage: "doc.richtext") { model.preview = .init(id: local.id, title: local.title) }
+            ShareLink(item: PaperShelf.url(local.file), preview: SharePreview(PhoneModel.plainTitle(local.title))) {
+                Label("另存到 iPhone", systemImage: "square.and.arrow.up")
+            }
+            if model.online { Button("重新下载", systemImage: "arrow.clockwise") { model.download(row) } }
+            Button("移除下载", systemImage: "trash", role: .destructive) { removing = local }
+        } else if model.online && model.downloading(row.id) == nil {
+            Button("下载", systemImage: "arrow.down.circle") { model.download(row) }
+        }
+    }
+}
+
+private struct Ring: View {
+    let fraction: Double
+    let waiting: Bool
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.tan, lineWidth: 2.5)
+            if waiting {
+                ProgressView().controlSize(.mini)
+            } else {
+                Circle().trim(from: 0, to: max(0.03, fraction)).stroke(Color.ink, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            Image(systemName: "stop.fill").font(.system(size: 7)).foregroundStyle(Color.ink)
+        }.frame(width: 26, height: 26).frame(width: 44, height: 44).contentShape(Rectangle())
     }
 }
 

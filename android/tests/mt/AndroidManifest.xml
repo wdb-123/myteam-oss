@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="sale.myteam.android.mtcheck" android:versionCode="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
+    <application android:hasCode="true" android:allowBackup="false" android:label="Myteam local QA" android:testOnly="true"/>
+    <instrumentation android:name="sale.myteam.android.ReaderProbe" android:targetPackage="sale.myteam.android"/>
+</manifest>

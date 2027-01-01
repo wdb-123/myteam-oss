@@ -77,7 +77,7 @@ final class RemoteScreen: NSView {
         wantsLayer = true
     }
     required init?(coder: NSCoder) { nil }
-    override var acceptsFirstResponder: Bool { session.control }
+    override var acceptsFirstResponder: Bool { session.control || session.ownerTouched != nil }
 
     override func layout() {
         super.layout()
@@ -140,7 +140,14 @@ final class RemoteScreen: NSView {
         if let image, let dimensions { NSGraphicsContext.current?.cgContext.draw(image, in: area(dimensions)) }
     }
 
+    /// While the operator acts, the owner's first press takes the screen back instead of reaching the remote.
+    private func ownerTakesOver() -> Bool {
+        guard !session.control, let touched = session.ownerTouched else { return false }
+        touched()
+        return true
+    }
     private func pointer(_ event: NSEvent, press: UInt8 = 0, release: UInt8 = 0, wheel: UInt8 = 0) {
+        if press != 0 || wheel != 0, ownerTakesOver() { return }
         guard session.control, window?.isKeyWindow == true, let image = dimensions else { return }
         let rect = area(image), point = convert(event.locationInWindow, from: nil)
         guard rect.width > 0, rect.height > 0, rect.contains(point) || mask != 0 else { return }
@@ -170,6 +177,7 @@ final class RemoteScreen: NSView {
         }
     }
     override func keyDown(with event: NSEvent) {
+        if ownerTakesOver() { return }
         guard session.control else { return }
         if event.keyCode == 53 { session.releaseControl(); return }
         guard !event.modifierFlags.contains(.command) else { return }

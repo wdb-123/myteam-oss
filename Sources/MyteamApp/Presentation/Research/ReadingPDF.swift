@@ -26,7 +26,9 @@ struct ReadingMark: Identifiable, Codable {
     func connect(_ view: PDFView, notes: URL) {
         let center = NotificationCenter.default
         center.removeObserver(self)
+        let previous = page
         pdf = view
+        selection = ""; marks = []; highlights = []; error = nil
         folder = notes
         count = view.document?.pageCount ?? 0
         guard count > 0 else { error = "无法显示这份 PDF，请检查原件。"; return }
@@ -41,6 +43,7 @@ struct ReadingMark: Identifiable, Codable {
         }
         center.addObserver(self, selector: #selector(updatePage), name: .PDFViewPageChanged, object: view)
         center.addObserver(self, selector: #selector(updateSelection), name: .PDFViewSelectionChanged, object: view)
+        if previous > 1 { go(min(previous,count)) }
         updatePage()
         updateSelection()
     }

@@ -255,6 +255,11 @@ extension Workspace {
             routing = .init(directory: directory, topics: topics)
             remember(role, topics: topics)
         }
+        // A member that answered the owner's mid-task words only in its result: that answer is its own reply.
+        if live, run.assignment.branch == nil, let split = LiveInput.answer(in: text), !split.rest.isEmpty {
+            answerInterjection(split.answer, by: role)
+            text = split.rest
+        }
         roles[role]?.history.append(text)
         var reply = GroupEvent(kind: .report(role, text, nil), routing: routing, run: live ? run.id : nil, branchID: run.assignment.branch?.id)
         if decisions.count > previousDecisions {
@@ -297,6 +302,42 @@ extension Workspace {
         roles[role]?.current = next
         roles[role]?.pending = Array(queue.dropFirst())
         return next
+    }
+
+    /// The saved assignment belongs to one stopped run, never a later message with similar text.
+    package func retryTask(_ id: UUID, for role: Role) -> Assignment? {
+        guard live, let seat = roles[role], let task = seat.retry, !seat.isCached,
+              seat.current == nil, seat.pending.isEmpty, task.role == role,
+              let last = runs.last(where: { $0.employeeID == role.id }), last.id == id,
+              last.outcome == .stopped, last.reason != .owner, last.reason != .replaced,
+              last.instruction == task.instruction,
+              let dispatch = events.last(where: { $0.runs?.contains(id) == true }),
+              dispatch.automatic != true, dispatch.parent == nil, dispatch.routineOccurrence == nil else { return nil }
+        return task
+    }
+
+    /// On a retry only the default tool may be overridden, never the payload.
+    package func matchesRetry(_ id: UUID, task: Assignment) -> Bool {
+        guard let original = retryTask(id, for: task.role) else { return false }
+        if original == task { return true }
+        guard let choice = task.modelChoice else { return false }
+        return original.selecting(choice.engine) == task
+    }
+
+    package mutating func retryStopped(_ id: UUID, task: Assignment, skipping: [Int]) throws -> Run {
+        let role = task.role
+        guard matchesRetry(id, task: task),
+              case .dispatch(let checked) = plan(task.instruction, attachments: task.attachments ?? [], to: role, choice: task.modelChoice),
+              checked.count == 1, checked.first?.role == role else { throw ClientError("任务或项目已变化，请核对后重新发送。") }
+        var original = task
+        if !skipping.isEmpty { original.skipped = Array(Set((original.skipped ?? []) + skipping)).sorted() }
+        let run = Run(original)
+        roles[role]?.retry = nil
+        roles[role]?.current = run
+        roles[role]?.history.append("收到：" + original.instruction)
+        events.append(GroupEvent(kind: .user(original.instruction), sentAt: Date(), branchID: original.branch?.id))
+        events.append(GroupEvent(kind: .dispatch([original]), direct: true, runs: [run.id], branchID: original.branch?.id))
+        return run
     }
 
     /// Abort a whole role queue. Never replay a follow-up against unknown state.

@@ -24,6 +24,15 @@ public struct Assignment: Equatable, Sendable, Codable {
     public internal(set) var followups: [Followup]?
     /// The task the owner cut short to change direction. Its partial work stays in the project.
     public internal(set) var redirected: String?
+    /// A one-off owner choice never changes the employee or a branch's bound session.
+    package func selecting(_ engine: Engine) -> Assignment? {
+        guard branch == nil, web != true || engine.searchesWeb,
+              engine.supportsImages || attachments?.contains(where: \.visual) != true else { return nil }
+        var copy = self
+        copy.modelChoice = ModelChoice(engine: engine)
+        return copy
+    }
+
     public init(role: Role, instruction: String, attachments: [ChatAttachment] = [], references: [ConversationReference] = []) {
         self.role = role
         self.instruction = instruction

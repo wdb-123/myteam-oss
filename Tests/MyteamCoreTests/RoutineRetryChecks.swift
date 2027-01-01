@@ -84,7 +84,9 @@ import MyteamRoutines
     if let run = retried?.first { _ = hang.apply(to: &state, run: run, started: Date()) }
     let second = item(0)
     expect(second.retry == nil && second.tries == 2 && state.business?.routineNotices?.count == 1, "the failed retry becomes a notice")
-    expect(state.tickRoutines(at: first.retry!.addingTimeInterval(3_600))?.isEmpty != false && item(0).run == nil, "never a third automatic run")
+    // An hour later, but never past midnight: after 23:00 that would be a new day, when every daily task is due again.
+    let endOfDay = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))!.addingTimeInterval(-1)
+    expect(state.tickRoutines(at: min(first.retry!.addingTimeInterval(3_600), endOfDay))?.isEmpty != false && item(0).run == nil, "never a third automatic run")
 
     expect(fail(1, .failure(message: "", cancelled: true, stopNote: nil, engine: nil, files: nil, byOwner: true)), "the second task starts")
     expect(item(1).retry == nil && item(1).cause == .owner && state.projects.runs.last?.reason == .owner, "the member card's stop is never retried")

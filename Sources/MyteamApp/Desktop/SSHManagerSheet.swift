@@ -4,6 +4,7 @@ import MyteamCore
 struct SSHManagerSheet: View {
     let projects: [String]
     @Environment(\.dismiss) private var dismiss
+    private let standalone = StandaloneCage.shared
     @State private var shareMac = MacSSH.shared
     @State private var hosts: [ProjectSSH] = []
     @State private var draft = ProjectSSH()
@@ -33,15 +34,18 @@ struct SSHManagerSheet: View {
                 }.keyboardShortcut(.cancelAction)
             }
             if !editing {
-                Toggle("所有项目的员工共用 Mac SSH", isOn: Binding(get: { shareMac }, set: { enabled in
+                Toggle("全员共用 Mac SSH（含秘书和新项目）", isOn: Binding(get: { shareMac }, set: { enabled in
                     do {
                         try MacSSH.setShared(enabled)
                         shareMac = MacSSH.shared
                         notice = shareMac ? "新任务可直接使用 Mac SSH。" : "已关闭共用，已启动的远端任务继续运行。"
                     } catch { notice = error.localizedDescription }
                 }))
-                Text(shareMac ? "Codex、Claude · Cage 和 Cursor 可用 Mac 的 SSH 别名和地址直接读写、执行命令，范围包括工程外的文件。下方配置仅用于固定工程，移除配置不会阻止直接连接。" :
+                Text(shareMac ? "新任务自动接入，切换工具无需重新授权。即使本机项目只读，员工也能按远端账号的权限读写和执行命令，包括工程外的文件。下方配置仅用于固定工程，移除配置不会阻止直接连接。" :
                      "Codex、Claude · Cage 和 Cursor 可通过 Myteam 连接下方配置的项目主机。")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Toggle("自动接入独立 Cage Claude", isOn: Binding(get: { standalone.enabled }, set: { standalone.setEnabled($0) }))
+                Text(standalone.enabled ? standalone.status : "为 Cage 当前和后续账号接入共享项目记忆。开启全员 Mac SSH 后，独立窗口也可执行远程命令。")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -150,9 +154,6 @@ struct SSHManagerSheet: View {
                 Label(host.modeLabel, systemImage: "folder.badge.gearshape")
             } else if let file = host.developmentFile {
                 Label("远程开发 · 独立副本 " + file, systemImage: "chevron.left.forwardslash.chevron.right")
-            }
-            if ProjectSSH.cageConfig(host.project) == nil {
-                Text("Cage 需要单独安装此项目的桥接。").foregroundStyle(.orange)
             }
             if let last = try? String(contentsOf: host.receipt, encoding: .utf8) {
                 Text("最近操作 · \(last)").foregroundStyle(.secondary)

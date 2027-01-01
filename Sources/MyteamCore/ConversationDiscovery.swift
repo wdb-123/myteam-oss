@@ -123,7 +123,7 @@ package struct ConversationScope: Codable, Sendable {
         enum CodingKeys: String, CodingKey { case session, project, title, guide, updated, matched }
     }
 
-    private func keywords(_ text: String) -> [String] {
+    func keywords(_ text: String) -> [String] {
         let tokenizer = NLTokenizer(unit: .word)
         let sample = String(text.prefix(512)).lowercased()
         // Keep model identifiers intact and short project names even when

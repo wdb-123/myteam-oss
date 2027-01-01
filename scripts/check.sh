@@ -111,7 +111,7 @@ smoke_groups_for() {
       Sources/MyteamNavigation/*|Sources/MyteamChat/*|Sources/MyteamEmployees/*|Sources/MyteamExecution/*|Sources/MyteamProjects/*|\
       Sources/MyteamOperations/*|Sources/MyteamFixtures/*|Sources/MyteamConversations/*|Sources/MyteamSettings/*) add="modules" ;;
       Sources/MyteamMigration/*) add="modules scenario" ;;
-      Tests/MyteamCoreTests/DesktopChecks.swift|Tests/MyteamCoreTests/VaultChecks.swift|Tests/MyteamCoreTests/SSHChecks.swift|Tests/MyteamCoreTests/PreflightChecks.swift) add="desktop" ;;
+      Tests/MyteamCoreTests/DesktopChecks.swift|Tests/MyteamCoreTests/RemoteOperatorChecks.swift|Tests/MyteamCoreTests/VaultChecks.swift|Tests/MyteamCoreTests/SSHChecks.swift|Tests/MyteamCoreTests/PreflightChecks.swift) add="desktop" ;;
       Sources/MyteamCore/ProjectSSH.swift|Sources/MyteamCore/RemoteDevelopment.swift|scripts/cage-memory/*.py) add="desktop agents memory" ;;
       Tests/MyteamCoreTests/WriteLockChecks.swift|Tests/MyteamCoreTests/LayerChecks.swift) add="persistence modules" ;;
       Tests/MyteamCoreTests/TeamChecks.swift|Tests/MyteamCoreTests/TeamSwitchChecks.swift|Tests/MyteamCoreTests/TransferChecks.swift|\

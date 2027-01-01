@@ -107,8 +107,9 @@ final class PageCanvas: NSView {
                 field.allowsEditingTextAttributes = true
                 field.attributedStringValue = text
                 let start = col < starts.count ? starts[col] : cursor, width = col < widths.count ? widths[col] : 0
-                field.frame = CGRect(x: point.x + start + padding, y: point.y + (row.table == nil ? 0 : 7),
-                                     width: max(1, width - padding * 2), height: frame.height - (row.table == nil ? 0 : 14))
+                let inset = row.table == nil ? 0 : ChatPage.cellPadding
+                field.frame = CGRect(x: point.x + start + padding, y: point.y + inset,
+                                     width: max(1, width - padding * 2), height: frame.height - inset * 2)
                 parent.addSubview(field)
                 return field
             }
@@ -118,12 +119,12 @@ final class PageCanvas: NSView {
     override func draw(_ dirtyRect: NSRect) {
         guard let page, bounds.width > 0 else { return }
         let layout = page.layout(width: bounds.width)
-        NSColor(Palette.ink.opacity(0.18)).setFill()
+        let line = NSColor(Palette.ink.opacity(0.12)), heading = NSColor(Palette.ink.opacity(0.3)), bar = NSColor(Palette.ink.opacity(0.18))
         for i in page.rows.indices where dirtyRect.intersects(layout.frames[i]) {
             let frame = layout.frames[i]
             let row = page.rows[i]
-            if row.divider { NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill() }
-            if row.quote { NSRect(x: frame.minX - 18, y: frame.minY, width: 3, height: frame.height).fill() }
+            if row.divider { (row.header ? heading : row.table != nil ? line : bar).setFill(); NSRect(x: frame.minX, y: frame.maxY - 1, width: frame.width, height: 1).fill() }
+            if row.quote { bar.setFill(); NSRect(x: frame.minX - 18, y: frame.minY, width: 3, height: frame.height).fill() }
         }
     }
 }

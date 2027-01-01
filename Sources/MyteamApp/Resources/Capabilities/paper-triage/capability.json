@@ -1,0 +1,16 @@
+{
+  "id": "paper-triage",
+  "name": "论文速读",
+  "duty": "算法研究",
+  "purpose": "速读一篇科研论文，结合用户目标判断是否值得精读、哪张图表最关键、什么证据会改变判断。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "速读论文",
+    "论文初筛"
+  ],
+  "needs": [],
+  "example": "速读论文，哪些结论值得精读？"
+}

@@ -27,8 +27,26 @@ extension AppStore {
         }
     }
 
+    func retryReply(_ id: UUID, role: Role) {
+        guard live, !locked, plan == nil, let task = workspace.retryTask(id, for: role) else { return }
+        if availableEngine(for: task) != nil, canSendDirectly([task]), canUse(task.modelChoice, files: task.attachments ?? []),
+           canUseProject([task]) { runRetry(id, task, skipping: []) }
+        else {
+            var retry = Plan(text: task.instruction, assignments: [task], moved: true, references: task.references ?? [])
+            retry.retryID = id
+            plan = retry
+        }
+    }
+
+    private func runRetry(_ id: UUID, _ task: Assignment, skipping: [Int]) {
+        do {
+            let next = try commit { try $0.projects.retryStopped(id, task: task, skipping: skipping) }
+            start([next])
+        } catch { warning = error.localizedDescription }
+    }
+
     func confirm(_ proposed: Plan) {
-        guard !locked, live, proposed.id == plan?.id else { return }
+        guard !locked, live, proposed.id == plan?.id, proposed.assignments == plan?.assignments else { return }
         if let original = proposed.sourceDraft, proposed.personal == nil,
            draft != original || groupFilter != nil || !attachments.isEmpty || !draftReferences.isEmpty {
             plan = nil
@@ -44,15 +62,19 @@ extension AppStore {
             }
         }
         let choice = proposed.assignments.first?.modelChoice
-        guard canUse(choice), canUseProject(proposed.assignments),
+        guard canUse(choice, files: proposed.assignments.first?.attachments ?? []), canUseProject(proposed.assignments),
               proposed.matches(workspace, selected: groupFilter, attachments: attachments, references: draftReferences),
               proposed.assignments.allSatisfy({ item in
                   guard let state = chatState(for: item) else { return false }
                   return (try? context(for: state)) != nil
               }),
-              proposed.assignments.allSatisfy({ status[chatState(for: $0)?.engine ?? .codex] == "已登录" }) else { return }
+              proposed.assignments.allSatisfy({ availableEngine(for: $0) != nil }) else { return }
         let skipped = leftOut
         plan = nil
+        if let id = proposed.retryID, let task = proposed.assignments.first {
+            runRetry(id, task, skipping: skipped[task.role.id] ?? [])
+            return
+        }
         if proposed.moved, let task = proposed.assignments.first { hand(task, skipping: skipped, references: proposed.references) }
         else if proposed.focus == nil { dispatch(proposed.text, skipping: skipped, choice: choice, personal: proposed.personal) } else { dispatch(proposed, skipping: skipped) }
     }

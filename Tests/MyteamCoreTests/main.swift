@@ -525,6 +525,7 @@ let smokeGroups: [SmokeGroup] = [
     },
     SmokeGroup("desktop", "remote desktop, device credentials") {
         try checkDesktop()
+        try await checkRemoteOperator()
         try checkFreefall()
         try checkProjectSSH()
         try checkVault()

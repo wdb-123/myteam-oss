@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Create the local code-signing certificate that build-app.sh uses, once per Mac.
-# A stable signature lets macOS keep "Always Allow" keychain answers across Myteam builds.
+# Create the local code-signing certificate that build-app.sh falls back to, once per Mac.
+# Its stable signature keeps privacy permissions across Myteam builds. It has no Team ID, so the
+# login keychain still asks again after each build; build-app.sh prefers an Apple Development
+# identity (Xcode → Settings → Accounts, any free Apple account) when this Mac has one.
 set -euo pipefail
 name="Myteam Local Signing"
 keychain="$HOME/Library/Keychains/login.keychain-db"

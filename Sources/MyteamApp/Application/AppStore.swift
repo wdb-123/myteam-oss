@@ -23,6 +23,7 @@ typealias DemoStore = AppStore
 /// composes the feature sub-stores (chat, employees, projects, routines...).
 @MainActor @Observable
 final class AppStore {
+    let paperTranslations = PaperTranslations()
     let balances = PlanBalances()
     var codexQuotaError: String?
     let chat = ChatSession()
@@ -58,6 +59,8 @@ final class AppStore {
     var canEditTeam: Bool { live && !locked }
     var warning: String?
     let navigation = WorkspaceRouter()
+    /// `/desktop`: a paired computer's live screen with the local operator model. Window-wide while open.
+    var remoteDesktop: RemoteDesktopMode?
     @ObservationIgnored let classicRails = ClassicRailState()
     @ObservationIgnored var searchHome = FileManager.default.homeDirectoryForCurrentUser
 
@@ -188,7 +191,9 @@ final class AppStore {
             // that cheap directory synchronously so `/find` can render at once;
             // the slower transcript refresh belongs to the store, not a window.
             loadCatalog()
-            MemoryInterface.install(from: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/\(MemoryInterface.program)"))
+            if MemoryInterface.install(from: Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/\(MemoryInterface.program)")) {
+                StandaloneCage.shared.start()
+            }
             showSetup = live && !locked && !setupConfirmed
             // Keep indexing even when the last window closes. Never run for
             // previews, temporary workspaces, or stand-alone helper processes.
@@ -339,6 +344,12 @@ extension AppStore: ExecutionHost {
     func absorb(_ ids: [UUID], into run: Run) {
         let previous = snapshot()
         guard workspace.absorb(ids, into: run.id, of: run.assignment.role) else { return }
+        if !save() { restore(previous) }
+    }
+
+    func answerInterjection(_ text: String, by role: Role) {
+        let previous = snapshot()
+        workspace.answerInterjection(text, by: role)
         if !save() { restore(previous) }
     }
 

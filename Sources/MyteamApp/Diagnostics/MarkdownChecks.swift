@@ -40,14 +40,18 @@ extension LaunchMyteam {
               case .text(let end,_) = media.blocks[3].content, String(end.characters) == "附录",
               media.reportCharts.isEmpty else { fatalError("Report media order") }
         let widths = ReplyTable.sizes(cells, available:420, fontSize:15)
-        precondition(widths.count == 2 && widths.reduce(0,+) < 420, "A report table hugs its content")
+        precondition(widths.count == 2 && abs(widths.reduce(0,+) - 420) < 1, "A report table spans the reading width: \(widths)")
         // The two tables from a real report: short cells stay together on a wide page.
         let models = [["项目","Q-VLA","W-WAM"],["主干模型","Qwen3-VL-8B","Wan2.2-TI2V-5B"],["动作专家","638M","638M"],
                       ["训练阶段预测未来画面","否","是"],["推理阶段生成未来画面","否","否"]].map { $0.map { AttributedString($0) } }
         let scores = [["测试","VLA","WAM"],["标准实机任务","72%","78%"],["存在干扰物的实机任务","26.67%","40%"]].map { $0.map { AttributedString($0) } }
         for table in [models, scores] {
+            // A small table spans the page; every column gets its content width plus an equal share.
             let fit = ReplyTable.sizes(table, available:960, fontSize:15)
-            precondition(fit.reduce(0,+) < 600 && fit.allSatisfy { $0 <= 260 }, "Report table columns follow their content, not the page width")
+            let wider = ReplyTable.sizes(table, available:1_200, fontSize:15)
+            let share = 240 / CGFloat(fit.count)
+            precondition(abs(fit.reduce(0,+) - 960) < 1 && zip(fit,wider).allSatisfy { abs($1 - $0 - share) < 0.5 },
+                         "A small report table spans the page with equal spare room: \(fit)")
         }
         precondition(ReplyTable.sizes(cells,available:100,fontSize:15).reduce(0,+) >= 128)
         // Long prose fills the reading width before it wraps; the short column keeps its width.
@@ -232,7 +236,8 @@ extension LaunchMyteam {
         }
         // Chat tables size columns by content instead of splitting the row evenly.
         let short = [NSAttributedString(string: "Qx"), NSAttributedString(string: "0.012")]
-        precondition(ChatPage.columns([short, short], available: 700).reduce(0, +) < 200, "Chat table hugs its content")
+        let spread = ChatPage.columns([short, short], available: 700)
+        precondition(abs(spread.reduce(0, +) - 700) <= 2 && spread.allSatisfy { $0 > 300 }, "A chat table spans the reading width: \(spread)")
         precondition(ChatPage.columns([[NSAttributedString(string: String(repeating: "长文本", count: 80))]], available: 300).map { abs($0 - 300) <= 1 } == [true],
                      "Long table text wraps within the chat width")
         print("PASS: CJK code alignment, fixed line height, horizontal scroll, copy, Mermaid layout and compact tables")

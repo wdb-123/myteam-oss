@@ -1,0 +1,16 @@
+{
+  "id": "paper-guide",
+  "name": "论文 AI 带读",
+  "duty": "算法研究",
+  "purpose": "AI 带读当前论文的页、选段或局部截图，循序讲解公式、方法图和实验，回答读者追问。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "带读论文",
+    "论文带读"
+  ],
+  "needs": [],
+  "example": "带读论文，解释选中公式的含义。"
+}

@@ -378,6 +378,21 @@ import Observation
         buttons = mask
         send(RemoteInput.pointer(x: x, y: y, mask: mask))
     }
+    /// Set while the remote operator runs. The owner's first click or key on the view calls it.
+    @ObservationIgnored var ownerTouched: (() -> Void)?
+    /// The operator writes only while the channel allows control and the owner is not controlling.
+    var operatorMayAct: Bool { frame != nil && mayControl && !control && ssh?.isRunning == true }
+    var operatorBlocker: String? {
+        if frame == nil || ssh?.isRunning != true { return "远程画面还没连上。连上后点「继续让 AI 做」。" }
+        if !mayControl { return "远端只允许查看，AI 不能操作。请用配对直连，并确认远端装了 libXtst。" }
+        if control { return "你正在操作远程电脑。交还后点「继续让 AI 做」。" }
+        return nil
+    }
+    func operatorSend(_ data: Data) -> Bool {
+        guard operatorMayAct else { return false }
+        send(data)
+        return true
+    }
     private func send(_ data: Data) {
         guard let writer, let ssh else { return }
         output.async { if ssh.isRunning { try? writer.write(contentsOf: data) } }

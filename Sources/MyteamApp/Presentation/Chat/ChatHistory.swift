@@ -27,6 +27,17 @@ enum ChatHistory {
         }
     }
 
+    /// A label before the first row of each day; nil where the day continues or is unknown.
+    static func dayDividers(_ dates: [Date?], now: Date = Date()) -> [String?] {
+        var last: Date?
+        return dates.map { date in
+            guard let date else { return nil }
+            defer { last = date }
+            if let last, Calendar.current.isDate(last, inSameDayAs: date) { return nil }
+            return AppStore.chatDay(date, now: now)
+        }
+    }
+
     struct Row: Identifiable {
         let event: GroupEvent
         var id: UUID { event.id }

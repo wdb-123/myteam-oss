@@ -329,11 +329,8 @@ private struct RemoteSection: View {
                 Button("允许") { remote.approve(phone) }
             } else {
                 if remote.mayView(phone) && !CGPreflightScreenCaptureAccess() {
-                    Button("开启屏幕录制") {
-                        if !CGRequestScreenCaptureAccess(), let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
+                    Button("开启屏幕录制") { remote.promptCapture() }
+                        .help("手机要看 Mac 画面，需要在「隐私与安全性 → 屏幕与系统音频录制」允许 Myteam。允许后可能要重新打开 Myteam。")
                 }
                 Toggle("允许查看桌面", isOn: Binding(get: { remote.mayView(phone) },
                     set: { remote.allowDisplay($0, for: phone) }))

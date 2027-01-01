@@ -5,6 +5,19 @@ import MyteamCore
 @MainActor func checkMemberRecall() throws {
     let root = try makeDatabaseTestFolder()
     defer { try? FileManager.default.removeItem(at: root) }
+    let phone = root.appendingPathComponent("phone.json"), mac = root.appendingPathComponent("mac.json")
+    let active = InstallationMemory.inspect(phone: phone, mac: mac) { args in
+        if args.first == "list" {
+            return Data(#"{"result":{"devices":[{"identifier":"12345678-1234-1234-1234-123456789ABC","hardwareProperties":{"deviceType":"iPhone"},"connectionProperties":{"pairingState":"paired","transportType":"wired"}}]}}"#.utf8)
+        }
+        return Data(#"{"result":{"apps":[{"name":"Myteam","bundleIdentifier":"sale.myteam.phone.dev","version":"2.3.4","bundleVersion":"123"},{"name":"Myteam","bundleIdentifier":"sale.myteam.phonefake","version":"1.0","bundleVersion":"1"}]}}"#.utf8)
+    }
+    precondition(active.contains("2.3.4（123）") && !active.contains("phone.dev"), active)
+    let offline = InstallationMemory.inspect(phone: phone, mac: mac) { _ in throw CocoaError(.fileReadUnknown) }
+    precondition(offline.contains("当前实装未知") && offline.contains("历史核验 2.3.4"), offline)
+    precondition(InstallationMemory.history(["query":"iPhone"], mac: mac, phone: phone).contains("2.3.4"))
+    precondition(InstallationMemory.history(["query":"财报"], mac: mac, phone: phone).isEmpty)
+
     var team = Workspace(live: true)
     var form = EmployeeForm()
     form.name = "研发-查"; form.job = "研发"; form.directory = "/test/recall"

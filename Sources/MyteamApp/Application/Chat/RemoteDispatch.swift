@@ -11,7 +11,26 @@ extension DemoStore {
         }
     }
 
-    func remoteDispatch(_ text: String, to member: String, choice: ModelChoice? = nil, files: [ChatFile] = []) throws -> (Role, [Run]) {
+    func remoteRetry(_ run: String?, member: String) throws -> (Role, [Run]) {
+        guard live, !locked, plan == nil, let id = UUID(uuidString: run ?? ""),
+              let role = active.first(where: { $0.id == member }),
+              let task = workspace.retryTask(id, for: role) else {
+            throw ClientError("任务状态已变化，请刷新对话。")
+        }
+        try ChatAttachment.validate(task.attachments ?? [])
+        guard canSendDirectly([task], phoneMessage: task.instruction) else {
+            throw ClientError("请先在 Mac 上确认项目、工具登录和权限。")
+        }
+        if usesLocalFile, task.modelChoice?.engine == .cursor,
+           let directory = workspace.roles[role]?.directory, !isTrusted(directory) {
+            throw ClientError("请先在 Mac 上允许 Cursor 访问原项目。")
+        }
+        let next = try commit { try $0.projects.retryStopped(id, task: task, skipping: []) }
+        start([next])
+        return (role, [next])
+    }
+
+    func remoteDispatch(_ text: String, to member: String, choice: ModelChoice? = nil, files: [ChatFile] = [], studyContext: String? = nil) throws -> (Role, [Run]) {
         guard live, !locked else { throw ClientError("Mac 上的 Myteam 现在不能接任务。") }
         guard let role = active.first(where: { $0.id == member }) else { throw ClientError("这位员工不在岗，请刷新名单后重选。") }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -30,7 +49,7 @@ extension DemoStore {
                 throw ClientError("请先在 Mac 上允许 Cursor 访问 \(role.title) 的项目。")
             }
             let runs = try commit(adding: files) {
-                $0.projects.submit(task.instruction, attachments: refs, to: role, choice: choice ?? task.modelChoice)
+                $0.projects.submit(task.instruction, attachments: refs, to: role, context: studyContext, choice: choice ?? task.modelChoice)
             }
             // A busy member keeps the words (as 补充, or queued): offer them to the running task, and tell the phone they arrived.
             guard !runs.isEmpty || workspace.roles[role]?.current != nil else { throw ClientError("没能交给 \(role.title)，请回 Mac 上看一下。") }
@@ -134,8 +153,10 @@ extension DemoStore {
                 || (event.run != nil && reportEntries.contains { $0.id == event.run && $0.isReport })
             let media = remoteMediaSources(event).map(\.media)
             let excerpt = full.count > 6000 ? String(full.prefix(6000)) + "…" : full
-            return .init(id: id, r: "m", m: role.id, who: owner.title, x: excerpt,
+            var item = RemotePacket.Item(id: id, r: "m", m: role.id, who: owner.title, x: excerpt,
                                         avatar: owner.index, document: report ? "event-" + id : nil, media: media.isEmpty ? nil : media)
+            item.retryRun = event.run.flatMap { workspace.retryTask($0, for: role) == nil ? nil : $0.uuidString } ?? ""
+            return item
         case .dispatch(let tasks):
             // 在某位员工的对话里，「分给了谁」是多余的；群聊里才需要。
             guard group, !tasks.isEmpty else { return nil }

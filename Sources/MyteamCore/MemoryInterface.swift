@@ -14,6 +14,7 @@ public final class MemoryInterface {
     @discardableResult public static func install(from source: URL, to target: URL = installed) -> Bool {
         let fm = FileManager.default
         guard fm.isExecutableFile(atPath: source.path) else { return false }
+        if target == installed { InstallationMemory.recordMacLaunch() }
         if fm.contentsEqual(atPath: source.path, andPath: target.path) { return true }
         let fresh = target.deletingLastPathComponent().appendingPathComponent(".\(program)-\(UUID().uuidString)")
         do {
@@ -31,6 +32,7 @@ public final class MemoryInterface {
     private let database: URL
     private let sshProject: String?
     private let explicitProject: Bool
+    private let cageRoot: String?
     private var shareMac: Bool {
         explicitProject && database == Self.teamFile && sshProject.map(MacSSH.enabled) == true
     }
@@ -47,7 +49,8 @@ public final class MemoryInterface {
     private let routineChanges: URL?
     public init(engine: Engine, database: URL, quiet: Bool = false, references: Set<String> = [], history: ToolHistory = .shared,
                 recall: URL? = nil, proposals: URL? = nil, sshProject: String? = nil, explicitProject: Bool = false, projectRoots: Set<String> = [], desktopPort: String? = nil, imageSSH: Bool = false,
-                routines: URL? = nil, routineChanges: URL? = nil) {
+                routines: URL? = nil, routineChanges: URL? = nil, cageRoot: String? = nil) {
+        self.cageRoot = engine == .claude && explicitProject && cageRoot == sshProject ? cageRoot : nil
         self.desktopPort = desktopPort
         macProjects = projectRoots.isEmpty ? nil : MacProjectFiles(roots: projectRoots, imageSSH: imageSSH && database == Self.teamFile)
         self.explicitProject = explicitProject
@@ -109,7 +112,8 @@ public final class MemoryInterface {
                 } else if let sshProject, name == "myteam_ssh" {
                     text = try ProjectSSH.call(input, project: sshProject, engine: engine, shareMac: shareMac)
                 } else if let recall, name == "myteam_recall" {
-                    text = try recall.search(input)
+                    let fresh = input["handoff"] == nil && input["tokenDays"] == nil ? freshNotes(recall) : []
+                    text = try recall.search(input, fresh: fresh)
                 } else if recall != nil, name == "myteam_propose" {
                     text = try propose(input)
                 } else if !references.isEmpty {
@@ -125,7 +129,9 @@ public final class MemoryInterface {
                 default: throw ClientError("没有这个工具。")
                 }
                 }
-                return result(["content": [["type": "text", "text": text]], "isError": false])
+                let history = name == "myteam_recall" && database == Self.teamFile
+                    ? InstallationMemory.history(input) : ""
+                return result(["content": [["type": "text", "text": history + text]], "isError": false])
             } catch { return result(["content": [["type": "text", "text": error.localizedDescription]], "isError": true]) }
         default: return encode(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"]])
         }
@@ -249,10 +255,41 @@ public final class MemoryInterface {
 
     private struct Row: Encodable { let date, kind, from, text: String }
 
+    // The Mac bridge already matched this exact root against Cage's live mounts.
+    // A new project can start its own notes before an employee is bound to it.
+    private func memoryProject(_ value: Any?, store: Store) throws -> String {
+        guard let root = cageRoot else { return try store.project(value) }
+        guard value as? String == root, EmployeeAccess.canGrant(in: root) else {
+            throw ClientError("独立 Cage 会话只能使用当前共享项目。")
+        }
+        return root
+    }
+
+    private func freshNotes(_ snapshot: MemberRecall) -> [MemberRecall.Item] {
+        guard let project = snapshot.directProject, !project.isEmpty,
+              let after = snapshot.directAfter, let store = try? Store(database, readOnly: true) else { return [] }
+        var items = [MemberRecall.Item]()
+        do {
+            try store.read("""
+                SELECT o.id,o.kind,o.body,o.tool,o.created FROM outside_memories o
+                LEFT JOIN memory_marks m ON m.seq=o.seq
+                WHERE o.project=?1 AND o.id>CAST(?2 AS INTEGER) AND o.hidden=0
+                  AND (m.seq IS NULL OR (m.retired=0 AND m.readers='[]'))
+                ORDER BY o.id DESC LIMIT 300
+                """, [project, String(after)]) { row in
+                guard let id = Int(row[0] ?? ""), id > 0, id < Int.max / 2, let kind = ProjectMemory.Kind(rawValue: row[1] ?? ""),
+                      ProjectMemory.Kind.written.contains(kind), let body = row[2], let tool = row[3] else { return }
+                items.append(.init(id: Int.max / 2 + id, date: Self.day(row[4]), kind: kind.rawValue,
+                                   from: "直接对话 · " + tool, scope: "本项目", text: body))
+            }
+        } catch { return [] }
+        return items
+    }
+
     private func recall(_ input: [String: Any]) throws -> String {
         let store = try Store(database, readOnly: true)
         try store.read("BEGIN")
-        let project = try store.project(input["project"])
+        let project = try memoryProject(input["project"], store: store)
         let query = (input["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         var rows: [Row] = [], bytes = 0, total = 0
         try store.read("""
@@ -317,7 +354,7 @@ public final class MemoryInterface {
 
     private func remember(_ input: [String: Any]) throws -> String {
         let store = try Store(database)
-        let project = try store.project(input["project"])
+        let project = try memoryProject(input["project"], store: store)
         guard let kind = ProjectMemory.Kind(rawValue: input["kind"] as? String ?? ""), ProjectMemory.Kind.written.contains(kind) else { throw ClientError("类型只能是 决策、约定、进度、待办。") }
         guard let text = MemoryNotes.clean((input["text"] as? String ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")) else {
             throw ClientError("没有记录：内容为空，或像是密码、密钥。")
@@ -330,7 +367,7 @@ public final class MemoryInterface {
 
     private func conversation(_ input: [String: Any]) throws -> String {
         let store = try Store(database, readOnly: true)
-        let project = try store.project(input["project"])
+        let project = try memoryProject(input["project"], store: store)
         let (team, members) = try store.team(in: project)
         let wanted = (input["member"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "@＠ "))
         let query = (input["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -412,13 +449,43 @@ public final class MemoryInterface {
             }
         }
 
+        // Codex often works outside the main checkout. Match only a two-way
+        // Git registration under an already known project. Never run repository code.
+        private func linkedProject(_ folder: String, known: Set<String>) -> String? {
+            var directory = URL(fileURLWithPath: folder, isDirectory: true)
+            func line(_ file: URL) -> String? {
+                guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey]),
+                      info.isRegularFile == true, info.isSymbolicLink != true, (info.fileSize ?? 4097) <= 4096 else { return nil }
+                return try? String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .newlines)
+            }
+            while directory.path != "/" {
+                let file = directory.appendingPathComponent(".git")
+                if FileManager.default.fileExists(atPath: file.path) {
+                    guard let pointer = line(file), pointer.hasPrefix("gitdir: /") else { return nil }
+                    let admin = URL(fileURLWithPath: String(pointer.dropFirst(8)), isDirectory: true)
+                    let git = admin.deletingLastPathComponent().deletingLastPathComponent()
+                    let main = git.deletingLastPathComponent().path
+                    guard known.contains(main), git.lastPathComponent == ".git",
+                          admin.deletingLastPathComponent().lastPathComponent == "worktrees",
+                          admin.resolvingSymlinksInPath().path == admin.path,
+                          line(admin.appendingPathComponent("commondir")) == "../..",
+                          line(admin.appendingPathComponent("gitdir")) == file.path else { return nil }
+                    return main
+                }
+                if known.contains(directory.path) && directory.path != folder { return nil }
+                directory.deleteLastPathComponent()
+            }
+            return nil
+        }
+
         /// The team's project that is, or contains, the given folder. Other projects are never named.
         func project(_ value: Any?) throws -> String {
             guard let path = value as? String, path.hasPrefix("/") else { throw ClientError("project 需要是项目文件夹的绝对路径。") }
             let folder = URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().standardizedFileURL.path
             var known: [String] = []
             try read("SELECT directory FROM employees WHERE directory IS NOT NULL UNION SELECT project FROM project_memories UNION SELECT project FROM outside_memories UNION SELECT json_extract(data,'$.folder') FROM tool_sessions WHERE json_valid(data) AND json_extract(data,'$.folder') IS NOT NULL") { known.append($0[0] ?? "") }
-            guard let found = known.filter({ $0.count > 1 && (folder == $0 || folder.hasPrefix($0 + "/")) }).max(by: { $0.count < $1.count }) else {
+            if let main = linkedProject(folder, known: Set(known)) { return main }
+            guard let found = known.filter({ $0.count > 1 && ($0 != URL.homeDirectory.path || folder == $0) && (folder == $0 || folder.hasPrefix($0 + "/")) }).max(by: { $0.count < $1.count }) else {
                 throw ClientError("这个文件夹还没有绑定到 Myteam 的成员，没有共享记忆。")
             }
             return found

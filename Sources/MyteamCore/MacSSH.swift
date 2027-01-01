@@ -22,7 +22,17 @@ public struct MacSSH: Sendable {
     }
 
     static func enabled(_ project: String) -> Bool {
-        shared && EmployeeAccess.canGrant(in: project)
+        shared && (EmployeeAccess.canGrant(in: project) || project == CageRuntime.chatURL.path)
+    }
+
+    // The Mac grant applies to employee work, including secretary conversations.
+    // Internal calls also use the secretary role for translation, routing and review.
+    package static func allowsTask(_ task: Assignment, conversation: Bool, access: EmployeeAccess,
+                                   shared: Bool, projectGrant: Bool, summary: Bool, live: Bool) -> Bool {
+        guard live, !summary, task.readOnly != true else { return false }
+        if task.role == .secretary { return conversation && shared }
+        if shared { return true }
+        return projectGrant && access == .workspaceWrite
     }
 
     public static func aliases(in config: String) -> [String] {
@@ -47,6 +57,7 @@ public struct MacSSH: Sendable {
         let config = (try? String(contentsOf: URL.homeDirectory.appendingPathComponent(".ssh/config"), encoding: .utf8)) ?? ""
         let names = aliases(in: config)
         return """
+        \(InstallationMemory.hint)
         已共用 Mac SSH。id 可直接填 SSH 别名或 user@host[:port]，无需预登记。先 inspect 核对主机和 GPU，再用 exec 读写文件和执行命令。默认从登录目录开始，用 cd 指定工程。支持 start/jobs/logs/takeover/stop，交接时沿用原 id。下列别名未探测在线状态，未列出的已知地址也可用。
         \(names.joined(separator: " · "))
         """

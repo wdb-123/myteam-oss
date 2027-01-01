@@ -49,7 +49,7 @@ import MyteamCore
         previewOnly = false
     }
 
-    func request(_ device: String, viewerID: String?, highResolution: Bool, respond: @escaping @MainActor (Data?, String?) async -> Void) {
+    func request(_ device: String, viewerID: String?, highResolution: Bool, jpeg: Bool = false, respond: @escaping @MainActor (Data?, String?) async -> Void) {
         if video != nil || target != device || self.viewerID != viewerID { stop() }
         self.viewerID = viewerID
         target = device
@@ -62,7 +62,7 @@ import MyteamCore
         worker = Task { [weak self] in
             guard let self else { return }
             do {
-                let data = try await self.frame(device, highResolution: highResolution)
+                let data = try await self.frame(device, highResolution: highResolution, jpeg: jpeg)
                 if !Task.isCancelled { await respond(data, nil) }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -73,23 +73,23 @@ import MyteamCore
         }
     }
 
-    private func frame(_ device: String, highResolution: Bool) async throws -> Data {
+    static let noCapture = "Mac 未开启屏幕录制权限，请在 Mac 上允许 Myteam 录制屏幕。"
+
+    private func frame(_ device: String, highResolution: Bool, jpeg: Bool) async throws -> Data {
         if device == "mac" {
-            guard CGPreflightScreenCaptureAccess() else {
-                throw ClientError("请在 Mac 系统设置的「隐私与安全性 → 屏幕与系统音频录制」里允许 Myteam。")
-            }
+            guard CGPreflightScreenCaptureAccess() else { throw ClientError(Self.noCapture) }
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let screen = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
                 throw ClientError("Mac 主屏幕暂不可用。")
             }
             let config = SCStreamConfiguration()
             let nativeWidth = CGDisplayCopyDisplayMode(screen.displayID)?.pixelWidth ?? screen.width
-            config.width = highResolution ? min(2400, nativeWidth) : min(1280, screen.width)
+            config.width = highResolution && !jpeg ? min(2400, nativeWidth) : min(1280, nativeWidth)
             config.height = config.width * screen.height / max(1, screen.width)
             config.showsCursor = true
             let filter = SCContentFilter(display: screen, excludingWindows: [])
             let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-            return try await Task.detached { try Self.compress(CIImage(cgImage: image), hd: highResolution) }.value
+            return try await Task.detached { try Self.compress(CIImage(cgImage: image), hd: highResolution, jpeg: jpeg) }.value
         }
         guard let profile = Self.profiles.first(where: { $0.id.uuidString == device }),
               DesktopPairingFlow.isPaired(profile) else { throw ClientError("请先在 Mac 工作桌面配对这台电脑。") }
@@ -120,17 +120,17 @@ import MyteamCore
                 throw ClientError("SSH 已连接。请先在 Mac「工作桌面」打开这台电脑，用已保存的桌面密码连接并勾选「记住桌面密码」。")
             }
             previewOnly = true
-            return try Self.compress(image, hd: highResolution)
+            return try Self.compress(image, hd: highResolution, jpeg: jpeg)
         }
         return try await Task.detached {
             switch frame {
             case let .video(surface):
-                return try Self.compress(CIImage(cvPixelBuffer: surface.buffer), hd: highResolution)
+                return try Self.compress(CIImage(cvPixelBuffer: surface.buffer), hd: highResolution, jpeg: jpeg)
             case let .bitmap(bitmap):
                 let image = CIImage(bitmapData: bitmap.pixels, bytesPerRow: bitmap.width * 4,
                                     size: CGSize(width: bitmap.width, height: bitmap.height),
                                     format: .BGRA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-                return try Self.compress(image.settingAlphaOne(in: image.extent), hd: highResolution)
+                return try Self.compress(image.settingAlphaOne(in: image.extent), hd: highResolution, jpeg: jpeg)
             }
         }.value
     }
@@ -159,16 +159,18 @@ import MyteamCore
     }
 
     private nonisolated static let context = CIContext(options: [.cacheIntermediates: false])
-    nonisolated static func compress(_ image: CIImage, hd: Bool) throws -> Data {
+    nonisolated static func compress(_ image: CIImage, hd: Bool, jpeg: Bool = false) throws -> Data {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        let sizes = hd ? [(2400.0,0.78),(1920.0,0.65),(1600.0,0.57),(1280.0,0.55),(960.0,0.54),(760.0,0.5)]
+        let still = hd && jpeg
+        let sizes = still ? [(1280.0,0.7),(1280.0,0.6),(1024.0,0.6),(960.0,0.5),(760.0,0.45)]
+                  : hd ? [(2400.0,0.78),(1920.0,0.65),(1600.0,0.57),(1280.0,0.55),(960.0,0.54),(760.0,0.5)]
                        : [(1280.0,0.65),(960.0,0.48),(760.0,0.38),(512.0,0.25),(320.0,0.2)]
         for (edge, quality) in sizes {
             try Task.checkCancellation()
             let factor = min(1, edge / max(image.extent.width, image.extent.height))
             let scaled = factor == 1 ? image : image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: factor, kCIInputAspectRatioKey: 1])
             let options = [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality]
-            if hd, let data = context.heifRepresentation(of: scaled, format: .RGBA8, colorSpace: space, options: options),
+            if hd, !jpeg, let data = context.heifRepresentation(of: scaled, format: .RGBA8, colorSpace: space, options: options),
                !data.isEmpty {
                 if data.count <= RemotePacket.screenLimit { return data }
                 continue

@@ -9,14 +9,20 @@
   </div>
   <div id="confirm" hidden><h1 id="stage"></h1><p id="instruction"></p><strong id="digits"></strong>
     <button id="forget">清除本机配对</button></div>
+  <button class="plain" id="offlineFiles" hidden>查看已下载的论文</button>
   <p id="notice" role="alert"></p>
   <button class="plain" id="demo">预览对话效果　›</button>
-  <small>Android　·　0.1.2</small>
+  <small>Android　·　0.1.25</small>
 </section>
+<template id="providerLogos">
+ <img data-engine="Codex" src="data:image/png;base64,@@chatgpt@@" alt="">
+ <img data-engine="Cursor" src="data:image/png;base64,@@cursor@@" alt="">
+ <img data-engine="Claude Code" src="data:image/png;base64,@@claude@@" alt="">
+</template>
 <div id="app" hidden>
  <header>
   <button class="plain" id="menu" aria-label="切换对话">
-   <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
+   <img id="chatAvatar" alt="">
    <span><strong id="title"></strong><small id="status"></small></span>
    <svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
   </button>
@@ -44,5 +50,17 @@
   <div id="modelRows"></div>
  </section>
 </div>
+<section id="reading" hidden aria-label="中文解读">
+ <div class="reading-bar">
+  <button class="plain" id="readingBack" aria-label="返回文献库"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+  <span>中文解读</span>
+  <button id="readingOriginal">看原文</button>
+ </div>
+ <div id="readingTitle"></div>
+ <small id="readingMeta"></small>
+ <div id="readingAi" hidden role="status"></div>
+ <div id="readingBody"></div>
+ <div id="readingFoot" hidden></div>
+</section>
 <div id="shade" hidden><section id="sheet"></section></div>
 <div id="snack" hidden role="status"></div>

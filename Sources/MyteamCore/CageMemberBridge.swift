@@ -8,15 +8,10 @@ package final class CageMemberBridge {
     private let relay = Process()
     package let config: String
 
-    package init(cli: URL, directory: URL, program: URL, arguments: [String], environment: [String: String], sshConfig: String? = nil) throws {
+    package init(cli: URL, directory: URL, program: URL, arguments: [String], environment: [String: String]) throws {
         let address = "myteam-member-" + UUID().uuidString
         let client = ["command": "/usr/bin/python3", "args": ["-I", "-c", Self.client, address]] as [String: Any]
-        var servers = ["myteam_context": client]
-        if let sshConfig {
-            let parsed = try JSONSerialization.jsonObject(with: Data(sshConfig.utf8)) as? [String: [String: [String: Any]]]
-            guard let ssh = parsed?["mcpServers"]?["myteam"] else { throw ClientError("无法加载远程工具。") }
-            servers["myteam"] = ssh
-        }
+        let servers = ["myteam_context": client]
         let spec = ["mcpServers": servers]
         config = String(decoding: try JSONSerialization.data(withJSONObject: spec), as: UTF8.self)
         let calls = Pipe(), replies = Pipe()

@@ -24,7 +24,9 @@ import MyteamCore
     func turn(_ n: Int) -> String { (try? String(contentsOf: sent.appendingPathComponent("\(n).txt"), encoding: .utf8)) ?? "" }
 
     let material = String(repeating: "项目说明 资料正文。", count: 400)
-    let client = AgentClient(engine: .codex, executable: tool, trusted: true)
+    let client = AgentClient.$offlineFixture.withValue(true) {
+        AgentClient(engine: .codex, executable: tool, trusted: true, memoryHome: dir)
+    }
     func ask(_ words: String, thread: UUID?, handbook: String? = "你是市场总监。", context: String? = material) async throws -> UUID {
         var fields = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Assignment(role: .xdec, instruction: words))) as! [String: Any]
         fields["context"] = context

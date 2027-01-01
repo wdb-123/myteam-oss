@@ -7,12 +7,12 @@ extension Workbench {
         let role = store.workspace.secretary
         switch entry {
         case .appointment(let item):
-            OutgoingMessage(text: item.text, sentAt: item.created)
+            OutgoingMessage(text: item.text, sentAt: item.created, openPaper: store.openPaper(titled:))
             chatRow(role.title, role: role, privateReply: true, message: item.preparation?.result ?? "已记录 \(item.agendaLabel) · \(item.text)")
             Button(store.preparationStatus(item) + " · 查看日程") { store.openBoard(.preparation(item.id)) }
                 .buttonStyle(.link).padding(.leading, 36)
         case .turn(let turn):
-            OutgoingMessage(text: turn.message, sentAt: turn.created, attachments: sentFiles(turn.attachments ?? []))
+            OutgoingMessage(text: turn.message, sentAt: turn.created, attachments: sentFiles(turn.attachments ?? []), openPaper: store.openPaper(titled:))
             if let refs = turn.references {
                 Text("引用 · " + refs.map(\.title).joined(separator: "、")).font(.caption).foregroundStyle(Palette.fine)
             }
@@ -83,11 +83,11 @@ extension Workbench {
         }
     }
 
-    @ViewBuilder func eventRow(_ row: ChatHistory.Row, latest: Bool) -> some View {
+    @ViewBuilder func eventRow(_ row: ChatHistory.Row, latest: Bool, expandReply: Bool = true) -> some View {
         let event = row.event
         switch event.kind {
         case let .user(message):
-            OutgoingMessage(text: message, sentAt: event.sentAt, attachments: sentFiles(row.files))
+            OutgoingMessage(text: message, sentAt: event.sentAt, attachments: sentFiles(row.files), openPaper: store.openPaper(titled:))
         case let .clarify(message) where event.hits != nil:
             chatRow("\(store.workspace.secretary.title) · 查找结果", role: store.workspace.secretary, message: message)
             VStack(alignment: .leading, spacing: 7) {
@@ -144,7 +144,7 @@ extension Workbench {
                 .font(.callout).foregroundStyle(Palette.fine).padding(.leading, 36)
         case let .report(role, message, file):
             let report = file?.fullReply(for: message) ?? message
-            chatRow(role.title, role: role, message: report, file: file?.isLegacyRunReport == true ? nil : file, run: event.run)
+            chatRow(role.title, role: role, message: report, file: file?.isLegacyRunReport == true ? nil : file, run: event.run, expanded: expandReply)
             if let run = event.run, store.live {
                 if let item = store.projects.first(where: { $0.reviewID == run && $0.needsCloseout }) {
                     Button { store.showProject(item.id) } label: {
@@ -179,13 +179,13 @@ extension Workbench {
         return OutgoingAttachments(files: files, store: store) { inputFocused = true }
     }
 
-    func chatRow(_ sender: String, role: Role, privateReply: Bool = false, message: String, file: Artifact? = nil, run: UUID? = nil) -> some View {
+    func chatRow(_ sender: String, role: Role, privateReply: Bool = false, message: String, file: Artifact? = nil, run: UUID? = nil, expanded: Bool = true) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Portrait(role: role, edge: 28)
             VStack(alignment: .leading, spacing: 5) {
                 Text(sender).fontWeight(.semibold)
                 VStack(alignment: .leading, spacing: 5) {
-                    replyContent(role: role, privateReply: privateReply, message: message, run: run)
+                    replyContent(role: role, privateReply: privateReply, message: message, run: run, expanded: expanded)
                     if let file {
                         Button { store.show(file) } label: { Label(file.filename, systemImage: "doc") }
                             .buttonStyle(.link).tint(Palette.fine)
@@ -197,17 +197,19 @@ extension Workbench {
         }
     }
 
-    @ViewBuilder func replyContent(role: Role, privateReply: Bool, message: String, run: UUID?) -> some View {
+    @ViewBuilder func replyContent(role: Role, privateReply: Bool, message: String, run: UUID?, expanded: Bool = true) -> some View {
         if role == .secretary && !privateReply {
             Text(verbatim: message).textSelection(.enabled)
         } else {
             let reportRun = store.live && run != nil && store.reportEntries.contains(where: { $0.id == run && $0.isReport }) ? run : nil
+            let retryID = run.flatMap { store.workspace.retryTask($0, for: role) == nil ? nil : $0 }
             ChatReply(source: message, directory: privateReply ? nil : store.workspace.roles[role]?.directory,
                       reportRun: reportRun, branchRun: store.live && !privateReply ? run : nil,
+                      retryID: retryID, retry: retryID.map { id in { store.retryReply(id, role: role) } },
                       openReport: reportRun.map { id in { store.openBoard(.run(id)) } },
                       openBranch: run.map { id in {
                           store.branchRequest = BranchRequest(source: .report(id), title: role.title + " · " + String(message.prefix(40)), prefill: store.draft)
-                      } }).equatable()
+                      } }, startExpanded: expanded, meta: run.flatMap { store.replyMeta($0) }).equatable()
         }
     }
 }

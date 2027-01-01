@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import MyteamCore
+import MyteamResearch
 import Observation
 
 /// 手机遥控的 Mac 端：登记这台 Mac、确认手机的连接申请、收任务交给员工、把回复发回手机。
@@ -51,7 +52,10 @@ final class RemoteControl {
     var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
 
     private struct Waiting {
-        let phone: String; let task: String; let role: Role; var misses = 0; var sentSteps = ""
+        let phone: String; let task: String; let role: Role
+        /// Set for a phone's 解读 request: the reply becomes this paper's reading.
+        var paper: UUID? = nil
+        var misses = 0; var sentSteps = ""
         var sentDraft = ""
         var drafts = 0
         var lastLive = Date.distantPast
@@ -76,6 +80,8 @@ final class RemoteControl {
     @ObservationIgnored private var sentCapture: [String: Bool] = [:]
     @ObservationIgnored private var sentTeam: RemotePacket.TeamModel?
     @ObservationIgnored private var sentMembers: [RemotePacket.Member] = []
+    @ObservationIgnored private var paperPeers: [String: PaperPeer] = [:]
+    @ObservationIgnored private let paperBudget = PaperRelayBudget()
     @ObservationIgnored private var transfers: [String: (id: String, task: Task<Void, Never>)] = [:]
     @ObservationIgnored private var sentChange = ""
     @ObservationIgnored private var api: RemoteAPI?
@@ -137,6 +143,8 @@ final class RemoteControl {
         pushed = [:]
         for transfer in transfers.values { transfer.task.cancel() }
         transfers.removeAll()
+        for peer in paperPeers.values { peer.close() }
+        paperPeers.removeAll()
         for viewer in viewers.values { viewer.stop() }
         viewers.removeAll()
         waiting = [:]
@@ -279,6 +287,44 @@ final class RemoteControl {
         }
     }
 
+    @ObservationIgnored private var displayAsks: [String: Date] = [:]
+
+    /// A phone asked to see this Mac's screen. One sheet at a time, at most every 30 seconds per phone.
+    private func askDisplay(_ phone: RemoteDevice) -> Bool {
+        guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: \.isVisible) else { return false }
+        if let last = displayAsks[phone.id], Date().timeIntervalSince(last) < 30 { return true }
+        guard window.attachedSheet == nil else { return false }
+        displayAsks[phone.id] = Date()
+        let alert = NSAlert()
+        alert.messageText = "允许「\(phone.name.isEmpty ? "手机" : phone.name)」查看这台 Mac 的屏幕？"
+        alert.informativeText = """
+        手机的「设备」页会显示 Mac 主屏幕的截图，不能操作 Mac。
+        画面经端到端加密只发给这台手机。随时可在「设置 → Myteam 账号」关闭。
+        """
+        alert.addButton(withTitle: "允许")
+        alert.addButton(withTitle: "不允许")
+        NSApp.requestUserAttention(.informationalRequest)
+        alert.beginSheetModal(for: window) { [weak self] response in
+            Task { @MainActor in
+                guard let self, response == .alertFirstButtonReturn,
+                      let current = self.phones.first(where: { $0.id == phone.id && $0.link == .approved }),
+                      current.publicKey == phone.publicKey else { return }
+                self.allowDisplay(true, for: current)
+                if !CGPreflightScreenCaptureAccess() { self.promptCapture() }
+                await self.sendDevices(to: current)
+            }
+        }
+        return true
+    }
+
+    /// macOS shows its own prompt the first time; System Settings opens as well so it is never a silent no-op.
+    func promptCapture() {
+        if !CGRequestScreenCaptureAccess(),
+           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     // MARK: - 收发
 
     private func session(with phoneID: String) -> (key: SymmetricKey, phone: String, me: String)? {
@@ -341,7 +387,7 @@ final class RemoteControl {
             async let second: Bool = send(roster, to: s.phone)
             async let third: Bool = send(asks, to: s.phone)
             _ = await (first, second, third)
-        case "task":
+        case "task", "retry":
             guard let id = packet.id, !id.isEmpty, id.count <= 64, !seenTasks.contains(id) else { return }
             seenTasks.append(id)
             if seenTasks.count > 500 { seenTasks.removeFirst(seenTasks.count - 500) }
@@ -352,6 +398,9 @@ final class RemoteControl {
             do {
                 guard let host else { throw ClientError("Myteam 还没准备好，请稍后再试。") }
                 let text = packet.text ?? "", member = packet.member ?? ""
+                if packet.t == "retry", member.isEmpty || packet.attachments != nil || packet.text != nil {
+                    throw ClientError("请从原任务重试。")
+                }
                 let files = try phoneFiles(packet.attachments, from: s.phone)
                 let earlier = host.remoteLatestUserEvent()
                 func event() -> String? { host.remoteLatestUserEvent().flatMap { $0 == earlier ? nil : $0.uuidString } }
@@ -383,9 +432,27 @@ final class RemoteControl {
                     }
                     return
                 }
-                let (role, runs) = try host.remoteDispatch(text, to: member, choice: choice, files: files)
+                var studyContext: String?
+                var readingPaper: UUID?
+                if packet.t == "task", let name = packet.name, name.hasPrefix("study-") {
+                    guard let mode = PaperStudy(rawValue:String(name.dropFirst(6))),
+                          var paper = host.papers.first(where:{ "paper-" + $0.id.uuidString == packet.ev }),
+                          mode != .guide || packet.paperPage != nil else {
+                        throw ClientError("文献或阅读方式已变化，请刷新文献库。")
+                    }
+                    // A whole-paper request needs the original. Fetch an arXiv paper the Mac only links to.
+                    if mode != .guide, paper.pdf == nil, paper.arxiv != nil {
+                        let path = try await host.downloadPaper(paper)
+                        paper.pdf = path
+                    }
+                    studyContext = try await mode.material(for:paper,page:packet.paperPage,imageOnly:!files.isEmpty)
+                    if mode == .reading { readingPaper = paper.id }
+                }
+                let (role, runs) = try packet.t == "retry"
+                    ? host.remoteRetry(packet.ev, member: member)
+                    : host.remoteDispatch(text, to: member, choice: choice, files: files, studyContext: studyContext)
                 consume(packet.attachments)
-                for run in runs { waiting[run.id] = Waiting(phone: s.phone, task: id, role: role) }
+                for run in runs { waiting[run.id] = Waiting(phone: s.phone, task: id, role: role, paper: readingPaper) }
                 await send(RemotePacket("accepted", id: id, member: role.id, text: role.title, ev: event()), to: s.phone)
                 await pushPage(to: s.phone)
                 watch()
@@ -412,7 +479,7 @@ final class RemoteControl {
                 if host.live && !host.locked { reply.teamModel = host.teamModel }
                 await send(reply, to: s.phone)
             }
-        case "tokenUsage", "providers", "devices", "screen", "closeScreen", "video", "thumbnail":
+        case "tokenUsage", "providers", "devices", "requestDisplay", "screen", "closeScreen", "video", "thumbnail":
             guard let id = packet.id, UUID(uuidString: id) != nil, let host,
                   let peer = phones.first(where: { $0.id == s.phone }), host.live, !host.locked,
                   abs(Date().timeIntervalSince1970 - packet.ts / 1000) < 60 else { return }
@@ -447,6 +514,17 @@ final class RemoteControl {
                 }
             case "devices":
                 await sendDevices(to: peer, id: id)
+            case "requestDisplay":
+                // The phone asks; only the person at the Mac grants it.
+                let note: String
+                if !mayView(peer) {
+                    note = askDisplay(peer) ? "已在 Mac 上弹出确认，请在 Mac 上点「允许」。"
+                        : "请在 Mac 上打开 Myteam，在「设置 → Myteam 账号」为这台手机打开「允许查看桌面」。"
+                } else if !CGPreflightScreenCaptureAccess() {
+                    promptCapture()
+                    note = "已在 Mac 上打开屏幕录制设置。允许 Myteam 后，可能需要在 Mac 上重新打开 Myteam。"
+                } else { note = "" }
+                await sendDevices(to: peer, id: id, note: note)
             case "thumbnail":
                 guard mayView(peer), let target = packet.ev,
                       let p = PhoneDesktop.profiles.first(where: { $0.id.uuidString == target }),
@@ -487,7 +565,7 @@ final class RemoteControl {
                 viewers[peer.id] = viewer
                 guard packet.viewerID.map({ UUID(uuidString: $0) != nil }) ?? true else { return }
                 let hd = packet.highResolution == true
-                viewer.request(target, viewerID: packet.viewerID, highResolution: hd) { [weak self, weak viewer] data, error in
+                viewer.request(target, viewerID: packet.viewerID, highResolution: hd, jpeg: packet.jpeg == true) { [weak self, weak viewer] data, error in
                     guard let self, self.mayView(peer), host.live, !host.locked else { return }
                     var reply = RemotePacket(data == nil ? "documentError" : "screen", id: id, text: error)
                     reply.previewOnly = viewer?.previewOnly
@@ -522,6 +600,57 @@ final class RemoteControl {
             }
         case "upload":
             receiveUpload(packet, from: s.phone)
+        case "translateText":
+            // One paragraph from the phone's PDF reader. System translation only: no AI, no quota.
+            guard let id = packet.id, UUID(uuidString: id) != nil, let text = packet.text,
+                  abs(Date().timeIntervalSince1970 - packet.ts / 1000) < Self.freshness else { return }
+            let phone = s.phone
+            Task { [weak self] in
+                var reply = RemotePacket("translatedText", id: id)
+                do { reply.text = try await SystemTranslation.chinese(text) }
+                catch { reply = RemotePacket("error", id: id, text: error.localizedDescription) }
+                await self?.send(reply, to: phone)
+            }
+        case "translatePaper", "translationStatus":
+            guard let id = packet.id, UUID(uuidString:id) != nil, let host, host.canEditTeam,
+                  abs(Date().timeIntervalSince1970 - packet.ts / 1000) < Self.freshness,
+                  let record = packet.ev else { return }
+            var response = RemotePacket("translation", id:id, name:"error", ev:record)
+            do {
+                guard let paper = host.papers.first(where:{ "paper-" + $0.id.uuidString == record }) else {
+                    throw ClientError("请在 Mac 文献库重新下载原件。")
+                }
+                let manager = host.paperTranslations
+                if packet.t == "translatePaper" {
+                    guard !seenTasks.contains(id) else { return }
+                    // Old Macs reject the prefixed name, so a light request cannot run on the default model.
+                    let name = packet.name ?? ""
+                    let light = name.hasPrefix("light/")
+                    guard let engine = Engine(rawValue:light ? String(name.dropFirst(6)) : name) else {
+                        throw ClientError("请选择翻译工具。")
+                    }
+                    seenTasks.append(id)
+                    if seenTasks.count > 500 { seenTasks.removeFirst() }
+                    if paper.pdf.map({ FileManager.default.fileExists(atPath:$0) }) != true {
+                        _ = try await host.downloadPaper(paper)
+                    }
+                    guard let current = host.papers.first(where:{$0.id == paper.id}), session(with:s.phone) != nil else {
+                        throw ClientError("文献或设备已变更。")
+                    }
+                    try manager.start(current,host:host,engine:engine,light:light,first:max(0,min(packet.paperPage ?? 0,100000)))
+                } else if manager.states[paper.id]?.running != true {
+                    await manager.inspect(paper,host:host)
+                }
+                if let state = manager.states[paper.id] {
+                    response.name = state.running ? "running" : state.chinese != nil ? "ready" : "error"
+                    response.text = String(state.message.prefix(240))
+                } else { response.text = "暂无译本，请选择 AI 开始翻译。" }
+            } catch { response.text = String(error.localizedDescription.prefix(240)) }
+            await send(response,to:s.phone)
+        case "paperAnswer":
+            guard let id = packet.id, transfers[s.phone]?.id == id, let peer = paperPeers[s.phone],
+                  peer.answer == nil, let answer = packet.text, answer.utf8.count <= 16384 else { return }
+            peer.answer = answer
         case "library", "document", "cancelDocument", "media":
             guard let id = packet.id, UUID(uuidString: id) != nil, let host,
                   abs(Date().timeIntervalSince1970 - packet.ts / 1000) < Self.freshness else { return }
@@ -532,7 +661,18 @@ final class RemoteControl {
                 }
             } else if packet.t == "library" {
                 do {
-                    if packet.name == "papers" { host.updatePaperCatalog() }
+                    if packet.name == "reading" {
+                        // One packet when it fits. A longer note asks the phone to use the document transfer.
+                        guard host.live, !host.locked else { throw ClientError("请在 Mac 解锁 Myteam。") }
+                        guard let record = packet.ev,
+                              let paper = host.papers.first(where: { "paper-" + $0.id.uuidString == record }),
+                              !paper.reading.isEmpty else { throw ClientError("这篇论文还没有解读，请刷新文献库。") }
+                        var reply = RemotePacket("reading", id: id, text: paper.reading, ev: record)
+                        if (try? JSONEncoder().encode(reply).count) ?? .max > 40_000 { reply.text = nil; reply.more = true }
+                        await send(reply, to: phone)
+                        return
+                    }
+                    if packet.name == "papers" && packet.before == nil { host.updatePaperCatalog() }
                     var reply = try host.remoteCatalog(query: packet.text ?? "", after: packet.before, literature: packet.name == "papers")
                     reply.id = id
                     await send(reply, to: phone)
@@ -549,8 +689,15 @@ final class RemoteControl {
                     defer { if self.transfers[slot]?.id == id { self.transfers[slot] = nil } }
                     do {
                         let doc = media ? try await host.remoteMedia(record, index: packet.n ?? 0)
-                            : try await host.remoteDocument(record, attachment: packet.n, page: packet.paperPage)
-                        try await self.transfer(doc, id: id, to: phone)
+                            : try await host.remoteDocument(record, attachment: packet.n, page: packet.paperPage,
+                                                            largePaper: packet.name == "paper-v3" && packet.n == nil)
+                        try Task.checkCancellation()
+                        if !media, record.hasPrefix("paper-"), packet.name == "paper-v2" || packet.name == "paper-v3",
+                           packet.paperPage == nil, packet.n == nil {
+                            try await self.sendPaper(doc, id: id, to: phone, direct: packet.live == true)
+                        } else {
+                            try await self.transfer(doc, id: id, to: phone)
+                        }
                     } catch {
                         if !Task.isCancelled {
                             await self.send(RemotePacket("documentError", id: id, text: error.localizedDescription), to: phone)
@@ -662,6 +809,50 @@ final class RemoteControl {
         for id in ids ?? [] { uploaded[id] = nil }
     }
 
+    private func sendPaper(_ doc: RemoteDocument, id: String, to phone: String, direct: Bool) async throws {
+        guard let api, let s = session(with: phone) else { return }
+        let pairedKey = phones.first { $0.id == phone }?.publicKey
+        func allowed() -> Bool {
+            !Task.isCancelled && transfers[phone]?.id == id && host?.live == true && host?.locked == false
+                && phones.contains { $0.id == phone && $0.link == .approved && $0.publicKey == pairedKey }
+        }
+        let peer = direct ? PaperPeer() : nil
+        paperPeers[phone] = peer
+        defer {
+            peer?.close()
+            if paperPeers[phone] === peer { paperPeers[phone] = nil }
+        }
+        let offer = (try? await peer?.offer(addresses: PhoneVideoHost.addresses())) ?? ""
+        guard allowed() else { throw CancellationError() }
+        var header = RemotePacket("paperStart", id: id, text: offer, name: doc.filename)
+        header.total = doc.data.count
+        header.before = Data(SHA256.hash(data: doc.data)).base64EncodedString()
+        guard await send(header, to: phone) else { throw ClientError("文献传输未能启动，请重试。") }
+        if let peer, !offer.isEmpty, (try? await peer.transmit(doc.data, allowed: allowed)) == true { return }
+        peer?.close()
+        // The relay transports opaque strings. Encrypt raw bytes before the only
+        // base64 layer. Offsets let Android assemble parallel responses in any order.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            var active = 0
+            for offset in stride(from: 0, to: doc.data.count, by: 48000) {
+                if active == 4 { try await group.next(); active -= 1 }
+                try await paperBudget.acquire()
+                guard allowed() else { throw CancellationError() }
+                let end = min(offset + 48000, doc.data.count)
+                var frame = Data([1])
+                frame.append(contentsOf: id.utf8)
+                withUnsafeBytes(of: UInt32(offset).bigEndian) { frame.append(contentsOf: $0) }
+                frame.append(doc.data.subdata(in: offset..<end))
+                let aad = Data("\(s.me)>\(phone)".utf8)
+                let sealed = try AES.GCM.seal(frame, using: s.key, authenticating: aad)
+                guard let body = sealed.combined?.base64EncodedString() else { throw ClientError("加密失败。") }
+                group.addTask { try Task.checkCancellation(); try await api.send(body, to: phone) }
+                active += 1
+            }
+            try await group.waitForAll()
+        }
+    }
+
     // Keep long transfers off the poll loop. Leave relay capacity for chat and decisions.
     private func transfer(_ doc: RemoteDocument, id: String, to phone: String) async throws {
         var offset = 0
@@ -683,7 +874,7 @@ final class RemoteControl {
         } while offset < doc.data.count
     }
 
-    private func sendDevices(to peer: RemoteDevice, id: String? = nil) async {
+    private func sendDevices(to peer: RemoteDevice, id: String? = nil, note: String = "") async {
         let devices = PhoneDesktop.list()
         let allowed = mayView(peer)
         let capture = allowed && CGPreflightScreenCaptureAccess()
@@ -691,7 +882,7 @@ final class RemoteControl {
         sentDevices[peer.id] = devices
         sentAccess[peer.id] = allowed
         sentCapture[peer.id] = capture
-        var reply = RemotePacket("devices", id: id)
+        var reply = RemotePacket("devices", id: id, text: note.isEmpty ? nil : note)
         reply.desktops = devices
         reply.desktopAccess = allowed
         reply.screenPermission = capture
@@ -766,7 +957,13 @@ final class RemoteControl {
                 let body = text.count > Self.maxReply ? String(text.prefix(Self.maxReply)) + "\n\n（回复太长，后面的部分请回 Mac 上看。）" : text
                 // n 是这条任务还有几位员工没回复：群聊里一句话可能分给了几个人
                 let left = waiting.values.filter { $0.task == item.task }.count
-                await send(RemotePacket("reply", id: item.task, member: item.role.id, text: body, n: left), to: item.phone)
+                var reply = RemotePacket("reply", id: item.task, member: item.role.id, text: body, n: left)
+                // A 解读 is saved first, so the phone can fetch the whole text at once. ev says it was saved.
+                if let paper = item.paper, host.savePaperReading(paper, text: text, by: item.role) {
+                    reply.ev = "paper-" + paper.uuidString
+                    reply.text = String(text.prefix(600))
+                }
+                await send(reply, to: item.phone)
                 answered.insert(item.phone)
                 continue
             }

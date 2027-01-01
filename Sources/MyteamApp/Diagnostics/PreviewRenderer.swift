@@ -16,6 +16,34 @@ extension LaunchMyteam {
         }
     }
 
+    /// `/desktop` on a synthetic Linux card: a scripted model clicks, types and then stops for a risky step.
+    /// No SSH connection and no model server.
+    @MainActor private static func remoteDesktopFixture(_ store: AppStore) -> some View {
+        var card = DesktopProfile()
+        card.name = "4090 48G"
+        card.host = "192.0.2.30"
+        card.user = "gpu"
+        card.os = .linux
+        DesktopPanel.fixture = [card]
+        let shot = NSImage(size: NSSize(width: 1280, height: 720), flipped: false) { rect in
+            NSColor(calibratedRed: 0.13, green: 0.16, blue: 0.22, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let jpeg = shot.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .jpeg, properties: [:]) ?? Data()
+        OperatorCapture.standFrame = OperatorFrame(jpeg: jpeg, width: 1920, height: 1080)
+        RemoteDesktopMode.stand = { ScriptedOperatorModel([
+            #"{"say":"我先打开终端。","intent":"打开终端","action":"key","keys":"ctrl+alt+t"}"#,
+            #"{"say":"输入 nvidia-smi 看显卡。","intent":"查看 GPU 占用","action":"type","text":"nvidia-smi\n"}"#,
+            #"{"say":"结果出来了，我准备把截图发到群里。","intent":"点击发送按钮，把结果发给主人","action":"click","x":930,"y":940}"#,
+        ]) }
+        store.toggleRemoteDesktop("4090")
+        let mode = store.remoteDesktop!
+        mode.agent?.settle = .zero
+        mode.agent?.tell("打开终端，看一下显卡占用，然后发给我")
+        return RemoteDesktopPage(store: store, mode: mode)
+    }
+
     /// Render our own native window. ImageRenderer alone does not capture
     /// the AppKit-backed scroll areas, menu and text field.
     @MainActor static func renderDemo(to url: URL, mode: String, copy: (URL, Page)? = nil) {
@@ -33,6 +61,9 @@ extension LaunchMyteam {
            let paper = Int(wanted).flatMap({ store.papers.indices.contains($0) ? store.papers[$0] : nil }) ?? store.papers.first(where: { $0.title.contains(wanted) }) {
             store.requestedPaper = paper.id
         }
+        // MYTEAM_CHAT_WITH=阿研 opens that member's chat in a copied team.
+        if copy != nil, let name = ProcessInfo.processInfo.environment["MYTEAM_CHAT_WITH"],
+           let role = store.active.first(where: { $0.title.contains(name) }) { store.openChat(role) }
         if copy != nil { store.status = [.codex:"已登录",.cursor:"已登录",.claude:"已登录"]; if store.infoTab == "devices" { store.snapshotDevices(temp) } }
         else if mode == "--render-demo" { store.snapshotExample() }
         else if mode == "--render-setup" {
@@ -193,8 +224,9 @@ extension LaunchMyteam {
                 ReportCanvas(replyFile ?? sampleReport, directory: FileManager.default.currentDirectoryPath, title: "内容表现周报").padding(16)
             }.foregroundStyle(Palette.ink))
         case "--render-reply" where replyFile != nil:
-            AnyView(ChatReply(source: replyFile!, directory: nil).padding(18).frame(maxHeight: .infinity, alignment: .top)
-                .background(Palette.canvas).foregroundStyle(Palette.ink))
+            AnyView(ChatReply(source: replyFile!, directory: ProcessInfo.processInfo.environment["MYTEAM_REPLY_FILE"].map { ($0 as NSString).deletingLastPathComponent }).padding(18).frame(maxHeight: .infinity, alignment: .top)
+                .background(Palette.canvas).foregroundStyle(Palette.ink)
+                .environment(\.paperActions, PaperActions(hasPDF: { $0.hasSuffix("1") }, download: { _ in })))
         case "--render-reply" where showDiagram: AnyView(MarkdownReply(sampleDiagram).padding(18).foregroundStyle(Palette.ink))
         case "--render-reply": AnyView(ChatReply(source: sampleReply, directory: nil).padding(18).foregroundStyle(Palette.ink))
         case "--render-member": AnyView(MemberCard(store:store,role:store.active[0]) {})
@@ -203,6 +235,7 @@ extension LaunchMyteam {
         case "--render-status": AnyView(AIStatusPanel(store:store) {})
         case "--render-setup": AnyView(SetupPanel(store: store, completed:
             ProcessInfo.processInfo.environment["MYTEAM_SETUP_STAGE"] == "hr" ? "已共享 1 个项目，新增 4 条记忆。" : nil))
+        case "--render-remote-desktop": AnyView(remoteDesktopFixture(store))
         case "--render-desktop-pair":
             // MYTEAM_PAIR_STEP=2 shows the password step for a filled-in card. No key is generated there.
             AnyView(DesktopPairingSheet(store: store, profile: {
@@ -228,13 +261,15 @@ extension LaunchMyteam {
         // MYTEAM_RENDER_HOLD=8 keeps the page up that many seconds first, to catch a layout that never settles.
         let hold = ProcessInfo.processInfo.environment["MYTEAM_RENDER_HOLD"].flatMap(Int.init).map { $0 * 1000 }
         // While held, scroll every scroll view to its middle once the page has loaded, as a reader would.
+        // MYTEAM_SCROLL_AT=0.2 picks another point (0 is the top).
+        let at = ProcessInfo.processInfo.environment["MYTEAM_SCROLL_AT"].flatMap(Double.init).map { CGFloat($0) } ?? 0.5
         if hold != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 func scrolls(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
                 for scroll in scrolls(hostingView) {
                     guard let document = scroll.documentView else { continue }
                     let room = document.frame.height - scroll.contentView.bounds.height
-                    if room > 40 { document.scroll(NSPoint(x: 0, y: room / 2)) }
+                    if room > 40 { document.scroll(NSPoint(x: 0, y: room * at)) }
                 }
             }
         }

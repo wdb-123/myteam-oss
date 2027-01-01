@@ -119,6 +119,7 @@ extension LaunchMyteam {
             except queue.Empty: continue
             if line is None: break
             print(line.strip(), flush=True); heard.append(text(line))
+            if "插话" in text(line): say({"type": "assistant", "message": {"content": [{"type": "text", "text": "【回复插话】收到，按这个改。\n\n接着查。"}]}})
         say({"type": "result", "subtype": "success", "is_error": False, "session_id": sid, "result": "完成" + "".join("｜" + h for h in heard)})
         while q.get() is not None: pass
         """#.replacingOccurrences(of: "LOG", with: "'\(log.path)'").write(to: tool, atomically: true, encoding: .utf8)
@@ -144,6 +145,10 @@ extension LaunchMyteam {
             precondition(store.draft.isEmpty, "not sent: \(text) \(store.warning ?? "")")
         }
 
+        // The member's answer to mid-task words is its first paragraph after the marker.
+        precondition(LiveInput.answer(in: "【回复插话】：用的是 ggnp。\n\n继续部署。").map { "\($0.answer)|\($0.rest)" } == "用的是 ggnp。|继续部署。"
+                     && LiveInput.answer(in: "先看日志") == nil && LiveInput.answer(in: "【回复插话】") == nil, "interjection answer split")
+
         // 1. Delivered into the running turn: nothing queues, one run answers both.
         send("@小耿 慢任务一")
         await until { store.runCoordinator.inputs[geng]?.isOpen == true }
@@ -157,6 +162,12 @@ extension LaunchMyteam {
         precondition(lines().count == 1, "a second turn ran: \(lines().map(\.task))")
         guard case .report(_, let answer, _)? = store.workspace.events.last(where: { $0.run != nil })?.kind else { fatalError("no reply") }
         precondition(answer.contains("松吸策略拦住了"), "the answer missed the words: \(answer)")
+        // As in Claude Code, the words get their own reply under them, and the task still ends with its result.
+        let said = store.workspace.events.firstIndex { if case .report(let who, "收到，按这个改。", _) = $0.kind { who == geng && $0.run == nil } else { false } }
+        let asked = store.workspace.events.firstIndex { $0.id == word }
+        let finished = store.workspace.events.lastIndex { $0.run != nil }
+        precondition(said != nil && asked! < said! && said! < finished!, "the mid-task words got no reply of their own: \(String(describing: said)) \(String(describing: asked)) \(String(describing: finished)) \(store.workspace.events.suffix(6).map { e -> String in switch e.kind { case .report(_, let t, _): "R[\(e.run == nil ? "-" : "run")]" + String(t.prefix(30)); case .user(let t): "U" + t; case .dispatch: "D"; case .clarify(let t): "C" + t } })")
+        precondition(store.runCoordinator.steps[geng]?.contains { $0.text.contains("回复插话") } != true, "the answer stayed in the progress")
 
         // 1b. The phone adds to a running task: accepted, not reported as a failure, and read by the running turn.
         send("@小耿 慢任务三")

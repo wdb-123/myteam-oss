@@ -93,4 +93,19 @@ struct PhoneChannel {
         guard packet.v == 1 else { throw ClientError("请更新 Myteam。") }
         return packet
     }
+
+    /// One 48 KB piece of a paper (`paper-v2`): 1, the transfer id, a big-endian offset, then the bytes.
+    /// Sealed with the same key and direction as packets, so only the paired Mac can produce it.
+    func frame(_ item: RemoteInbound) -> RemotePacket? {
+        guard item.from == mac, let data = Data(base64Encoded: item.body),
+              let box = try? AES.GCM.SealedBox(combined: data),
+              let plain = try? AES.GCM.open(box, using: key, authenticating: Data("\(mac)>\(phone)".utf8)),
+              plain.count > 41, plain.first == 1 else { return nil }
+        let bytes = [UInt8](plain)
+        guard let id = String(bytes: bytes[1..<37], encoding: .utf8), UUID(uuidString: id) != nil else { return nil }
+        let offset = bytes[37..<41].reduce(0) { $0 << 8 | Int($1) }
+        var packet = RemotePacket("paperBlock", id: id, n: offset)
+        packet.bytes = Data(bytes[41...])
+        return packet
+    }
 }

@@ -109,8 +109,20 @@ extension AppStore {
         }
     }
 
+    func canTakeOver(_ engine: Engine, task: Assignment) -> Bool {
+        guard health(engine).usable, let seat = workspace.roles[task.role],
+              let path = seat.directory else { return false }
+        return engine != .cursor || !usesLocalFile || isTrusted(path)
+    }
+
+    // Use the same lineup for the Mac sheet, paired phones and execution.
+    func availableEngine(for task: Assignment) -> Engine? {
+        workspace.lineup(for: task).first { canTakeOver($0, task: task) }
+    }
+
     func chatState(for task: Assignment) -> RoleState? {
-        workspace.roles[task.role]?.chatSeat(task.modelChoice)
+        guard let seat = workspace.roles[task.role]?.chatSeat(task.modelChoice) else { return nil }
+        return availableEngine(for: task).map { seat.seat(on: $0) } ?? seat
     }
 
     func acceptsImages(_ choice: ModelChoice) -> Bool {
@@ -119,7 +131,7 @@ extension AppStore {
         return models.rows[choice.engine]?.first(where: { $0.id == id })?.acceptsImages != false
     }
 
-    func canUse(_ choice: ModelChoice?) -> Bool {
+    func canUse(_ choice: ModelChoice?, files: [ChatAttachment]? = nil) -> Bool {
         guard let choice else { return true }
         guard status[choice.engine] == "已登录" else {
             warning = "请先登录或重新检查 \(choice.engine.rawValue)，草稿已保留。"
@@ -130,7 +142,7 @@ extension AppStore {
                 warning = "当前目录中已没有 \(id)，请重新选择模型。"
                 return false
             }
-            if !acceptsImages(choice) && attachments.contains(where: \.visual) {
+            if !acceptsImages(choice) && (files ?? attachments).contains(where: \.visual) {
                 warning = "所选模型不支持图片，请换一个模型。附件仍在输入框。"
                 return false
             }

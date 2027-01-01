@@ -13,7 +13,7 @@ struct RemoteDocument: Sendable {
 
     var paperPages: Int?
 
-    static func read(_ url: URL, root: String, pagePreview: Bool = false) throws -> Data {
+    static func read(_ url: URL, root: String, pagePreview: Bool = false, largePaper: Bool = false) throws -> Data {
         let ext = url.pathExtension.lowercased()
         guard ["pdf","md","markdown","doc","docx","xls","xlsx","csv"].contains(ext),
               let file = ProjectLocalFile.resolve(url, in: root),
@@ -34,9 +34,10 @@ struct RemoteDocument: Sendable {
         var info = stat()
         guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { throw ClientError("无法读取这份文件。") }
         // The larger limit applies only to the local renderer. Never put the full file on the relay.
-        let limit = pagePreview ? 256 * 1024 * 1024 : RemotePacket.documentLimit
+        let limit = pagePreview ? 256 * 1024 * 1024 : largePaper ? RemotePacket.paperLimit : RemotePacket.documentLimit
         guard info.st_size <= limit else {
-            throw ClientError(pagePreview ? "这篇文献超过 256 MB，请在 Mac 查看。" : "原件超过 16 MB，请在 Mac 查看。")
+            throw ClientError(pagePreview ? "这篇文献超过 256 MB，请在 Mac 查看。"
+                : largePaper ? "这篇文献超过 200 MB，请在线逐页阅读或在 Mac 查看。" : "原件超过 16 MB，请在 Mac 查看。")
         }
         guard let data = try handle.read(upToCount: limit + 1),
               data.count == info.st_size, !data.isEmpty else { throw ClientError("文件为空或正在更新，请稍后重试。") }
@@ -60,6 +61,8 @@ struct RemoteDocument: Sendable {
 }
 
 extension DemoStore {
+    static let paperPage = 120
+
     func remoteCatalog(query: String, after: String?, literature: Bool = false) throws -> RemotePacket {
         guard live, !locked else { throw ClientError("请在 Mac 解锁 Myteam。") }
         var rows: [RemotePacket.Item] = []
@@ -68,16 +71,35 @@ extension DemoStore {
         if literature {
             for paper in ResearchLibrary.filter(papers, tag: nil, query: filter) where paper.pdf != nil || paper.arxiv != nil {
                 let id = "paper-" + paper.id.uuidString
-                if skipping { skipping = id != after; continue }
                 let subtitle = paper.arxiv.map { "arXiv " + $0 } ?? paper.employee
                 var item = RemotePacket.Item(id: id, r: paper.pdf == nil ? "下载并阅读" : "阅读 PDF",
                                              who: subtitle, x: String(paper.title.prefix(240)))
                 item.paperTopic = paper.topic ?? "未分类"
                 item.paperAuthor = paper.authors.first.map { String($0.prefix(60)) + (paper.authors.count > 1 ? " 等" : "") }
-                rows.append(item)
-                if rows.count > 25 { break }
+                if !paper.reading.isEmpty { item.paperReading = paper.reading.count }
+                func include(_ entry:RemotePacket.Item) {
+                    if skipping { skipping = entry.id != after }
+                    else { rows.append(entry) }
+                }
+                include(item)
+                // Older phone readers can already preview a library item one page at a time.
+                if paperTranslations.hasEdition(paper,host:self) {
+                    var cn = RemotePacket.Item(id:"paper-zh-" + paper.id.uuidString,r:"中文译本",
+                                              who:"Mac 文献库",x:"中文 · " + item.x)
+                    cn.paperAuthor = item.paperAuthor
+                    cn.paperTopic = item.paperTopic
+                    include(cn)
+                }
+                if rows.count > Self.paperPage { break }
             }
-            return RemotePacket("catalog", name: "papers", items: Array(rows.prefix(25)), more: rows.count > 25)
+            // Fewer round trips over the relay: fill a page by encoded size, not by a fixed count.
+            // Older phones follow `more` with the last id, whatever the page length.
+            var page = Array(rows.prefix(Self.paperPage))
+            while page.count > 25,
+                  (try? JSONEncoder().encode(RemotePacket("catalog", name: "papers", items: page, more: true)).count) ?? 0 > 40_000 {
+                page.removeLast(page.count / 4)
+            }
+            return RemotePacket("catalog", name: "papers", items: page, more: rows.count > page.count)
         }
         func append(_ id: String, _ title: String, _ role: Role?, _ day: String) {
             guard rows.count <= 25 else { return }
@@ -100,9 +122,22 @@ extension DemoStore {
         return RemotePacket("catalog", items: Array(rows.prefix(25)), more: rows.count > 25)
     }
 
-    func remoteDocument(_ id: String, attachment: Int?, page: Int? = nil) async throws -> RemoteDocument {
+    /// `largePaper`: the phone asked for the whole PDF with `paper-v3` and can take up to `RemotePacket.paperLimit`.
+    func remoteDocument(_ id: String, attachment: Int?, page: Int? = nil, largePaper: Bool = false) async throws -> RemoteDocument {
         guard live, !locked else { throw ClientError("请在 Mac 解锁 Myteam。") }
         if page != nil && !id.hasPrefix("paper-") { throw ClientError("仅文献支持按页阅读。") }
+        if id.hasPrefix("paper-reading-") {
+            guard attachment == nil, page == nil,
+                  let paper = papers.first(where:{"paper-reading-" + $0.id.uuidString == id}), !paper.reading.isEmpty
+                else { throw ClientError("这篇论文还没有解读，请刷新文献库。") }
+            guard paper.reading.utf8.count <= RemotePacket.documentLimit else { throw ClientError("解读超过 16 MB，请在 Mac 查看。") }
+            return RemoteDocument(data: Data(paper.reading.utf8), filename: nil, attachments: [])
+        }
+        if id.hasPrefix("paper-zh-") {
+            guard attachment == nil, let paper = papers.first(where:{"paper-zh-" + $0.id.uuidString == id})
+                else { throw ClientError("请刷新文献库。") }
+            return try await paperTranslations.translatedDocument(paper,host:self,page:page)
+        }
         if id.hasPrefix("paper-") {
             guard attachment == nil else { throw ClientError("论文不含附件。") }
             let paper: Paper
@@ -122,7 +157,8 @@ extension DemoStore {
             return try await Task.detached(priority: .userInitiated) {
                 let url = URL(fileURLWithPath: path)
                 guard url.pathExtension.lowercased() == "pdf" else { throw ClientError("这份原件不是 PDF。") }
-                let data = try RemoteDocument.read(url, root: url.deletingLastPathComponent().path, pagePreview: page != nil)
+                let data = try RemoteDocument.read(url, root: url.deletingLastPathComponent().path, pagePreview: page != nil,
+                                                  largePaper: largePaper && page == nil)
                 if let page { return try RemoteDocument.paperPreview(data, index: page) }
                 guard data.starts(with: "%PDF-".utf8) else { throw ClientError("文件格式不是 PDF。") }
                 return RemoteDocument(data: data, filename: url.lastPathComponent, attachments: [])

@@ -89,6 +89,15 @@ extension Workspace {
         return true
     }
 
+    /// The member answered words the owner added mid-task. The answer is a reply of its own, right where it
+    /// was given; the task keeps running and its result comes as usual.
+    public mutating func answerInterjection(_ text: String, by role: Role) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard live, roles[role]?.current != nil, !words.isEmpty else { return }
+        events.append(GroupEvent(kind: .report(role, words, nil)))
+        roles[role]?.history.append(words)
+    }
+
     /// Whether this owner message went straight into the running task.
     public func delivered(_ event: UUID, to role: Role) -> Bool {
         roles[role]?.current != nil && roles[role]?.delivered?.contains(event) == true

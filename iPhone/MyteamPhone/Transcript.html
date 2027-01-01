@@ -12,7 +12,7 @@
 }
 * { box-sizing: border-box }
 body { font-size: max(16px, 1rem); color: var(--ink); margin: 0; padding: 14px 17px 16px; line-height: 1.65; overflow-wrap: anywhere }
-main { max-width: 42rem; margin: auto }
+main { display:flow-root; max-width: 42rem; margin: auto }
 article + article { margin-top: 1.45rem }
 .user { margin-inline-start: auto; padding: 10px 15px; border-radius: 18px 18px 5px 18px; max-width: 89%; width: fit-content; background: var(--subtle) }
 .author { font-size: .9em; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 9px; margin-bottom: 7px }
@@ -77,12 +77,14 @@ pre, .table, .math-block { display:block; max-width: 100%; overflow-x: auto; ove
 pre { padding: 12px 0; border-block: 1px solid var(--line); line-height: 1.4 }
 pre code { background:none; padding: 0; white-space: pre; overflow-wrap: normal }
 .table { margin: 1.1em 0 }
-table { width:max-content; min-width:100%; border-collapse:collapse; line-height:1.5; font-size:.92em; font-variant-numeric:tabular-nums; overflow-wrap:normal }
-th,td { padding:10px 12px; vertical-align:top; border-bottom:1px solid var(--line); max-width:min(65vw,22em) }
-th { font-weight:600; white-space:nowrap; max-width:none; border-bottom-color:var(--muted) }
-td { word-break: normal; overflow-wrap: anywhere }
-td:first-child,th:first-child { padding-left:0 }
-td:last-child,th:last-child { padding-right:0 }
+/* Tables sit centred, at least three quarters of the text width, framed; wide ones scroll sideways. */
+table{width:max-content;min-width:min(100%,max(75%,18em));margin:0 auto;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:10px;line-height:1.5;font-size:.92em;font-variant-numeric:tabular-nums;overflow-wrap:normal}
+th,td{padding:8px 12px;vertical-align:top;border-bottom:1px solid var(--line);max-width:min(65vw,22em)}
+tr:last-child>td{border-bottom:0}
+th{font-weight:600;white-space:nowrap;max-width:none;background:var(--subtle)}
+tr:first-child>th:first-child{border-top-left-radius:9px}
+tr:first-child>th:last-child{border-top-right-radius:9px}
+td{word-break:normal;overflow-wrap:anywhere}
 .math-block { padding: .5em 0; overflow-y:hidden }
 math { font-family: "STIX Two Math", "STIXGeneral", math; font-size: 1.06em; overflow-wrap:normal }
 .math-block math { width:max-content; margin:auto; font-size: 1.15em }
@@ -131,6 +133,19 @@ main:has(.flow) { max-width: 64rem }
   font-size: .8em; font-weight: 500; color: var(--muted); text-wrap: balance }
 .flow-return::after { content: ''; position: absolute; left: -5.5px; top: 1px; width: 7px; height: 7px;
   border: solid var(--clay); border-width: 2px 0 0 2px; transform: rotate(45deg) }
+main article.show-actions { margin-bottom:43px }
+#message-tools[hidden] { display:none }
+#message-tools { position:fixed; z-index:19; display:flex; align-items:center; gap:1px; padding:0 3px;
+  background:#fffaf2; border:1px solid var(--line); border-radius:11px; color:var(--muted);
+  box-shadow:0 2px 7px #39261612; max-width:96vw }
+#message-tools button { display:flex; align-items:center; justify-content:center; gap:3px; border:0;
+  font:500 12px system-ui; height:30px; min-width:32px; padding:0 6px; position:relative; color:inherit; background:none; border-radius:9px }
+#message-tools button::after { content:""; position:absolute; inset:-5px 0 }
+#message-tools button:active { background:var(--subtle) }
+#message-tools .message-retry { color:var(--accent) }
+#message-tools time { font:11px system-ui; padding:0 6px 0 2px }
+#message-tools svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+#message-tools .message-more svg { stroke-width:3.5 }
 </style>
 <body><button hidden id="earlier">查看更早的消息</button><main></main><section id="live"></section><div id="empty"></div></body>
 </html>

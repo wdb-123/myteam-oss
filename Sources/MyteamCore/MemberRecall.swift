@@ -4,8 +4,8 @@ import Foundation
 ///
 /// Myteam decides what is readable when it dispatches the task, with the same rule as every other list
 /// (`Workspace.readable(by:business:)`), and hands the memory interface only this snapshot. The interface
-/// never reads the memory tables for a member, so pending, archived, removed and other jobs' memories
-/// cannot be returned, whatever the member asks.
+/// may supplement it only with later, unrestricted direct-tool notes in this exact project.
+/// Pending suggestions and other jobs' notes never enter that stream.
 public struct MemberRecall: Codable, Sendable, Equatable {
     public struct Item: Codable, Sendable, Equatable {
         let id: Int
@@ -13,6 +13,8 @@ public struct MemberRecall: Codable, Sendable, Equatable {
     }
     let member: String
     let items: [Item]
+    var directProject: String?
+    var directAfter: Int?
     // Only this task's unseen conversation, newest first. Never returned by an empty lookup.
     var handoff: [String]?
     var tokenReports: [String:[String]]?
@@ -51,7 +53,7 @@ public struct MemberRecall: Codable, Sendable, Equatable {
     """
 
     /// Most relevant first. An empty query lists the newest.
-    package func search(_ input: [String: Any], omitEmpty: Bool = false) throws -> String {
+    package func search(_ input: [String: Any], omitEmpty: Bool = false, fresh: [Item] = []) throws -> String {
         if let days = input["tokenDays"] as? Int {
             guard let lines = tokenReports?[String(days)], Set(input.keys).isSubset(of: ["tokenDays", "offset"]) else {
                 throw ClientError("无法查询该用量表。")
@@ -78,7 +80,7 @@ public struct MemberRecall: Codable, Sendable, Equatable {
         let query = (input["query"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard query.count <= 180, !query.utf8.contains(0) else { throw ClientError("检索词不超过 180 字。") }
         let kind = (input["kind"] as? String ?? "").trimmingCharacters(in: .whitespaces)
-        var pool = items
+        var pool = fresh + items
         if !kind.isEmpty { pool = pool.filter { $0.kind == kind } }
         var ranked = pool
         if !query.isEmpty {
@@ -157,6 +159,10 @@ public extension Workspace {
         let canRead = readable(by: task.role, business: business)
         // Memories the user held back from this task stay out of the lookup as well.
         let held = Set(task.skipped ?? [])
-        return MemberRecall(member: task.role.title, memories: memories.filter { $0.inUse && !held.contains($0.seq) && canRead($0) })
+        var snapshot = MemberRecall(member: task.role.title, memories: memories.filter { $0.inUse && !held.contains($0.seq) && canRead($0) })
+        snapshot.directProject = roles[task.role]?.directory
+        // Count even withheld and retired notes so a refresh never reintroduces them.
+        snapshot.directAfter = memories.compactMap { $0.outside }.max() ?? 0
+        return snapshot
     }
 }

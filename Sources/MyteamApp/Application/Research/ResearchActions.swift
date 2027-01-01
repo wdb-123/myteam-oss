@@ -125,6 +125,21 @@ extension AppStore {
         try? commit { archive in archive.papers?.removeAll { $0.id == id } }
     }
 
+    /// A phone's 解读 request: the member's whole reply replaces the paper's reading.
+    /// A short reply is an excuse or a question, not a reading, and leaves the old one in place.
+    @discardableResult
+    func savePaperReading(_ id: UUID, text: String, by role: Role) -> Bool {
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard body.count >= 300, papers.contains(where: { $0.id == id }) else { return false }
+        return (try? commit { archive -> Bool in
+            guard let i = archive.papers?.firstIndex(where: { $0.id == id }) else { return false }
+            archive.papers?[i].reading = body
+            archive.papers?[i].employee = role.title
+            archive.papers?[i].employeeID = role.id
+            return true
+        }) ?? false
+    }
+
     /// Keeps a PDF the member only linked to, in the library folder next to the daily reports.
     func downloadPaper(_ paper: Paper) async throws -> String {
         // Page checks render a copy of a real library; they must not fill the user's folder.
@@ -157,7 +172,7 @@ extension AppStore {
     }
 
     /// Sends the question and the matching readings to the research member as an ordinary task.
-    func askLibrary(_ question: String, tag: String?, paper: Paper? = nil, excerpt: String = "") throws -> (Role, UUID) {
+    func askLibrary(_ question: String, tag: String?, paper: Paper? = nil, excerpt: String = "", studyContext: String? = nil) throws -> (Role, UUID) {
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw ClientError("请先写下问题。") }
         if let reason = researchBlocked { throw ClientError(reason) }
@@ -173,7 +188,7 @@ extension AppStore {
         """
         var id: UUID?
         try dispatchRuns { archive in
-            let runs = archive.projects.submit(brief.instruction, to: member, context: context)
+            let runs = archive.projects.submit(brief.instruction, to: member, context: studyContext ?? context)
             guard let last = archive.projects.events.last, case .dispatch = last.kind,
                   last.id != workspace.events.last?.id, let run = last.runs?.first else {
                 throw ClientError("暂时无法交给\(member.title)。")
@@ -204,6 +219,16 @@ extension AppStore {
             let paper = try linkedPaper(code)
             requestedPaper = paper.id
         } catch { warning = error.localizedDescription }
+    }
+
+    /// 「下载原文」 under a reply: add the paper if needed, fetch the PDF once, then open it in the library.
+    func downloadPaperLink(_ code: String) async throws {
+        var paper = try linkedPaper(code)
+        if paper.pdf == nil || !FileManager.default.fileExists(atPath: paper.pdf ?? "") {
+            paper.pdf = try await downloadPaper(paper)
+        }
+        showResearch()
+        requestedPaper = paper.id
     }
 
     /// One attempt per missing ID per app session. No chats, local paths or PDF

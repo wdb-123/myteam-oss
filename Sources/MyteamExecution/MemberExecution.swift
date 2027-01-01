@@ -28,10 +28,24 @@ import MyteamCore
         let attachments = try (task.attachments ?? []).map { try host.attachedFile($0) }
         var requestedSwitch = false
         var tried: Set<Engine> = []
-        guard coordinator.locate(preferred) != nil, var (engine, tool) = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
+        // Skip an unavailable primary before starting a CLI. Do not replay a
+        // partially executed write after a generic runtime error.
+        let first = host.availableEngine(for: task)
+        let missing = coordinator.locate(preferred) == nil
+        let unavailable = host.status[preferred].map { $0 != "已登录" } ?? false
+        if let first, first != preferred {
+            tried.formUnion(lineup.prefix { $0 != first })
+        } else if missing || unavailable {
+            tried.insert(preferred)
+        }
+        guard var (engine, tool) = await coordinator.nextEngine(lineup, tried: tried, preferred: preferred) else {
             throw ClientError(task.web == true ? "没有找到能联网查资料的 Codex 或 Claude Code。" : "未找到项目目录或 \(preferred.rawValue) CLI。")
         }
-        if engine != preferred { try host.recordHandoff(run, from: preferred, to: engine, because: "额度已用完", started: nil, files: nil) }
+        if engine != preferred {
+            let reason = missing ? "未安装" : unavailable ? (host.status[preferred] ?? "未就绪") :
+                coordinator.isExhausted(preferred) ? "额度已用完" : "当前不可用"
+            try host.recordHandoff(run, from: preferred, to: engine, because: reason, started: nil, files: nil)
+        }
         while true {
             try Task.checkCancellation()
             coordinator.working[role] = engine
@@ -141,9 +155,11 @@ import MyteamCore
                 let leads = role.duty == "研发" && !alone && !reviewing
                 let methods = workspace.capabilities(for: task, projectWork: skillStep, canWrite: access == .workspaceWrite)
                 if let skillStep { task = task.adding(skillStep.riskCheck) }
+                let excerpt = ownerTask && finished == nil ? workspace.namedConversation(for: task, business: business) : nil
+                let input = excerpt.map { task.adding($0) } ?? task
                 var multipleCalls = false
                 var reply = try await client
-                    .run(task, directory: context.directory, thread: alone ? nil : context.thread, source: alone ? nil : context.source, access: access,
+                    .run(input, directory: context.directory, thread: alone ? nil : context.thread, source: alone ? nil : context.source, access: access,
                          files: attachments, sync: sync, memory: memory,
                          handoff: alone ? nil : workspace.handoff(for: role, on: engine, continuing: task, origin: origin),
                          capabilities: methods.map { $0.filling(host.guideFacts.merging(workspace.methodFacts(for: task.instruction)) { old, _ in old }) }, handbook: workspace.roles[role]?.handbook,

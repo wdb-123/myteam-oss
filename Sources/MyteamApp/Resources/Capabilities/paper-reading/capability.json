@@ -1,0 +1,16 @@
+{
+  "id": "paper-reading",
+  "name": "论文中文解读",
+  "duty": "算法研究",
+  "purpose": "通读一篇科研论文的原文，写成一份可在手机上阅读的中文解读，存入文献库。",
+  "stage": "ready",
+  "effects": [
+    "analyse"
+  ],
+  "triggers": [
+    "解读论文",
+    "论文解读"
+  ],
+  "needs": [],
+  "example": "解读这篇论文，写成中文解读。"
+}
